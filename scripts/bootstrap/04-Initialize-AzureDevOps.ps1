@@ -28,13 +28,13 @@ param(
     [Parameter(Mandatory)][string]$RuntimeAccessGroupId,
     [string]$ProjectName = 'ai-landing-zone',
     [string]$EnvironmentName = 'dev',
-    [string]$HubResourceGroup = 'rg-hub-eus',
+    [string]$HubResourceGroup = 'rg-hub-eus2',
     [string]$PoolName = 'mdp-ailz',
     [string]$JumpboxAdminUsername = 'azureadmin',
     [securestring]$JumpboxAdminPassword,
     [string]$BudgetContactEmails = '',
     [securestring]$GitHubToken,
-    [string]$Location = 'eastus'
+    [string]$Location = 'eastus2'
 )
 . "$PSScriptRoot/../common.ps1"
 

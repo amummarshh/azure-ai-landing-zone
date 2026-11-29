@@ -39,11 +39,11 @@ Invoke-RestMethod -Method Post -Uri "$($o.AI_GATEWAY_MODELS_ENDPOINT.value)/chat
   -Headers @{ Authorization = "Bearer $token" } -ContentType 'application/json' -Body $body
 ```
 
-In the portal: open the gateway **aigw-ailz-dev-eus** and look at **Monitoring** for token use per caller, and
+In the portal: open the gateway **aigw-ailz-dev-eus2** and look at **Monitoring** for token use per caller, and
 **Policies** for the baseline. In Application Insights, **Logs**, the gateway's traces and metrics arrive within a few
 minutes of the first calls.
 
 ## Use a model from a Foundry prompt agent
 
 In the Foundry portal, open project **agents**, create a prompt agent, and select the model
-`aigw-ailz-dev-eus-model-gateway/chat`. Its calls go through the gateway with the project's managed identity.
+`aigw-ailz-dev-eus2-model-gateway/chat`. Its calls go through the gateway with the project's managed identity.

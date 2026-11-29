@@ -26,17 +26,17 @@ Otherwise, deploy the prerequisite hub into the connectivity subscription:
 ./scripts/bootstrap/02-Deploy-Hub.ps1 -ConnectivitySubscriptionId <connectivity-subscription-id>
 ```
 
-It creates `rg-hub-eus` with:
+It creates `rg-hub-eus2` with:
 
 | Resource | Name | Notes |
 |---|---|---|
-| VNet | `vnet-hub-eus`, 10.0.0.0/22 | Firewall, firewall management, Bastion and DevOps pool subnets |
-| Azure Firewall | `afw-hub-eus` (Basic) | Always 10.0.0.4. Spokes route 0.0.0.0/0 to it |
-| Firewall policy | `afwp-afw-hub-eus` | Allows Azure service tags on 443 and an FQDN allow list |
-| Bastion | `bas-hub-eus` (Basic) | Reaches jumpboxes in peered spokes |
-| NAT gateway | `ng-hub-eus` | Fixed egress IP for the DevOps pool agents |
+| VNet | `vnet-hub-eus2`, 10.0.0.0/22 | Firewall, firewall management, Bastion and DevOps pool subnets |
+| Azure Firewall | `afw-hub-eus2` (Basic) | Always 10.0.0.4. Spokes route 0.0.0.0/0 to it |
+| Firewall policy | `afwp-afw-hub-eus2` | Allows Azure service tags on 443 and an FQDN allow list |
+| Bastion | `bas-hub-eus2` (Basic) | Reaches jumpboxes in peered spokes |
+| NAT gateway | `ng-hub-eus2` | Fixed egress IP for the DevOps pool agents |
 | Private DNS zones | 9 `privatelink.*` zones | Linked to the hub; each spoke deployment links its own VNet |
-| Log Analytics | `log-hub-eus` | Firewall logs |
+| Log Analytics | `log-hub-eus2` | Firewall logs |
 
 The script prints the firewall IP. If it isn't `10.0.0.4`, update `hub.firewallPrivateIp` in the parameters files.
 
@@ -54,7 +54,7 @@ The script prints the firewall IP. If it isn't `10.0.0.4`, update `hub.firewallP
 | App registration | `sp-ailz-pipeline` | The pipeline's Azure identity. No secret: Azure DevOps signs in with workload identity federation |
 | Role | Contributor on the landing zone subscription | Create resources |
 | Role | Role Based Access Control Administrator, constrained | Create role assignments, except Owner, User Access Administrator and RBAC Administrator |
-| Role | Network Contributor on `rg-hub-eus` | Hub-side peering and DNS zone links |
+| Role | Network Contributor on `rg-hub-eus2` | Hub-side peering and DNS zone links |
 
 You and the pipeline identity are added to the group so both can run the smoke tests. Write down the values the
 script prints: `RUNTIME_ACCESS_GROUP_ID`, `PIPELINE_CLIENT_ID`, `PIPELINE_OBJECT_ID`.
@@ -66,7 +66,10 @@ gh auth login
 gh repo create <you>/azure-ai-landing-zone --private --source . --push
 ```
 
-## 2.5 Set up Azure DevOps
+## 2.5 (Optional) Set up Azure DevOps
+
+Skip this section if you deploy from your machine with the scripts in [Deploy from your machine](03-deploy.md). Everything
+in the landing zone works without Azure DevOps; the pipeline only automates the same scripts.
 
 1. Create an organization at <https://dev.azure.com> (free) if you don't have one. Sign in with an account in the
    same Microsoft Entra tenant as your subscriptions. Then in **Organization settings > Microsoft Entra**, confirm
@@ -103,4 +106,4 @@ If you didn't give a GitHub token, create the pipeline by hand: **Pipelines > Ne
 > Existing Azure Pipelines YAML file > `/pipelines/azure-pipelines.yml`**, name it `ailz-dev`, then save without
 running and run the script again so it authorizes the pipeline.
 
-Next: [deploy from your machine](03-deploy.md) or [with the pipeline](04-pipeline.md).
+Next: [deploy from your machine](03-deploy.md), or optionally [with the pipeline](04-pipeline.md).

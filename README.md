@@ -88,7 +88,7 @@ Follow the guides in order:
 1. [Prerequisites](docs/01-prerequisites.md): tools, permissions, quota
 2. [Prepare the environment](docs/02-prepare-environment.md): hub, identities, Azure DevOps
 3. [Deploy from your machine](docs/03-deploy.md)
-4. [Deploy with Azure Pipelines](docs/04-pipeline.md)
+4. [Deploy with Azure Pipelines](docs/04-pipeline.md) (optional)
 5. [Validate](docs/05-validate.md)
 6. [Operate](docs/06-operations.md): onboard app teams, change limits, tear down, troubleshoot
 

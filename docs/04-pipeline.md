@@ -1,4 +1,7 @@
-# 4. Deploy with Azure Pipelines
+# 4. (Optional) Deploy with Azure Pipelines
+
+> Optional. You can run the whole deployment and the tests from your machine ([Deploy from your machine](03-deploy.md)).
+> Use this page when you want pull-request validation, automatic deployment and a prod approval gate.
 
 The code lives on GitHub. Azure Pipelines validates, deploys and tests it. [Prepare the environment](02-prepare-environment.md)
 step 2.5 creates everything the pipeline needs.
@@ -35,7 +38,7 @@ The `ailz-dev` variable group holds what `params/dev.bicepparam` reads:
 | `DEPLOYER_PRINCIPAL_ID` / `DEPLOYER_PRINCIPAL_TYPE` | `sp-ailz-pipeline` object ID / `ServicePrincipal` |
 | `JUMPBOX_ADMIN_USERNAME` / `JUMPBOX_ADMIN_PASSWORD` | Jumpbox credentials (password is secret) |
 | `BUDGET_CONTACT_EMAILS` | Budget alert recipients |
-| `LOCATION` | `eastus` |
+| `LOCATION` | `eastus2` |
 
 ## Run it
 

@@ -12,7 +12,7 @@
 //       (each spoke deployment links them to its own VNet)
 //
 // Deploy:
-//   az deployment sub create --subscription <connectivity-sub> -l eastus -f bootstrap/hub.bicep -p bootstrap/hub.bicepparam
+//   az deployment sub create --subscription <connectivity-sub> -l eastus2 -f bootstrap/hub.bicep -p bootstrap/hub.bicepparam
 targetScope = 'subscription'
 
 import { privateDnsZoneNames } from '../infra/modules/dns-zones.bicep'

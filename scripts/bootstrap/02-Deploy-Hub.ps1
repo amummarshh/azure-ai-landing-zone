@@ -4,11 +4,11 @@ Deploys the prerequisite hub (bootstrap/hub.bicep) into the connectivity subscri
 NAT gateway for the DevOps pool, and the central private DNS zones. Skip it if a hub already exists.
 
 .EXAMPLE
-./scripts/bootstrap/02-Deploy-Hub.ps1 -ConnectivitySubscriptionId <id> -Location eastus
+./scripts/bootstrap/02-Deploy-Hub.ps1 -ConnectivitySubscriptionId <id> -Location eastus2
 #>
 param(
     [Parameter(Mandatory)][string]$ConnectivitySubscriptionId,
-    [string]$Location = 'eastus',
+    [string]$Location = 'eastus2',
     [string]$ParametersFile = "$PSScriptRoot/../../bootstrap/hub.bicepparam",
     [switch]$WhatIf
 )

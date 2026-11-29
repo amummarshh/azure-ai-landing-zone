@@ -15,7 +15,7 @@ Creates the Microsoft Entra objects the landing zone needs. Idempotent.
 param(
     [Parameter(Mandatory)][string]$DevSubscriptionId,
     [string]$ConnectivitySubscriptionId,
-    [string]$HubResourceGroup = 'rg-hub-eus',
+    [string]$HubResourceGroup = 'rg-hub-eus2',
     [string]$Prefix = 'ailz',
     [string]$EnvironmentName = 'dev'
 )

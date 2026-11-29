@@ -11,7 +11,7 @@ pipeline. Environment variables that params/*.bicepparam reads can be set before
 #>
 param(
     [ValidateSet('dev', 'test', 'prod')][string]$Environment = 'dev',
-    [string]$Location = $(if ($env:LOCATION) { $env:LOCATION } else { 'eastus' }),
+    [string]$Location = $(if ($env:LOCATION) { $env:LOCATION } else { 'eastus2' }),
     [ValidateSet('hubSpoke', 'standalone')][string]$NetworkMode = $(if ($env:NETWORK_MODE) { $env:NETWORK_MODE } else { 'hubSpoke' }),
     [string]$SubscriptionId = $env:DEV_SUBSCRIPTION_ID,
     [string]$DeploymentName = "ailz-$Environment",
@@ -50,7 +50,13 @@ $args2 = @('-l', $Location, '-f', $template, '-p', $parameters, '-n', $Deploymen
 if ($WhatIf) {
     Write-Step 'What-if'
     & az @common what-if @args2 --result-format ResourceIdOnly --only-show-errors
-    if ($LASTEXITCODE -ne 0) { throw 'What-if failed.' }
+    if ($LASTEXITCODE -eq 0) { return }
+    # What-if can return InternalServerError for preview resource types such as aigateways. Preflight validation
+    # still checks the template, permissions, quota and SKU capacity, so fall back to it.
+    Write-Warn 'What-if failed; running preflight validation instead.'
+    & az @common validate @args2 --only-show-errors -o none
+    if ($LASTEXITCODE -ne 0) { throw 'Validation failed.' }
+    Write-Ok 'Preflight validation succeeded'
     return
 }
 

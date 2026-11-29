@@ -12,16 +12,16 @@
 using '../infra/main.bicep'
 
 var hubSubscriptionId = readEnvironmentVariable('HUB_SUBSCRIPTION_ID', '')
-var hubResourceGroupId = '/subscriptions/${hubSubscriptionId}/resourceGroups/rg-hub-eus'
+var hubResourceGroupId = '/subscriptions/${hubSubscriptionId}/resourceGroups/rg-hub-eus2'
 var budgetEmails = readEnvironmentVariable('BUDGET_CONTACT_EMAILS', '')
 
 param prefix = 'ailz'
 param environmentName = 'prod'
-param location = 'eastus'
+param location = 'eastus2'
 param networkMode = readEnvironmentVariable('NETWORK_MODE', 'hubSpoke') == 'standalone' ? 'standalone' : 'hubSpoke'
 
 param hub = {
-  vnetResourceId: '${hubResourceGroupId}/providers/Microsoft.Network/virtualNetworks/vnet-hub-eus'
+  vnetResourceId: '${hubResourceGroupId}/providers/Microsoft.Network/virtualNetworks/vnet-hub-eus2'
   firewallPrivateIp: '10.0.0.4'
   privateDnsZoneResourceGroupId: hubResourceGroupId
 }

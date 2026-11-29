@@ -4,12 +4,12 @@ Checks tools, sign-in, permissions, resource providers, region support and model
 Registers missing resource providers. Safe to run any number of times.
 
 .EXAMPLE
-./scripts/bootstrap/01-Test-Prerequisites.ps1 -DevSubscriptionId <id> -ConnectivitySubscriptionId <id> -Location eastus
+./scripts/bootstrap/01-Test-Prerequisites.ps1 -DevSubscriptionId <id> -ConnectivitySubscriptionId <id> -Location eastus2
 #>
 param(
     [Parameter(Mandatory)][string]$DevSubscriptionId,
     [string]$ConnectivitySubscriptionId,
-    [string]$Location = 'eastus',
+    [string]$Location = 'eastus2',
     [string]$ParametersFile = "$PSScriptRoot/../../params/dev.bicepparam"
 )
 . "$PSScriptRoot/../common.ps1"

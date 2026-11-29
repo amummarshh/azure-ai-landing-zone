@@ -10,9 +10,9 @@ environment variables, so the files contain no subscription or object IDs.
 
 | Setting | Default (dev) | Notes |
 |---|---|---|
-| `location` | `eastus` | Must offer AI Gateway, Agent Service and the models |
+| `location` | `eastus2` | Must offer AI Gateway, Agent Service and the models |
 | `networkMode` | `hubSpoke` (from `NETWORK_MODE`) | `standalone` deploys a firewall, Bastion and DNS zones in the spoke |
-| `hub` | `rg-hub-eus` in `HUB_SUBSCRIPTION_ID` | Only used in hubSpoke mode |
+| `hub` | `rg-hub-eus2` in `HUB_SUBSCRIPTION_ID` | Only used in hubSpoke mode |
 | `spokeAddressSpace` | `10.10.0.0/21` (prod `10.11.0.0/21`) | Must not overlap the hub or other spokes |
 | `models` | gpt-5-mini, gpt-5-mini-dz, text-embedding-3-large | Name, version, SKU, capacity |
 | `governance.tokensPerMinutePerCaller` | 20,000 | On each backend model and at gateway scope |
@@ -59,7 +59,7 @@ The preview lists every resource the deployment creates or changes. On the first
 The first deployment takes 30 to 45 minutes; Foundry network injection, the capability hosts and the gateway take
 the longest. The deployment is named `ailz-dev`; every script reads its outputs by that name.
 
-It creates four resource groups (`<base>` is `ailz-dev-eus`):
+It creates four resource groups (`<base>` is `ailz-dev-eus2`):
 
 | Resource group | Contents |
 |---|---|

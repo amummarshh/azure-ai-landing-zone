@@ -5,7 +5,7 @@
 // Needs an Azure DevOps organization. The identity that deploys this file must be an Azure DevOps organization
 // administrator (or have pool creation rights), because the pool registers itself as an agent pool there.
 //
-//   az deployment group create --subscription <connectivity-sub> -g rg-hub-eus -f bootstrap/devops-pool.bicep \
+//   az deployment group create --subscription <connectivity-sub> -g rg-hub-eus2 -f bootstrap/devops-pool.bicep \
 //     -p organizationUrl=https://dev.azure.com/<org> devOpsInfrastructurePrincipalId=<object-id>
 targetScope = 'resourceGroup'
 
@@ -28,7 +28,7 @@ param subnetId string
 param devOpsInfrastructurePrincipalId string
 
 @description('Agent VM size.')
-param agentSku string = 'Standard_D2ads_v5'
+param agentSku string = 'Standard_D2ads_v6'
 
 @description('Maximum agents running at once. Each one counts against your self-hosted parallel jobs.')
 @minValue(1)

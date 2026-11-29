@@ -40,7 +40,7 @@ All scripts run in PowerShell 7 on Windows, Linux or macOS.
 
 ## Region and quota
 
-The default region is **East US** (`eastus`), with East US 2 as the alternate. The region must offer AI Gateway,
+The default region is **East US 2** (`eastus2`), with East US as the alternate. Check VM capacity too: the jumpbox and the DevOps pool agents are VMs, and some subscriptions have no VM capacity in East US. The region must offer AI Gateway,
 Foundry Agent Service and the models. The default model capacities, per environment:
 
 | Deployment | Model | SKU | Capacity (K TPM) |
@@ -71,7 +71,7 @@ az login --tenant <tenant-id>
 ./scripts/bootstrap/01-Test-Prerequisites.ps1 `
   -DevSubscriptionId <landing-zone-subscription-id> `
   -ConnectivitySubscriptionId <connectivity-subscription-id> `
-  -Location eastus
+  -Location eastus2
 ```
 
 The script checks tools, your roles, region support and quota, and registers any missing resource providers. It ends

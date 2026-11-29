@@ -9,7 +9,7 @@
 3. Apps use any OpenAI-compatible SDK with the base URL `AIGW_MODELS_ENDPOINT` and an Entra token for
    `https://ai.gateway.azure.com/.default`, and send the alias as the model name.
 4. A client that can't use Entra gets a runtime API key: add its name to `apiKeyApps`, deploy, then read the key with
-   `az aigateway api-key list-secrets -g rg-ailz-dev-eus-gateway --gateway-name aigw-ailz-dev-eus -n <app>`.
+   `az aigateway api-key list-secrets -g rg-ailz-dev-eus2-gateway --gateway-name aigw-ailz-dev-eus2 -n <app>`.
 
 ## Change limits, models or routing
 
@@ -33,11 +33,11 @@ Edit `params/<env>.bicepparam`, open a pull request, and merge after the what-if
 
 It deletes the four resource groups and the hub-side peering and DNS links, then purges the soft-deleted Foundry
 accounts, Key Vault and App Configuration store, so the same names can be deployed again. The hub stays. To remove
-the hub too: `az group delete -n rg-hub-eus --subscription <connectivity-subscription-id>`.
+the hub too: `az group delete -n rg-hub-eus2 --subscription <connectivity-subscription-id>`.
 
 ## Costs
 
-Approximate monthly cost of an idle dev environment in East US (retail prices, before model tokens):
+Approximate monthly cost of an idle dev environment in East US 2 (retail prices, before model tokens):
 
 | Item | Approx. per month |
 |---|---|
