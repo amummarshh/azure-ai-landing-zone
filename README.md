@@ -92,6 +92,8 @@ Follow the guides in order:
 5. [Validate](docs/05-validate.md)
 6. [Operate](docs/06-operations.md): onboard app teams, change limits, tear down, troubleshoot
 
+7. [Demo and test procedure](docs/07-demo-and-test-procedure.md): step-by-step demo with expected results, and the smoke test report
+
 The short version, once the prerequisites are in place:
 
 ```powershell

@@ -7,6 +7,8 @@
 You (or the pipeline identity) must be a member of `sg-ailz-dev-aigw-users`. Group membership can take a few minutes
 to reach new tokens; if the model tests return 401 or 403 right after you were added, sign in again with `az login`.
 
+The run ends by writing a report to `test-results/`: `smoke-report-<timestamp>.md` (text), `.html` and `.pdf` (when Edge or Chrome is installed). For every test it records the expected result, the outcome, and each command or HTTP request with its status and raw response. See [Demo and test procedure](07-demo-and-test-procedure.md).
+
 ## What the tests prove
 
 | Test | Proves | Lab |
