@@ -1,6 +1,13 @@
 // Production environment. Deploy only through the pipeline's prod stage, after approval. Values that identify your tenant come from environment variables, so this file holds no IDs.
-// scripts/Set-DeploymentEnvironment.ps1 sets them from bootstrap outputs; the pipeline sets them from variables.
+// Set them in your shell before running scripts/Deploy-LandingZone.ps1 (see docs/08-customize.md); the pipeline sets
+// them from its variable group. Every other setting is a value in this file.
 //
+//   SUBSCRIPTION                                 pass -SubscriptionId to Deploy-LandingZone.ps1 (the landing zone subscription)
+//   LOCATION                     optional        region, default below
+//   SPOKE_ADDRESS_SPACE          optional        spoke /21, default below
+//   HUB_VNET_ID                  optional        resource ID of an existing hub VNet (default: the bootstrap hub)
+//   HUB_FIREWALL_IP              optional        private IP of the hub firewall (default 10.0.0.4)
+//   HUB_DNS_ZONE_RESOURCE_GROUP_ID optional      resource group ID that holds the privatelink.* zones (default: the bootstrap hub RG)
 //   NETWORK_MODE              hubSpoke (default) or standalone
 //   HUB_SUBSCRIPTION_ID       connectivity subscription that holds bootstrap/hub.bicep (hubSpoke only)
 //   RUNTIME_ACCESS_GROUP_ID   object ID of the Entra group allowed to call the gateway
@@ -12,21 +19,21 @@
 using '../infra/main.bicep'
 
 var hubSubscriptionId = readEnvironmentVariable('HUB_SUBSCRIPTION_ID', '')
-var hubResourceGroupId = '/subscriptions/${hubSubscriptionId}/resourceGroups/rg-hub-eus2'
+var defaultHubResourceGroupId = '/subscriptions/${hubSubscriptionId}/resourceGroups/rg-hub-eus2'
 var budgetEmails = readEnvironmentVariable('BUDGET_CONTACT_EMAILS', '')
 
 param prefix = 'ailz'
 param environmentName = 'prod'
-param location = 'eastus2'
+param location = readEnvironmentVariable('LOCATION', 'eastus2')
 param networkMode = readEnvironmentVariable('NETWORK_MODE', 'hubSpoke') == 'standalone' ? 'standalone' : 'hubSpoke'
 
 param hub = {
-  vnetResourceId: '${hubResourceGroupId}/providers/Microsoft.Network/virtualNetworks/vnet-hub-eus2'
-  firewallPrivateIp: '10.0.0.4'
-  privateDnsZoneResourceGroupId: hubResourceGroupId
+  vnetResourceId: readEnvironmentVariable('HUB_VNET_ID', '${defaultHubResourceGroupId}/providers/Microsoft.Network/virtualNetworks/vnet-hub-eus2')
+  firewallPrivateIp: readEnvironmentVariable('HUB_FIREWALL_IP', '10.0.0.4')
+  privateDnsZoneResourceGroupId: readEnvironmentVariable('HUB_DNS_ZONE_RESOURCE_GROUP_ID', defaultHubResourceGroupId)
 }
 
-param spokeAddressSpace = '10.11.0.0/21'
+param spokeAddressSpace = readEnvironmentVariable('SPOKE_ADDRESS_SPACE', '10.11.0.0/21')
 param firewallSku = 'Basic'
 
 param models = {

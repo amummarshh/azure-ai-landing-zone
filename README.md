@@ -94,6 +94,8 @@ Follow the guides in order:
 
 7. [Demo and test procedure](docs/07-demo-and-test-procedure.md): step-by-step demo with expected results, and the smoke test report
 
+8. [Customize for your environment](docs/08-customize.md): subscriptions, regions, hub and spoke addresses, models, limits, features
+
 The short version, once the prerequisites are in place:
 
 ```powershell
