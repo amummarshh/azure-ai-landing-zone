@@ -55,4 +55,4 @@ resource existingZoneLinks 'Microsoft.Network/privateDnsZones/virtualNetworkLink
   }
 }]
 
-output zoneIds object = toObject(zoneKeys, key => resourceId('Microsoft.Network/privateDnsZones', privateDnsZoneNames[key]))
+output zoneIds object = toObject(zoneKeys, key => key, key => resourceId('Microsoft.Network/privateDnsZones', privateDnsZoneNames[key]))

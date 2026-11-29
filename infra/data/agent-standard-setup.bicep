@@ -18,6 +18,9 @@ param location string = resourceGroup().location
 @description('Tags.')
 param tags object = {}
 
+@description('Region for AI Search. Defaults to the landing zone region. Use a nearby region when the main one is out of Search capacity (InsufficientResourcesAvailable); the private endpoint stays in the spoke.')
+param searchLocation string = location
+
 @description('AI Search SKU. basic is enough for dev; use standard in production.')
 @allowed([
   'basic'
@@ -59,7 +62,7 @@ resource cosmos 'Microsoft.DocumentDB/databaseAccounts@2025-04-15' = {
 
 resource search 'Microsoft.Search/searchServices@2025-05-01' = {
   name: 'srch-${namePrefix}-${uniqueSuffix}'
-  location: location
+  location: searchLocation
   tags: tags
   sku: {
     name: searchSku

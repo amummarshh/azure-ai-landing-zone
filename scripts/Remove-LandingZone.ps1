@@ -48,9 +48,11 @@ foreach ($name in @($o.FOUNDRY_MODELS_ACCOUNT, $o.FOUNDRY_AGENTS_ACCOUNT)) {
 }
 & az keyvault purge -n $o.KEY_VAULT_NAME -l $location --only-show-errors 2>$null
 Write-Ok "Key Vault $($o.KEY_VAULT_NAME) (skipped if purge protection is on)"
-$storeName = ([uri]$o.APP_CONFIGURATION_ENDPOINT).Host.Split('.')[0]
-& az appconfig purge -n $storeName -l $location --yes --only-show-errors 2>$null
-Write-Ok "App Configuration $storeName"
+if ($o.APP_CONFIGURATION_ENDPOINT) {
+    $storeName = ([uri]$o.APP_CONFIGURATION_ENDPOINT).Host.Split('.')[0]
+    & az appconfig purge -n $storeName -l $location --yes --only-show-errors 2>$null
+    Write-Ok "App Configuration $storeName"
+}
 
 Write-Host ''
 Write-Host "Environment $DeploymentName removed." -ForegroundColor Green

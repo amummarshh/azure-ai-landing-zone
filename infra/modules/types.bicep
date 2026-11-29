@@ -90,6 +90,9 @@ type featureFlags = {
   @description('Deploy an internal Container Apps environment for workloads.')
   containerAppsEnvironment: bool
 
+  @description('Deploy an App Configuration store that publishes the landing zone endpoints for apps. Optional: nothing in the landing zone reads it.')
+  appConfiguration: bool
+
   @description('Deploy a Windows jumpbox in the spoke, reachable through Bastion.')
   jumpbox: bool
 

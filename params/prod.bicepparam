@@ -87,6 +87,7 @@ param apiKeyApps = []
 param features = {
   containerRegistry: true
   containerAppsEnvironment: true
+  appConfiguration: false
   jumpbox: false
   gatewayInboundPrivateEndpoint: false
   gatewayConnection: false
@@ -102,3 +103,4 @@ param tags = {
   owner: 'ai-platform-team'
 }
 param jumpboxVmSize = readEnvironmentVariable('JUMPBOX_VM_SIZE', 'Standard_D2as_v6')
+param searchLocation = readEnvironmentVariable('SEARCH_LOCATION', '')

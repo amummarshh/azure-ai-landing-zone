@@ -57,6 +57,8 @@ Model tokens are billed per use. The gateway's per-caller budgets and the subscr
 | Symptom | Cause and fix |
 |---|---|
 | `SkuNotAvailable` for the jumpbox | The VM size has no capacity for your subscription in the region. Change `vmSize` in `infra/network/jumpbox.bicep`, or set `features.jumpbox = false` |
+| `InsufficientResourcesAvailable` on `srch-*` ("the region is currently out of the resources") | AI Search has no capacity in the region right now. Set `$env:SEARCH_LOCATION` to a nearby region (for example `eastus` for `eastus2`) and deploy again; the private endpoint stays in the spoke. Or retry later |
+| Token limits never return 429 (cost limits work) | With private routing the gateway sends all outbound traffic through the firewall, and its token counters use a managed Azure Cache for Redis on **TCP 6380**. Allow the spoke ranges to `AzureCloud` on 6380 and the FQDN `misecfg.msidentity.com` (rule `aigw-managed-redis` in `infra/network/firewall.bicep`). Check the firewall logs for denies from `snet-aigw` |
 | `MODEL_QUOTA` / `InsufficientQuota` on a deployment | Lower `capacity` in the parameters file or request quota in the Foundry portal |
 | 403 on an App Configuration key-value during the first deployment | The new App Configuration Data Owner role hadn't propagated. The deploy script retries once; run it again if needed |
 | 401/403 from the gateway in smoke tests | You or the pipeline identity aren't in `sg-ailz-<env>-aigw-users`, or your token predates the membership. Run `az login` again |

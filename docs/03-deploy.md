@@ -24,6 +24,7 @@ environment variables, so the files contain no subscription or object IDs.
 | `governance.subscriptionMonthlyBudget` | 1,500 | Azure budget with email alerts at 80% actual and 100% forecast |
 | `governance.contentSafetySeverity` | `Medium` | Lowest severity blocked; `Low` is strictest |
 | `governance.allowedClientCidrs` | `[]` | Gateway IP filter. Empty turns it off |
+| `searchLocation` | empty (from `SEARCH_LOCATION`) | AI Search region when the main region is out of Search capacity |
 | `features.jumpbox` | dev `true`, prod `false` | Windows jumpbox in the spoke |
 | `features.gatewayConnection` | dev `true`, prod `false` | Foundry project connection to the gateway (Emerging) |
 | `features.testAliases` | dev `true`, prod `false` | Tiny-limit aliases the smoke tests use. Never in prod |
@@ -36,7 +37,8 @@ environment variables, so the files contain no subscription or object IDs.
 $env:HUB_SUBSCRIPTION_ID     = '<connectivity-subscription-id>'   # hubSpoke only
 $env:RUNTIME_ACCESS_GROUP_ID = '<RUNTIME_ACCESS_GROUP_ID from 03-New-Identities.ps1>'
 $env:BUDGET_CONTACT_EMAILS   = 'platform-team@contoso.com'        # optional, comma-separated
-$env:JUMPBOX_ADMIN_USERNAME  = 'azureadmin'
+$env:SEARCH_LOCATION         = ''                                 # optional: AI Search region if the main region is out of capacity
+:JUMPBOX_ADMIN_USERNAME  = 'azureadmin'
 $env:JUMPBOX_ADMIN_PASSWORD  = Read-Host -MaskInput 'Jumpbox password (12+ chars, upper, lower, digit, symbol)'
 ```
 

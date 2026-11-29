@@ -101,6 +101,9 @@ param apiKeyApps string[] = []
 @description('Optional components.')
 param features featureFlags
 
+@description('Region for AI Search. Empty uses location. Set it when the region is out of Search capacity.')
+param searchLocation string = ''
+
 @description('AI Search SKU for the agent standard setup.')
 @allowed([
   'basic'
@@ -351,6 +354,7 @@ module agentData 'data/agent-standard-setup.bicep' = {
     location: location
     tags: allTags
     searchSku: searchSku
+    searchLocation: empty(searchLocation) ? location : searchLocation
     storageSku: isProd ? 'Standard_ZRS' : 'Standard_LRS'
   }
 }
@@ -423,6 +427,9 @@ module agentLandingZone 'core/agent-landing-zone.bicep' = {
     deployContainerRegistry: features.containerRegistry
     deployContainerAppsEnvironment: features.containerAppsEnvironment
     keyVaultPurgeProtection: isProd
+    projectUserGroupIds: [
+      runtimeAccessGroupObjectId
+    ]
   }
 }
 
@@ -446,13 +453,17 @@ var platformEndpointTargets = concat(
       groupId: 'vault'
       dnsZoneKeys: [ 'vault' ]
     }
-    {
-      name: 'appcs'
-      resourceId: appConfiguration.outputs.storeId
-      groupId: 'configurationStores'
-      dnsZoneKeys: [ 'appconfig' ]
-    }
   ],
+  features.appConfiguration
+    ? [
+        {
+          name: 'appcs'
+          resourceId: appConfiguration!.outputs.storeId
+          groupId: 'configurationStores'
+          dnsZoneKeys: [ 'appconfig' ]
+        }
+      ]
+    : [],
   features.containerRegistry
     ? [
         {
@@ -608,7 +619,7 @@ module gatewayConnection 'integration/agent-gateway-connection.bicep' = if (feat
   }
 }
 
-module appConfiguration 'integration/app-configuration.bicep' = {
+module appConfiguration 'integration/app-configuration.bicep' = if (features.appConfiguration) {
   name: 'app-configuration-${uniqueSuffix}'
   scope: rgOps
   params: {
@@ -690,7 +701,7 @@ module opsDiagnostics 'observability/diagnostic-settings.bicep' = {
   scope: rgOps
   params: {
     logAnalyticsWorkspaceId: monitoring.outputs.logAnalyticsWorkspaceId
-    appConfigName: appConfiguration.outputs.storeName
+    appConfigName: features.appConfiguration ? appConfiguration!.outputs.storeName : ''
   }
 }
 
@@ -720,7 +731,7 @@ output FOUNDRY_PROJECT_ENDPOINT string = agentLandingZone.outputs.projectEndpoin
 output FOUNDRY_GATEWAY_CONNECTION string = features.gatewayConnection ? gatewayConnection!.outputs.connectionName : ''
 output APPLICATION_INSIGHTS_ID string = monitoring.outputs.appInsightsId
 output LOG_ANALYTICS_WORKSPACE_ID string = monitoring.outputs.logAnalyticsWorkspaceId
-output APP_CONFIGURATION_ENDPOINT string = appConfiguration.outputs.endpoint
+output APP_CONFIGURATION_ENDPOINT string = features.appConfiguration ? appConfiguration!.outputs.endpoint : ''
 output KEY_VAULT_NAME string = agentLandingZone.outputs.keyVaultName
 output SPOKE_VNET_ID string = spoke.outputs.vnetId
 output FIREWALL_PRIVATE_IP string = firewallIp

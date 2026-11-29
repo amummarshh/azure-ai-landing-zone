@@ -51,7 +51,9 @@ function Get-DeploymentOutputs {
     if ($SubscriptionId) { $subArgs = @('--subscription', $SubscriptionId) }
     $outputs = Invoke-AzCli deployment sub show -n $DeploymentName @subArgs --query properties.outputs
     $result = @{}
-    foreach ($p in $outputs.PSObject.Properties) { $result[$p.Name] = $p.Value.value }
+    # ARM can return output names with altered casing (for example rG_AI). Every output name in main.bicep is
+    # upper case, so normalize to that.
+    foreach ($p in $outputs.PSObject.Properties) { $result[$p.Name.ToUpperInvariant()] = $p.Value.value }
     return $result
 }
 

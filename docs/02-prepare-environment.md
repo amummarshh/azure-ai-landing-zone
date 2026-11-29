@@ -15,7 +15,7 @@ az login --tenant <tenant-id>
 
 Skip this step if your platform team already runs a hub. Then you need its VNet resource ID, the firewall's private
 IP and the resource group that holds the private DNS zones; put them in `hub` in `params/<env>.bicepparam`, and make
-sure the firewall allows the FQDNs in `infra/network/firewall.bicep`.
+sure the firewall allows the FQDNs in `infra/network/firewall.bicep`, **including TCP 6380 to `AzureCloud`** (the AI Gateway keeps its token-limit counters in a managed Redis; without it token limits never trigger).
 
 Otherwise, deploy the prerequisite hub into the connectivity subscription:
 

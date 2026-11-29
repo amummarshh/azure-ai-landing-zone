@@ -122,7 +122,9 @@ resource tools 'Microsoft.Compute/virtualMachines/extensions@2024-07-01' = {
     typeHandlerVersion: '1.10'
     autoUpgradeMinorVersion: true
     protectedSettings: {
-      commandToExecute: 'powershell -ExecutionPolicy Bypass -Command "$ProgressPreference=\'SilentlyContinue\'; try { Invoke-WebRequest https://aka.ms/installazurecliwindowsx64 -OutFile C:\\azcli.msi; Start-Process msiexec.exe -Wait -ArgumentList \'/i C:\\azcli.msi /quiet\'; Invoke-Expression \\"& { $(Invoke-RestMethod https://aka.ms/install-powershell.ps1) } -UseMSI -Quiet\\" } catch { Write-Output $_ }; exit 0"'
+      // Runs under cmd.exe. Each download is a plain PowerShell call with no nested quotes; the trailing exit /b 0
+      // keeps a blocked download (for example by the firewall) from failing the whole deployment.
+      commandToExecute: 'cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -Command Invoke-WebRequest -UseBasicParsing -Uri https://aka.ms/installazurecliwindowsx64 -OutFile C:\\azcli.msi && start /wait msiexec /i C:\\azcli.msi /quiet /norestart && powershell -NoProfile -ExecutionPolicy Bypass -Command Invoke-WebRequest -UseBasicParsing -Uri https://github.com/PowerShell/PowerShell/releases/download/v7.4.6/PowerShell-7.4.6-win-x64.msi -OutFile C:\\pwsh.msi && start /wait msiexec /i C:\\pwsh.msi /quiet /norestart & exit /b 0"'
     }
   }
 }

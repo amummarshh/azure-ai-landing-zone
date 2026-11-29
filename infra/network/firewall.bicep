@@ -43,6 +43,7 @@ param allowedFqdns string[] = [
   'mcr.microsoft.com'
   '*.data.mcr.microsoft.com'
   'login.microsoftonline.com'
+  'misecfg.msidentity.com'
   'management.azure.com'
   'aka.ms'
   'go.microsoft.com'
@@ -134,6 +135,23 @@ resource ruleCollectionGroup 'Microsoft.Network/firewallPolicies/ruleCollectionG
             destinationAddresses: allowedServiceTags
             destinationPorts: [
               '443'
+            ]
+          }
+          {
+            // AI Gateway with private routing sends all outbound traffic through this firewall. Its policy engine keeps
+            // token-limit counters in a managed Azure Cache for Redis on TCP 6380 (TLS); without this rule, token
+            // limits never return 429.
+            ruleType: 'NetworkRule'
+            name: 'aigw-managed-redis'
+            ipProtocols: [
+              'TCP'
+            ]
+            sourceAddresses: sourceAddressRanges
+            destinationAddresses: [
+              'AzureCloud'
+            ]
+            destinationPorts: [
+              '6380'
             ]
           }
           {

@@ -51,6 +51,9 @@ param deployContainerRegistry bool
 @description('Deploy an internal Container Apps environment.')
 param deployContainerAppsEnvironment bool
 
+@description('Object IDs of Entra groups that build agents in the project. They get Foundry User on the agents account.')
+param projectUserGroupIds string[] = []
+
 @description('Turn on Key Vault purge protection. Keep true in production; dev uses false so teardown can purge.')
 param keyVaultPurgeProtection bool = true
 
@@ -301,23 +304,16 @@ resource searchConnection 'Microsoft.CognitiveServices/accounts/projects/connect
   }
 }
 
-resource accountCapabilityHost 'Microsoft.CognitiveServices/accounts/capabilityHosts@2025-07-01-preview' = {
-  parent: account
-  name: 'chagent${uniqueSuffix}'
-  dependsOn: [
-    project
-    searchConnection
-  ]
-  properties: {
-    capabilityHostKind: 'Agents'
-  }
-}
-
+// With network injection (networkInjections above), Foundry creates the account-level capability host itself
+// (<account>@aml_aiagentservice) with the agent subnet. Creating a second one fails, so only the project-level
+// capability host is declared here.
 resource projectCapabilityHost 'Microsoft.CognitiveServices/accounts/projects/capabilityHosts@2025-07-01-preview' = {
   parent: project
   name: 'chagent${projectName}'
   dependsOn: [
-    accountCapabilityHost
+    cosmosConnection
+    storageConnection
+    searchConnection
   ]
   properties: {
     capabilityHostKind: 'Agents'
@@ -378,3 +374,14 @@ output keyVaultId string = keyVault.id
 output keyVaultName string = keyVault.name
 output registryId string = deployContainerRegistry ? registry.id : ''
 output containerAppsEnvironmentId string = deployContainerAppsEnvironment ? containerAppsEnvironment.id : ''
+
+// People who build prompt agents in the project (Foundry portal or SDK). Models still come only from the gateway.
+resource projectUsers 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for groupId in projectUserGroupIds: {
+  scope: account
+  name: guid(account.id, groupId, '53ca6127-db72-4b80-b1b0-d745d6d5456d')
+  properties: {
+    principalId: groupId
+    principalType: 'Group'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '53ca6127-db72-4b80-b1b0-d745d6d5456d')
+  }
+}]
