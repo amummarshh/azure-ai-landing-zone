@@ -1,50 +1,72 @@
 <#
 .SYNOPSIS
-Runs the smoke tests in tests/smoke against a deployed landing zone, then writes a test report with every command,
+Runs the smoke tests in tests/smoke against one deployed environment, then writes a test report with every command,
 HTTP request, status and raw response (tokens redacted) as Markdown, HTML and, when Edge or Chrome is installed, PDF.
-Also writes JUnit XML for pipelines. The caller must be a member of the runtime access group
-(sg-<prefix>-<env>-aigw-users).
+Also writes JUnit XML. The caller must be listed in environments.<env>.access.runtimePrincipals (directly or through
+a group), which grants AI Gateway Models User on that environment's aliases.
 
 .EXAMPLE
-./scripts/Invoke-SmokeTest.ps1 -DeploymentName ailz-dev
+./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment dev
 # Report files land in ./test-results/
 #>
 param(
-    [Parameter(Mandatory)][string]$DeploymentName,
-    [string]$ResultsPath = "$PSScriptRoot/../test-results/smoke.xml",
+    [string]$Config = "$PSScriptRoot/../config/landing-zone.yaml",
+    [Parameter(Mandatory)][string]$Environment,
+    [string]$ResultsDirectory = "$PSScriptRoot/../test-results",
     [switch]$NoReport
 )
 . "$PSScriptRoot/common.ps1"
+. "$PSScriptRoot/lib/Config.ps1"
+. "$PSScriptRoot/lib/Layers.ps1"
 
 if (-not (Get-Module -ListAvailable Pester | Where-Object { $_.Version -ge [version]'5.5.0' })) {
     Install-Module Pester -MinimumVersion 5.5.0 -Scope CurrentUser -Force -SkipPublisherCheck
 }
 Import-Module Pester -MinimumVersion 5.5.0
 
-$outputs = Get-DeploymentOutputs -DeploymentName $DeploymentName
-$env:AILZ_OUTPUTS_JSON = $outputs | ConvertTo-Json -Depth 20 -Compress
+$plan = Get-LandingZonePlan -Path $Config
+$e = $plan.environments | Where-Object name -eq $Environment
+if (-not $e) { throw "Environment '$Environment' is not enabled in $Config." }
+$deploymentName = Get-DeploymentNameFor $plan "env-$Environment"
+$outputs = Get-LayerOutputs $plan "env-$Environment" $e.subscriptionId
+if (-not $outputs) { throw "No successful deployment $deploymentName in subscription $($e.subscriptionId). Deploy it first." }
+$normalized = @{}
+foreach ($k in $outputs.Keys) { $normalized[$k.ToUpperInvariant()] = $outputs[$k] }
+$env:AILZ_OUTPUTS_JSON = $normalized | ConvertTo-Json -Depth 20 -Compress
 
-$resultsDir = Split-Path $ResultsPath
-New-Item -ItemType Directory -Force -Path $resultsDir | Out-Null
-$env:AILZ_EVIDENCE_FILE = Join-Path $resultsDir "evidence-$([guid]::NewGuid().ToString('N')).jsonl"
+# Other environments' chat aliases on the same shared gateway: this environment must not be able to call them.
+$env:AILZ_OTHER_ALIASES = if ($plan.gateway.shared) {
+    (@($plan.environments | Where-Object name -ne $Environment | ForEach-Object { "chat-$($_.name)" }) -join ',')
+} else { '' }
 
-$config = New-PesterConfiguration
-$config.Run.Path = Resolve-Path "$PSScriptRoot/../tests/smoke"
-$config.Run.PassThru = $true
-$config.Output.Verbosity = 'Detailed'
-$config.TestResult.Enabled = $true
-$config.TestResult.OutputFormat = 'JUnitXml'
-$config.TestResult.OutputPath = $ResultsPath
-$result = Invoke-Pester -Configuration $config
+# Is the caller also granted on another environment (an operator listed in several)? Then the live isolation call is
+# skipped; the role assignment test still runs.
+$account = Invoke-AzCli account show
+$callerId = if ($account.user.type -eq 'user') { Invoke-AzCli ad signed-in-user show --query id } else { Invoke-AzCli ad sp show --id $account.user.name --query id }
+$inOthers = @($plan.environments | Where-Object name -ne $Environment | ForEach-Object { $_.runtimePrincipals } |
+        Where-Object { $_ -and "$($_.objectId)" -eq $callerId }).Count -gt 0
+$env:AILZ_CALLER_IN_OTHER_ENVS = if ($inOthers) { 'true' } else { 'false' }
+
+New-Item -ItemType Directory -Force -Path $ResultsDirectory | Out-Null
+$ResultsDirectory = (Resolve-Path $ResultsDirectory).Path
+$env:AILZ_EVIDENCE_FILE = Join-Path $ResultsDirectory "evidence-$([guid]::NewGuid().ToString('N')).jsonl"
+
+$pester = New-PesterConfiguration
+$pester.Run.Path = Resolve-Path "$PSScriptRoot/../tests/smoke"
+$pester.Run.PassThru = $true
+$pester.Output.Verbosity = 'Detailed'
+$pester.TestResult.Enabled = $true
+$pester.TestResult.OutputFormat = 'JUnitXml'
+$pester.TestResult.OutputPath = Join-Path $ResultsDirectory "smoke-$Environment.xml"
+$result = Invoke-Pester -Configuration $pester
 
 if (-not $NoReport) {
     Write-Step 'Test report'
     $report = & "$PSScriptRoot/New-SmokeTestReport.ps1" -PesterResult $result -EvidenceFile $env:AILZ_EVIDENCE_FILE `
-        -Outputs $outputs -OutputDirectory (Resolve-Path $resultsDir) -DeploymentName $DeploymentName
+        -Outputs $normalized -OutputDirectory $ResultsDirectory -DeploymentName $deploymentName -Plan $plan
     Write-Ok "Text (Markdown): $($report.Markdown)"
     Write-Ok "HTML:            $($report.Html)"
     if ($report.Pdf) { Write-Ok "PDF:             $($report.Pdf)" } else { Write-Warn 'No PDF: Edge or Chrome not found. Open the HTML file and print it to PDF.' }
 }
 Remove-Item $env:AILZ_EVIDENCE_FILE -ErrorAction SilentlyContinue
-
 exit $result.FailedCount

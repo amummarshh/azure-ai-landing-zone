@@ -1,0 +1,78 @@
+# 5. Test and report
+
+## Automated smoke tests
+
+```powershell
+./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment dev
+./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment prod
+```
+
+Run them as a user listed in that environment's `access.runtimePrincipals`. They call the gateway's public endpoint
+with your Microsoft Entra token and read Azure Resource Manager, so they work from your own machine. The calls from
+the gateway to Foundry stay private.
+
+### What each test proves
+
+| # | Area | Test | Expected |
+|---|---|---|---|
+| 1 | Resources | Gateway provisioned | `provisioningState = Succeeded` |
+| 2 | Resources | Foundry models account private and keyless | `publicNetworkAccess = Disabled`, `disableLocalAuth = true` |
+| 3 | Resources | Private endpoints approved | At least 6, all `Approved` |
+| 4 | Resources | Gateway baseline policies | `tokenLimit`, `requestRateLimit`, `costLimit` at gateway scope |
+| 5 | Resources | Telemetry export | OpenTelemetry exporter `appinsights` on the gateway |
+| 6 | Resources | Foundry project connection | Category `ApiManagement` |
+| 7 | Model access | No token | `401` |
+| 8 | Model access | Chat alias (`chat-<env>` or `chat`) with an Entra token | `200` with an answer, from this environment's Foundry |
+| 9 | Model access | Embeddings | Skipped by design |
+| 10 | Model access | Jailbreak prompt | `400` from the content filter |
+| 11 | **Isolation** (shared gateway) | Call **another environment's** chat alias | `403`: roles are scoped to each environment's aliases |
+| 12 | Governance (test aliases) | Token limit | `429` with `Retry-After` |
+| 13 | Governance (test aliases) | Cost budget | `403` |
+| 14 | Governance (test aliases) | Failover | All `200` while the primary throttles |
+| 15–18 | MCP | Session, `learn_*` tools, blocked tool refused, allowed tool runs | `200`, names, `isError: true`, results |
+
+Governance tests run only where `features.testAliases: true` (dev). In prod they're skipped, and the report says so.
+
+## The test report
+
+Every run writes to `test-results/`:
+
+| File | Use |
+|---|---|
+| `smoke-report-<timestamp>.md` | Plain text, to archive or attach |
+| `smoke-report-<timestamp>.html` | The same report, formatted |
+| `smoke-report-<timestamp>.pdf` | Created automatically when Microsoft Edge or Google Chrome is installed |
+| `smoke-<env>.xml` | JUnit results for pipelines |
+
+The report has:
+1. **Header:** date, deployment, environment, subscription, who ran it, gateway URL and totals.
+2. **Configuration under test:** hub mode, gateway placement and which environments share it, the spoke, the two Foundry accounts, the chat alias.
+3. **Summary:** each test with its expected result and PASS, FAIL or SKIP.
+4. **Details:** for each test, every step it ran: the exact `az` command or full HTTP request (access tokens always redacted), the HTTP status and the raw response.
+
+`test-results/` is not committed to Git: the reports contain your subscription and endpoint names. Share the PDF
+directly.
+
+## Tests from inside the network (jumpbox)
+
+Connect to the jumpbox with Bastion (Azure portal › VM › **Connect** › **Bastion**), then:
+
+```powershell
+git clone https://github.com/<you>/azure-ai-landing-zone.git; cd azure-ai-landing-zone
+az login
+./tests/private/Test-PrivateNetwork.ps1 -DeploymentName ailz-env-dev -SubscriptionId <sub>
+./tests/private/Test-PromptAgent.ps1   -DeploymentName ailz-env-dev -SubscriptionId <sub>
+```
+
+| Script | Checks |
+|---|---|
+| `Test-PrivateNetwork.ps1` | Every PaaS name resolves to a private IP in the spoke; Foundry refuses direct calls (Entra or key) that bypass the gateway; egress is filtered by the firewall |
+| `Test-PromptAgent.ps1` | A model call through the project's gateway connection, then a prompt agent created on the gateway model, asked a question, and deleted |
+
+## Prompt agent in the Foundry portal
+
+On the jumpbox: open `https://ai.azure.com` › project **agents** of the environment › **Agents** › **New agent** ›
+**Model** › under **Connections** pick **AI Gateway · `<gateway>-model-gateway`** with `chat-<env>` › **Save** › ask a
+question. The call appears in the gateway's monitoring under the project's identity.
+
+Next: [Monitor](06-monitor.md).

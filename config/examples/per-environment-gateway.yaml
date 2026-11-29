@@ -1,0 +1,24 @@
+# Example: new hub + a separate AI Gateway in each environment's spoke (strongest isolation; aliases are plain chat).
+version: 1
+tenantId: ${env:AILZ_TENANT_ID}
+workload: ailz
+hub:
+  mode: new
+  new: { subscriptionId: "${env:AILZ_HUB_SUBSCRIPTION_ID}", region: eastus2, addressSpace: 10.0.0.0/22 }
+aiGateway:
+  placement: perEnvironment
+environments:
+  dev:
+    subscriptionId: ${env:AILZ_DEV_SUBSCRIPTION_ID}
+    region: eastus2
+    spoke: { mode: new, addressSpace: 10.10.0.0/21 }
+    features: { jumpbox: true, gatewayConnection: true, testAliases: true }
+    foundry:
+      models:
+        primary:    { deploymentName: gpt-5-mini,             modelName: gpt-5-mini,             modelVersion: "2025-08-07", skuName: GlobalStandard,   capacity: 50 }
+        failover:   { deploymentName: gpt-5-mini-dz,          modelName: gpt-5-mini,             modelVersion: "2025-08-07", skuName: DataZoneStandard, capacity: 50 }
+        embeddings: { deploymentName: text-embedding-3-large, modelName: text-embedding-3-large, modelVersion: "1",          skuName: GlobalStandard,   capacity: 50 }
+    governance: { tokensPerMinutePerCaller: 20000, tokensPerDayPerCaller: 1000000, costPerCallerPerDay: "5", monthlyBudget: 1500 }
+    access:
+      runtimePrincipals:
+        - { objectId: "${env:AILZ_OPERATOR_OBJECT_ID}", type: User }

@@ -10,3 +10,6 @@ bootstrap/**/*.json
 *.local.ps1
 .vscode/
 .DS_Store
+
+# Generated layer parameters (review them, but they are rebuilt on every run)
+.generated/

@@ -18,12 +18,12 @@ jobs:
           scriptType: pscore
           scriptLocation: scriptPath
           scriptPath: scripts/Invoke-SmokeTest.ps1
-          arguments: -DeploymentName ailz-${{ parameters.environment }} -ResultsPath $(System.DefaultWorkingDirectory)/test-results/smoke.xml
+          arguments: -Config config/landing-zone.yaml -Environment ${{ parameters.environment }}
 
       - task: PublishTestResults@2
         displayName: Publish test results
         condition: always()
         inputs:
           testResultsFormat: JUnit
-          testResultsFiles: test-results/smoke.xml
+          testResultsFiles: test-results/smoke-*.xml
           testRunTitle: Smoke tests ${{ parameters.environment }}

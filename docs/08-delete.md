@@ -1,0 +1,45 @@
+# 8. Delete
+
+```powershell
+# One or more environments (the shared gateway and the hub stay)
+./scripts/Remove-LandingZone.ps1 -Config config/landing-zone.yaml -Environment dev
+
+# Everything: all environments, then the shared gateway, the new hub and monitoring
+./scripts/Remove-LandingZone.ps1 -Config config/landing-zone.yaml -All
+```
+
+The script lists the resource groups it will delete and asks for confirmation. Add `-Force` to skip the question
+(for automation).
+
+## What it removes, in order
+
+| Step | Removes | Why this order |
+|---|---|---|
+| 1 | Hub-side peering and the private DNS zone links of each spoke; on a shared gateway, the environment's aliases, backend models and model provider (`foundry-<env>`); the environment's budget | Things the landing zone added outside its own resource groups |
+| 2 | Each environment's `-ai` and `-ops` resource groups (and the gateway resource group with placement `perEnvironment`) | Foundry, data, identities |
+| 3 | **Purges** the Foundry accounts and waits until the agent subnet is released | Agent Service keeps a `legionservicelink` on the agent subnet until its account is purged; the network can't be deleted before |
+| 4 | Each new spoke's `-network` resource group; with `-All`, the gateway, hub and monitoring resource groups | Network last |
+| 5 | Subnets it created in your existing VNets; purges soft-deleted Key Vaults; deletes the deployment records | Clean state, names reusable |
+
+## What it never deletes
+
+Anything your configuration marks as `existing`: your hub VNet and firewall, your DNS zones, your spoke VNets and
+their own subnets, your Log Analytics workspace. For those it removes only what the landing zone added.
+
+## Timing
+
+20 to 45 minutes. The purge and the subnet release (step 3) can take the longest; the script waits up to 90 minutes.
+
+## Delete by hand (if the script was interrupted)
+
+```powershell
+# 1. Resource groups of an environment
+az group delete -n rg-ailz-dev-eus2-ai  --subscription <sub> --yes
+az group delete -n rg-ailz-dev-eus2-ops --subscription <sub> --yes
+# 2. Purge the Foundry accounts (releases the agent subnet)
+az cognitiveservices account list-deleted --subscription <sub> -o table
+az cognitiveservices account purge -l eastus2 -g rg-ailz-dev-eus2-ai -n <account> --subscription <sub>
+# 3. Check the subnet is free (empty output), then delete the network
+az network vnet subnet show -g rg-ailz-dev-eus2-network --vnet-name vnet-ailz-dev-eus2 -n snet-agent --subscription <sub> --query "serviceAssociationLinks[].name"
+az group delete -n rg-ailz-dev-eus2-network --subscription <sub> --yes
+```

@@ -39,4 +39,4 @@ jobs:
                 scriptType: pscore
                 scriptLocation: scriptPath
                 scriptPath: scripts/Remove-LandingZone.ps1
-                arguments: -DeploymentName ailz-${{ parameters.environment }} -Force
+                arguments: -Config config/landing-zone.yaml -Environment ${{ parameters.environment }} -Force

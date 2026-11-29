@@ -1,0 +1,241 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/azure-ai-landing-zone/config/landing-zone.schema.json",
+  "title": "Azure AI Landing Zone configuration",
+  "description": "Describes the hub, the AI Gateway placement, monitoring and each environment. Open the YAML in VS Code with the YAML extension for autocomplete and validation.",
+  "type": "object",
+  "required": ["tenantId", "workload", "hub", "aiGateway", "environments"],
+  "definitions": {
+    "nameOrAuto": { "type": "string", "description": "A name, or auto (or empty) to generate one." },
+    "subscriptionId": { "type": "string", "description": "Subscription ID (GUID), or ${env:NAME}." },
+    "cidr": { "type": "string", "description": "An IPv4 range such as 10.10.0.0/21." },
+    "model": {
+      "type": "object",
+      "required": ["deploymentName", "modelName", "modelVersion", "skuName", "capacity"],
+      "properties": {
+        "deploymentName": { "type": "string" },
+        "modelName": { "type": "string" },
+        "modelVersion": { "type": "string" },
+        "skuName": { "enum": ["GlobalStandard", "DataZoneStandard", "Standard", "ProvisionedManaged"] },
+        "capacity": { "type": "integer", "minimum": 1, "description": "Thousands of tokens per minute." }
+      }
+    },
+    "subnetChoice": {
+      "type": "object",
+      "description": "id of an existing subnet, or addressPrefix of a new one to create.",
+      "properties": { "id": { "type": "string" }, "addressPrefix": { "type": "string" } }
+    },
+    "environment": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "subscriptionId": { "$ref": "#/definitions/subscriptionId" },
+        "region": { "type": "string", "default": "eastus2" },
+        "spoke": {
+          "type": "object",
+          "properties": {
+            "mode": { "enum": ["new", "existing"], "default": "new" },
+            "resourceGroup": { "$ref": "#/definitions/nameOrAuto" },
+            "vnetName": { "$ref": "#/definitions/nameOrAuto" },
+            "addressSpace": { "$ref": "#/definitions/cidr" },
+            "existing": {
+              "type": "object",
+              "properties": {
+                "vnetId": { "type": "string" },
+                "addressSpace": { "$ref": "#/definitions/cidr" },
+                "peerToHub": { "type": "boolean", "default": false },
+                "linkPrivateDnsZones": { "type": "boolean", "default": true },
+                "subnets": {
+                  "type": "object",
+                  "properties": {
+                    "agent": { "$ref": "#/definitions/subnetChoice" },
+                    "privateEndpoints": { "$ref": "#/definitions/subnetChoice" },
+                    "gateway": { "$ref": "#/definitions/subnetChoice" },
+                    "jumpbox": { "$ref": "#/definitions/subnetChoice" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "resourceGroups": {
+          "type": "object",
+          "properties": { "ai": { "$ref": "#/definitions/nameOrAuto" }, "ops": { "$ref": "#/definitions/nameOrAuto" } }
+        },
+        "foundry": {
+          "type": "object",
+          "properties": {
+            "modelsAccountName": { "$ref": "#/definitions/nameOrAuto" },
+            "agentsAccountName": { "$ref": "#/definitions/nameOrAuto" },
+            "projectName": { "type": "string", "default": "agents" },
+            "models": {
+              "type": "object",
+              "required": ["primary", "failover", "embeddings"],
+              "properties": {
+                "primary": { "$ref": "#/definitions/model" },
+                "failover": { "$ref": "#/definitions/model" },
+                "embeddings": { "$ref": "#/definitions/model" }
+              }
+            }
+          }
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "searchSku": { "enum": ["basic", "standard"] },
+            "searchLocation": { "type": "string" }
+          }
+        },
+        "governance": {
+          "type": "object",
+          "properties": {
+            "tokensPerMinutePerCaller": { "type": "integer" },
+            "tokensPerDayPerCaller": { "type": "integer" },
+            "costPerCallerPerDay": { "type": "string" },
+            "monthlyBudget": { "type": "integer" },
+            "contentSafetySeverity": { "enum": ["Low", "Medium", "High"] }
+          }
+        },
+        "access": {
+          "type": "object",
+          "properties": {
+            "runtimePrincipals": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["objectId"],
+                "properties": { "objectId": { "type": "string" }, "type": { "enum": ["User", "Group", "ServicePrincipal"] } }
+              }
+            }
+          }
+        },
+        "features": {
+          "type": "object",
+          "properties": {
+            "jumpbox": { "type": "boolean" },
+            "gatewayConnection": { "type": "boolean" },
+            "testAliases": { "type": "boolean" },
+            "containerRegistry": { "type": "boolean" },
+            "containerAppsEnvironment": { "type": "boolean" }
+          }
+        },
+        "jumpbox": {
+          "type": "object",
+          "properties": { "adminUsername": { "type": "string" }, "vmSize": { "type": "string" } }
+        }
+      }
+    }
+  },
+  "properties": {
+    "version": { "const": 1 },
+    "tenantId": { "type": "string" },
+    "workload": { "type": "string", "pattern": "^[a-z0-9]{2,6}$" },
+    "tags": { "type": "object", "additionalProperties": { "type": "string" } },
+    "hub": {
+      "type": "object",
+      "required": ["mode"],
+      "properties": {
+        "mode": { "enum": ["new", "existing", "none"], "description": "new: we deploy a hub. existing: use yours. none: each environment is standalone." },
+        "new": {
+          "type": "object",
+          "properties": {
+            "subscriptionId": { "$ref": "#/definitions/subscriptionId" },
+            "region": { "type": "string" },
+            "resourceGroup": { "$ref": "#/definitions/nameOrAuto" },
+            "vnetName": { "$ref": "#/definitions/nameOrAuto" },
+            "addressSpace": { "$ref": "#/definitions/cidr" },
+            "firewall": { "type": "object", "properties": { "name": { "type": "string" }, "sku": { "enum": ["Basic", "Standard", "Premium"] } } },
+            "bastion": { "type": "object", "properties": { "name": { "type": "string" }, "sku": { "enum": ["Basic", "Standard"] } } }
+          }
+        },
+        "existing": {
+          "type": "object",
+          "properties": {
+            "vnetId": { "type": "string" },
+            "region": { "type": "string" },
+            "addressSpace": { "$ref": "#/definitions/cidr" },
+            "firewallPrivateIp": { "type": "string" },
+            "privateDnsZonesResourceGroupId": { "type": "string" }
+          }
+        }
+      }
+    },
+    "aiGateway": {
+      "type": "object",
+      "required": ["placement"],
+      "properties": {
+        "placement": { "enum": ["hub", "dedicated", "perEnvironment"], "description": "hub: shared gateway in the hub VNet. dedicated: shared gateway in its own VNet. perEnvironment: a gateway in each spoke." },
+        "name": { "$ref": "#/definitions/nameOrAuto" },
+        "resourceGroup": { "$ref": "#/definitions/nameOrAuto" },
+        "hub": { "type": "object", "properties": { "subnetName": { "type": "string" }, "subnetAddressPrefix": { "type": "string" } } },
+        "dedicated": {
+          "type": "object",
+          "properties": {
+            "subscriptionId": { "$ref": "#/definitions/subscriptionId" },
+            "region": { "type": "string" },
+            "network": {
+              "type": "object",
+              "properties": {
+                "mode": { "enum": ["new", "existing"] },
+                "vnetName": { "type": "string" },
+                "addressSpace": { "$ref": "#/definitions/cidr" },
+                "vnetId": { "type": "string" },
+                "subnetName": { "type": "string" },
+                "subnetAddressPrefix": { "type": "string" }
+              }
+            }
+          }
+        },
+        "inboundPrivateEndpoint": { "type": "boolean" },
+        "baseline": {
+          "type": "object",
+          "properties": {
+            "tokensPerMinutePerCaller": { "type": "integer" },
+            "requestsPerMinutePerCaller": { "type": "integer" },
+            "costPerCallerPerDay": { "type": "string" },
+            "contentSafetySeverity": { "enum": ["Low", "Medium", "High"] },
+            "allowedClientCidrs": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "mcpCallsPerMinutePerCaller": { "type": "integer" },
+        "mcpServers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "url", "namespace"],
+            "properties": {
+              "name": { "type": "string" },
+              "displayName": { "type": "string" },
+              "description": { "type": "string" },
+              "namespace": { "type": "string" },
+              "url": { "type": "string" },
+              "allowedTools": { "type": "array", "items": { "type": "string" } },
+              "blockedTools": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        }
+      }
+    },
+    "monitoring": {
+      "type": "object",
+      "properties": {
+        "subscriptionId": { "type": "string" },
+        "region": { "type": "string" },
+        "resourceGroup": { "$ref": "#/definitions/nameOrAuto" },
+        "logAnalyticsName": { "$ref": "#/definitions/nameOrAuto" },
+        "existingLogAnalyticsWorkspaceId": { "type": "string" },
+        "retentionInDays": { "type": "integer", "minimum": 30, "maximum": 730 },
+        "alertEmails": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "environments": {
+      "type": "object",
+      "properties": {
+        "dev": { "$ref": "#/definitions/environment" },
+        "test": { "$ref": "#/definitions/environment" },
+        "prod": { "$ref": "#/definitions/environment" }
+      },
+      "additionalProperties": { "$ref": "#/definitions/environment" }
+    }
+  }
+}

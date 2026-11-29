@@ -1,123 +1,108 @@
 # Azure AI Landing Zone with AI Gateway
 
-Bicep for a production-ready **Agent Landing Zone** with a dedicated **Azure AI Gateway** in front of every
-model and MCP tool. Built from two Microsoft references and reduced to what production needs:
+Bicep for a production-ready **Agent Landing Zone** with an **Azure AI Gateway** in front of every model and MCP tool.
+You describe your environment in **one YAML file** (or answer a **wizard**), and the scripts take you through every
+stage: configure, prerequisites, pre-check, deploy, test with a report, monitor, operate and delete.
 
-- [Agent Landing Zone](https://azure.github.io/AI-Landing-Zones/agent-landing-zone/deploy-infra-only/): Foundry,
-  Agent Service standard setup and Zero Trust networking, rebuilt in plain Bicep (no azd hooks)
-- [AI Gateway labs](https://azure.github.io/aigateway/labs/quickstart/): 20 of the 35 labs (identity, private
-  routing, content safety, token, request and cost limits, routing, failover, MCP governance and telemetry)
+Built from two Microsoft references:
+[Agent Landing Zone](https://azure.github.io/AI-Landing-Zones/agent-landing-zone/deploy-infra-only/) (Foundry, Agent
+Service, Zero Trust networking, rebuilt in plain Bicep) and the
+[AI Gateway labs](https://azure.github.io/aigateway/labs/quickstart/) (identity, private routing, content safety,
+token, request and cost limits, routing, failover, MCP governance, telemetry).
 
-Apps and agents never call Foundry directly. Foundry has key auth and public access turned off, so its only
-caller is the gateway's managed identity, through a private endpoint.
+## Your choices
+
+| Question | Options |
+|---|---|
+| Do you have a hub? | **existing** (yours) · **new** (we deploy VNet, Azure Firewall, Bastion, private DNS) · **none** |
+| Where does the AI Gateway run? | **hub** (shared, in the hub VNet; default) · **dedicated** (shared, own VNet and subscription) · **perEnvironment** (one per spoke) |
+| Which environments? | dev, test, prod, each in its own or a shared subscription |
+| Spoke per environment? | **new** (one /21, subnets carved for you) · **existing** (your VNet; we add only the subnets you ask for) |
+| Names, regions, models, limits, budgets, features | Per environment, in the same file |
+
+Every environment gets **its own Foundry for models** (only the gateway can call it) and **its own Foundry for
+agents** (projects use models only through the gateway). Dev and prod never share a Foundry.
 
 ```mermaid
 flowchart LR
-  subgraph Callers
-    A[Foundry prompt agents]
-    B[Apps / agent frameworks]
-  end
-  subgraph Hub["Hub VNet (connectivity subscription)"]
+  subgraph HUB["Hub VNet (connectivity)"]
     FW[Azure Firewall]
-    BAS[Bastion]
-    DNS[Private DNS zones]
-    MDP[Managed DevOps Pool]
+    GW["AI Gateway (shared)"]
   end
-  subgraph Spoke["Spoke VNet (landing zone subscription)"]
-    GW["AI Gateway<br/>token, rate and cost limits<br/>content safety, failover"]
-    FM["Foundry models account<br/>gpt-5-mini, gpt-5-mini-dz, embeddings"]
-    FA["Foundry agents account + project"]
-    DATA["Cosmos DB, AI Search, Storage<br/>(agent standard setup)"]
-    KV[Key Vault]
-    AC[App Configuration]
+  subgraph DEV["Dev spoke"]
+    DA[Foundry agents] --> GW
+    DM[Foundry models]
   end
-  MCP[Microsoft Learn MCP]
-  OBS[Log Analytics + App Insights]
-  A -- project connection --> GW
-  B -- Entra token --> GW
-  GW -- managed identity, private routing --> FM
-  GW -- allow and block lists --> MCP
-  FA --> DATA
-  GW -- OpenTelemetry --> OBS
-  Spoke <-- peering --> Hub
+  subgraph PROD["Prod spoke"]
+    PA[Foundry agents] --> GW
+    PM[Foundry models]
+  end
+  GW -- chat-dev --> DM
+  GW -- chat-prod --> PM
 ```
 
-## What gets deployed
+## Quick start
 
-| Area | Resources | Source |
+```powershell
+git clone https://github.com/<you>/azure-ai-landing-zone.git
+cd azure-ai-landing-zone
+az login --tenant <tenant-id>
+
+./scripts/New-LandingZoneConfig.ps1                                         # 1. configure (wizard)
+./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml     # 2. prerequisites
+./scripts/Test-LandingZoneConfig.ps1   -Config config/landing-zone.yaml     # 3. pre-check
+./scripts/Deploy-LandingZone.ps1       -Config config/landing-zone.yaml     # 4. deploy (add -WhatIf to preview)
+./scripts/Invoke-SmokeTest.ps1         -Config config/landing-zone.yaml -Environment dev   # 5. test + report
+```
+
+## Guides, one per stage
+
+| # | Guide | You learn |
 |---|---|---|
-| Network | Spoke VNet (/21) with agent, gateway, private endpoint, apps and jumpbox subnets, NSGs, route table to the firewall. **hubSpoke**: peering and DNS links to the hub. **standalone**: own firewall, Bastion and DNS zones | ALZ, lab 18 |
-| Foundry | Models account (only the gateway calls it) and agents account with project, capability hosts and network injection | ALZ, labs 02, 12 |
-| Agent data | Dedicated Cosmos DB, AI Search and Storage, keyless and private | ALZ |
-| Gateway | AI Gateway with private routing, user-assigned backend identity, Foundry provider, aliases `chat` and `embeddings`, Microsoft Learn MCP server | Labs 01–05, 12, 18 |
-| Governance | Per-caller token limits (minute and day), request rate limits, dollar budgets, gateway-wide baseline, subscription budget | Labs 06, 07, 09 |
-| Safety | Foundry content filter (hate, sexual, violence, self-harm, jailbreak, protected material) and gateway content safety policies | Lab 08 |
-| Routing | Priority routing with failover on 429 and 5xx to a separate DataZoneStandard deployment | Labs 22, 29 |
-| Access | Entra-only by default: AI Gateway Models User and Tools User for a group and the workload identity | Labs 10, 11 |
-| Observability | Log Analytics, Application Insights with OTLP, gateway OpenTelemetry export, diagnostic settings | Lab 13 |
-| Integration | Foundry project connection to the gateway, App Configuration with every endpoint | Lab 32 |
-| CI/CD | Azure Pipelines: validate, deploy, smoke test, prod approval; Managed DevOps Pool in the hub | Lab 21 (adapted) |
+| 0 | [Architecture](docs/00-architecture.md) | Building blocks, the three gateway placements, network layout, deployment layers, security |
+| 1 | [Configure](docs/01-configure.md) | The wizard, the YAML file section by section, ready-made examples |
+| 2 | [Prerequisites](docs/02-prerequisites.md) | Subscriptions, roles, tools, resource providers |
+| 3 | [Pre-check](docs/03-precheck.md) | What is validated before deploying; firewall rules for an existing hub |
+| 4 | [Deploy](docs/04-deploy.md) | Layers, timing, partial runs, re-runs |
+| 5 | [Test and report](docs/05-test-and-report.md) | The 18 smoke tests, the evidence report (text, HTML, PDF), jumpbox and prompt agent tests |
+| 6 | [Monitor](docs/06-monitor.md) | Workbooks, alerts and what to do when one fires, useful queries |
+| 7 | [Operate](docs/07-operate.md) | Onboarding app teams, changing limits and models, adding environments |
+| 8 | [Delete](docs/08-delete.md) | Removing one environment or everything, safely |
+| 9 | [Demo](docs/09-demo.md) | A 40-minute customer demo with commands and expected results |
+| | [Troubleshooting](docs/troubleshooting.md) | Every problem met in real deployments, and its fix |
 
 ## Repository layout
 
 ```
+config/
+  landing-zone.yaml            your configuration (the only file you edit)
+  landing-zone.example.yaml    fully commented template
+  landing-zone.schema.json     VS Code autocomplete and validation
+  examples/                    existing hub, existing spoke, dedicated gateway, gateway per environment
 infra/
-  main.bicep                 subscription-scope entry point
-  core/                      agent-landing-zone, ai-gateway, foundry-models, model-provider, model-aliases, identities
-  security/                  runtime-rbac, backend-rbac, private-networking, content-safety
-  governance/                token-limits, request-rate-limits, cost-budgets, gateway-baseline
-  routing/                   model-routing, model-failover
-  tools/                     mcp-servers, mcp-policies
-  observability/             application-insights, otel-export, diagnostic-settings
-  integration/               agent-gateway-connection, app-configuration
-  network/                   vnet, firewall, bastion, jumpbox, private-dns, hub-peering
-  data/                      agent-standard-setup
-  modules/                   shared types, DNS zone names, private endpoint helpers
-bootstrap/                   prerequisite hub and Managed DevOps Pool (connectivity subscription)
-params/                      dev.bicepparam, prod.bicepparam
-scripts/                     prerequisite, deploy, post-deployment, smoke test and teardown scripts
-pipelines/                   Azure Pipelines YAML
-tests/smoke/                 Pester smoke tests
-docs/                        step-by-step guides
-```
-
-## Deploy
-
-Follow the guides in order:
-
-1. [Prerequisites](docs/01-prerequisites.md): tools, permissions, quota
-2. [Prepare the environment](docs/02-prepare-environment.md): hub, identities, Azure DevOps
-3. [Deploy from your machine](docs/03-deploy.md)
-4. [Deploy with Azure Pipelines](docs/04-pipeline.md) (optional)
-5. [Validate](docs/05-validate.md)
-6. [Operate](docs/06-operations.md): onboard app teams, change limits, tear down, troubleshoot
-
-7. [Demo and test procedure](docs/07-demo-and-test-procedure.md): step-by-step demo with expected results, and the smoke test report
-
-8. [Customize for your environment](docs/08-customize.md): subscriptions, regions, hub and spoke addresses, models, limits, features
-
-The short version, once the prerequisites are in place:
-
-```powershell
-./scripts/bootstrap/01-Test-Prerequisites.ps1 -DevSubscriptionId <dev> -ConnectivitySubscriptionId <conn>
-./scripts/bootstrap/02-Deploy-Hub.ps1        -ConnectivitySubscriptionId <conn>
-./scripts/bootstrap/03-New-Identities.ps1    -DevSubscriptionId <dev> -ConnectivitySubscriptionId <conn>
-$env:RUNTIME_ACCESS_GROUP_ID = '<group id>'; $env:HUB_SUBSCRIPTION_ID = '<conn>'
-$env:JUMPBOX_ADMIN_USERNAME = 'azureadmin'; $env:JUMPBOX_ADMIN_PASSWORD = Read-Host -MaskInput 'Jumpbox password'
-./scripts/Deploy-LandingZone.ps1 -Environment dev -SubscriptionId <dev> -PostDeployment
-./scripts/Invoke-SmokeTest.ps1 -DeploymentName ailz-dev
+  layers/                      monitoring, connectivity, ai-platform, environment, insights (one deployment each)
+  core/ security/ governance/ routing/ tools/ observability/ integration/ network/ data/ modules/
+scripts/
+  New-LandingZoneConfig.ps1    wizard
+  Initialize-Prerequisites.ps1 Test-LandingZoneConfig.ps1  Deploy-LandingZone.ps1
+  Invoke-PostDeployment.ps1    Invoke-SmokeTest.ps1  New-SmokeTestReport.ps1  Remove-LandingZone.ps1
+  lib/                         configuration loader and layer helpers
+  optional/                    Azure DevOps pipeline setup
+tests/
+  smoke/                       Pester smoke tests (with evidence capture)
+  private/                     jumpbox tests: private network, prompt agent
+pipelines/                     optional Azure Pipelines definitions
+docs/                          one guide per stage
 ```
 
 ## Known limits
 
-- The gateway resource type (`Microsoft.ApiManagement/aigateways@2026-11-01`) is newer than Bicep's type
-  catalog, so the templates suppress warning BCP081.
-- The gateway's **inbound** private endpoint is a preview that needs Microsoft to approve the
-  `Microsoft.Network/AllowPrivateEndpoints` feature. Until then the gateway's runtime endpoint is public and
-  protected by Entra ID, RBAC and an optional IP filter. Its **outbound** calls are private.
-- At the time of writing, the gateway saves content safety policies but doesn't enforce them yet. The Foundry
-  content filter on every deployment does the blocking today.
-- The Foundry project connection to the gateway (lab 32) is an Emerging feature; it is off in prod by default.
-- Gateway-wide baseline policies and the telemetry exporter can't be owned by ARM (see
-  [Deploy](docs/03-deploy.md#what-the-post-deployment-script-does)), so `scripts/Invoke-PostDeployment.ps1`
-  applies them from Bicep-defined values.
+- The AI Gateway (`Microsoft.ApiManagement/aigateways@2026-11-01`) is newer than Bicep's type catalog; templates
+  suppress warning BCP081. What-if may fail for it; the deploy script then runs preflight validation instead.
+- The AI Gateway has one workspace, so a shared gateway separates environments with aliases (`chat-dev`, `chat-prod`)
+  and alias-scoped roles.
+- The gateway's inbound private endpoint needs Microsoft's approval (`AllowPrivateEndpoints`); until then its runtime
+  endpoint is public and protected by Microsoft Entra ID and roles. Its calls to Foundry are private.
+- The gateway saves content safety policies but doesn't enforce them yet; the Foundry content filter on every model
+  deployment does the blocking.
+- The Foundry project connection to the gateway (lab 32) is an Emerging feature.

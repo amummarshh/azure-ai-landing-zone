@@ -1,0 +1,315 @@
+# Loads config/landing-zone.yaml and resolves it into a deployment plan: every name, resource group, subscription,
+# address range and cross-layer reference, so the Bicep layers receive explicit values. Dot-source it:
+#   . "$PSScriptRoot/lib/Config.ps1"
+#   $plan = Get-LandingZonePlan -Path config/landing-zone.yaml
+#
+# Values may reference environment variables as ${env:NAME}, so the file can be committed without IDs.
+
+Set-StrictMode -Version Latest
+
+function Import-YamlModule {
+    if (-not (Get-Module -ListAvailable powershell-yaml)) {
+        Install-Module powershell-yaml -Scope CurrentUser -Force -AllowClobber | Out-Null
+    }
+    Import-Module powershell-yaml -ErrorAction Stop
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+# CIDR helpers
+# ---------------------------------------------------------------------------------------------------------------
+function ConvertTo-IpInt([string]$Ip) {
+    $b = ([System.Net.IPAddress]::Parse($Ip)).GetAddressBytes()
+    return ([uint32]$b[0] -shl 24) -bor ([uint32]$b[1] -shl 16) -bor ([uint32]$b[2] -shl 8) -bor [uint32]$b[3]
+}
+function ConvertFrom-IpInt([uint32]$Value) {
+    return '{0}.{1}.{2}.{3}' -f (($Value -shr 24) -band 255), (($Value -shr 16) -band 255), (($Value -shr 8) -band 255), ($Value -band 255)
+}
+function Get-CidrRange([string]$Cidr) {
+    $ip, $bits = $Cidr.Split('/')
+    $bits = [int]$bits
+    $size = [uint64][math]::Pow(2, 32 - $bits)
+    $ipInt = [uint64](ConvertTo-IpInt $ip)
+    $start = $ipInt - ($ipInt % $size)
+    [pscustomobject]@{ Cidr = $Cidr; Start = [uint64]$start; End = [uint64]$start + $size - 1; Bits = $bits }
+}
+function Test-CidrOverlap([string]$A, [string]$B) {
+    $x = Get-CidrRange $A; $y = Get-CidrRange $B
+    return ($x.Start -le $y.End) -and ($y.Start -le $x.End)
+}
+function Test-CidrContains([string]$Outer, [string]$Inner) {
+    $x = Get-CidrRange $Outer; $y = Get-CidrRange $Inner
+    return ($y.Start -ge $x.Start) -and ($y.End -le $x.End)
+}
+function Get-CidrSubnet([string]$Cidr, [int]$NewBits, [int]$Index) {
+    # Same as Bicep cidrSubnet(): the Index-th subnet of size /NewBits inside Cidr.
+    $r = Get-CidrRange $Cidr
+    $size = [uint64][math]::Pow(2, 32 - $NewBits)
+    return "$(ConvertFrom-IpInt ([uint32]($r.Start + $size * $Index)))/$NewBits"
+}
+function Get-CidrHost([string]$Cidr, [int]$Index) {
+    # Same as Bicep cidrHost(): Index 0 is the first usable address (.1).
+    return ConvertFrom-IpInt ([uint32]((Get-CidrRange $Cidr).Start + 1 + $Index))
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+# Naming
+# ---------------------------------------------------------------------------------------------------------------
+$script:RegionShort = @{
+    eastus = 'eus'; eastus2 = 'eus2'; westus = 'wus'; westus2 = 'wus2'; westus3 = 'wus3'; centralus = 'cus'
+    northcentralus = 'ncus'; southcentralus = 'scus'; swedencentral = 'sdc'; westeurope = 'weu'; northeurope = 'neu'
+    uksouth = 'uks'; francecentral = 'frc'; germanywestcentral = 'gwc'; australiaeast = 'aue'; japaneast = 'jpe'
+    canadaeast = 'cae'; canadacentral = 'cac'; southeastasia = 'sea'; switzerlandnorth = 'chn'; norwayeast = 'noe'
+}
+function Get-RegionShort([string]$Region) {
+    $r = $Region.ToLower()
+    if ($script:RegionShort.ContainsKey($r)) { return $script:RegionShort[$r] }
+    return $r
+}
+function Get-UniqueSuffix([string[]]$Parts) {
+    $bytes = [System.Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes(($Parts -join '|').ToLower()))
+    $alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789'
+    return -join ($bytes[0..4] | ForEach-Object { $alphabet[$_ % 36] })
+}
+function Resolve-Name($Value, [string]$Default) {
+    if ($null -eq $Value -or "$Value" -eq '' -or "$Value" -eq 'auto') { return $Default }
+    return "$Value"
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+# Loading
+# ---------------------------------------------------------------------------------------------------------------
+function Expand-EnvPlaceholders([string]$Text) {
+    return [regex]::Replace($Text, '\$\{env:([A-Za-z_][A-Za-z0-9_]*)\}', {
+            param($m)
+            $v = [Environment]::GetEnvironmentVariable($m.Groups[1].Value)
+            if ($null -eq $v) { return '' }
+            return $v
+        })
+}
+function Get-Value($Object, [string]$Path, $Default = $null) {
+    # Safe lookup for nested hashtables: Get-Value $cfg 'hub.new.region' 'eastus2'
+    $cur = $Object
+    foreach ($p in $Path.Split('.')) {
+        if ($null -eq $cur) { return $Default }
+        if ($cur -is [System.Collections.IDictionary]) {
+            if (-not $cur.Contains($p)) { return $Default }
+            $cur = $cur[$p]
+        } else { return $Default }
+    }
+    if ($null -eq $cur -or ($cur -is [string] -and $cur -eq '')) { return $Default }
+    return $cur
+}
+function Read-LandingZoneConfig([string]$Path) {
+    Import-YamlModule
+    if (-not (Test-Path $Path)) { throw "Configuration file not found: $Path. Run ./scripts/New-LandingZoneConfig.ps1 to create one." }
+    $text = Expand-EnvPlaceholders (Get-Content $Path -Raw)
+    return ($text | ConvertFrom-Yaml -Ordered)
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+# Plan
+# ---------------------------------------------------------------------------------------------------------------
+function Get-LandingZonePlan {
+    param([Parameter(Mandatory)][string]$Path)
+    $cfg = Read-LandingZoneConfig $Path
+    $workload = (Get-Value $cfg 'workload' 'ailz').ToLower()
+    $tags = Get-Value $cfg 'tags' @{}
+
+    # ---- Hub ------------------------------------------------------------------------------------------------
+    $hubMode = Get-Value $cfg 'hub.mode' 'new'
+    $hub = [ordered]@{
+        mode = $hubMode; subscriptionId = $null; region = $null; resourceGroup = $null; vnetName = $null; vnetId = $null
+        addressSpace = $null; firewallPrivateIp = $null; dnsZonesResourceGroupId = $null; firewallName = $null
+        firewallSku = $null; bastionName = $null; bastionSku = $null; firewallSubnet = $null
+    }
+    switch ($hubMode) {
+        'new' {
+            $region = Get-Value $cfg 'hub.new.region' 'eastus2'
+            $short = Get-RegionShort $region
+            $space = Get-Value $cfg 'hub.new.addressSpace' '10.0.0.0/22'
+            $hub.subscriptionId = Get-Value $cfg 'hub.new.subscriptionId'
+            $hub.region = $region
+            $hub.resourceGroup = Resolve-Name (Get-Value $cfg 'hub.new.resourceGroup') "rg-hub-$short"
+            $hub.vnetName = Resolve-Name (Get-Value $cfg 'hub.new.vnetName') "vnet-hub-$short"
+            $hub.addressSpace = $space
+            $hub.firewallName = Resolve-Name (Get-Value $cfg 'hub.new.firewall.name') "afw-hub-$short"
+            $hub.firewallSku = Get-Value $cfg 'hub.new.firewall.sku' 'Basic'
+            $hub.bastionName = Resolve-Name (Get-Value $cfg 'hub.new.bastion.name') "bas-hub-$short"
+            $hub.bastionSku = Get-Value $cfg 'hub.new.bastion.sku' 'Basic'
+            $hub.firewallSubnet = Get-CidrSubnet $space 26 0
+            $hub.firewallPrivateIp = Get-CidrHost $hub.firewallSubnet 3
+            $hub.vnetId = "/subscriptions/$($hub.subscriptionId)/resourceGroups/$($hub.resourceGroup)/providers/Microsoft.Network/virtualNetworks/$($hub.vnetName)"
+            $hub.dnsZonesResourceGroupId = "/subscriptions/$($hub.subscriptionId)/resourceGroups/$($hub.resourceGroup)"
+        }
+        'existing' {
+            $vnetId = Get-Value $cfg 'hub.existing.vnetId'
+            $hub.vnetId = $vnetId
+            $hub.subscriptionId = if ($vnetId) { $vnetId.Split('/')[2] } else { $null }
+            $hub.resourceGroup = if ($vnetId) { $vnetId.Split('/')[4] } else { $null }
+            $hub.vnetName = if ($vnetId) { $vnetId.Split('/')[-1] } else { $null }
+            $hub.region = Get-Value $cfg 'hub.existing.region' 'eastus2'
+            $hub.firewallPrivateIp = Get-Value $cfg 'hub.existing.firewallPrivateIp'
+            $hub.dnsZonesResourceGroupId = Get-Value $cfg 'hub.existing.privateDnsZonesResourceGroupId'
+            $hub.addressSpace = Get-Value $cfg 'hub.existing.addressSpace'
+        }
+        'none' { }
+        default { throw "hub.mode must be new, existing or none (found '$hubMode')." }
+    }
+
+    # ---- AI Gateway -----------------------------------------------------------------------------------------
+    $placement = Get-Value $cfg 'aiGateway.placement' 'hub'
+    $gw = [ordered]@{
+        placement = $placement; shared = ($placement -in 'hub', 'dedicated'); subscriptionId = $null; region = $null
+        resourceGroup = $null; name = $null; networkMode = $null; vnetName = $null; vnetId = $null; addressSpace = $null
+        subnetName = $null; subnetPrefix = $null; subnetId = $null; peSubnetPrefix = $null; backendIdentityName = $null
+    }
+    $gw.baseline = [ordered]@{
+        tokensPerMinutePerCaller   = [int](Get-Value $cfg 'aiGateway.baseline.tokensPerMinutePerCaller' 50000)
+        requestsPerMinutePerCaller = [int](Get-Value $cfg 'aiGateway.baseline.requestsPerMinutePerCaller' 300)
+        costPerCallerPerDay        = "$(Get-Value $cfg 'aiGateway.baseline.costPerCallerPerDay' '20')"
+        contentSafetySeverity      = Get-Value $cfg 'aiGateway.baseline.contentSafetySeverity' 'Medium'
+        allowedClientCidrs         = @(Get-Value $cfg 'aiGateway.baseline.allowedClientCidrs' @())
+    }
+    $gw.mcpCallsPerMinutePerCaller = [int](Get-Value $cfg 'aiGateway.mcpCallsPerMinutePerCaller' 30)
+    $gw.mcpServers = @(Get-Value $cfg 'aiGateway.mcpServers' @(
+            [ordered]@{ name = 'learn'; displayName = 'Microsoft Learn'; description = 'Search and fetch official Microsoft documentation and code samples.'
+                namespace = 'learn'; url = 'https://learn.microsoft.com/api/mcp'; allowedTools = @('*'); blockedTools = @('*code_sample*') }))
+    $gw.inboundPrivateEndpoint = [bool](Get-Value $cfg 'aiGateway.inboundPrivateEndpoint' $false)
+    if ($gw.shared) {
+        if ($placement -eq 'hub') {
+            if ($hubMode -eq 'none') { throw 'aiGateway.placement = hub needs a hub (hub.mode new or existing).' }
+            $gw.subscriptionId = $hub.subscriptionId
+            $gw.region = $hub.region
+            $defaultSubnet = if ($hubMode -eq 'new') { Get-CidrSubnet $hub.addressSpace 24 1 } else { $null }
+            $gw.subnetName = Get-Value $cfg 'aiGateway.hub.subnetName' 'snet-aigw'
+            $gw.subnetPrefix = Resolve-Name (Get-Value $cfg 'aiGateway.hub.subnetAddressPrefix') $defaultSubnet
+            $gw.vnetId = $hub.vnetId
+            $gw.subnetId = "$($hub.vnetId)/subnets/$($gw.subnetName)"
+        } else {
+            $gw.subscriptionId = Get-Value $cfg 'aiGateway.dedicated.subscriptionId'
+            $gw.region = Get-Value $cfg 'aiGateway.dedicated.region' (Get-Value $hub 'region' 'eastus2')
+            $netMode = Get-Value $cfg 'aiGateway.dedicated.network.mode' 'new'
+            $gw.networkMode = $netMode
+            if ($netMode -eq 'new') {
+                $space = Get-Value $cfg 'aiGateway.dedicated.network.addressSpace' '10.5.0.0/23'
+                $gw.vnetName = Resolve-Name (Get-Value $cfg 'aiGateway.dedicated.network.vnetName') "vnet-$workload-aigw-$(Get-RegionShort $gw.region)"
+                $gw.addressSpace = $space
+                $gw.subnetName = 'snet-aigw'
+                $gw.subnetPrefix = Get-CidrSubnet $space 24 0
+                $gw.peSubnetPrefix = Get-CidrSubnet $space 24 1
+            } else {
+                $gw.vnetId = Get-Value $cfg 'aiGateway.dedicated.network.vnetId'
+                $gw.subnetName = Get-Value $cfg 'aiGateway.dedicated.network.subnetName' 'snet-aigw'
+                $gw.subnetPrefix = Get-Value $cfg 'aiGateway.dedicated.network.subnetAddressPrefix'
+            }
+        }
+        $short = Get-RegionShort $gw.region
+        $gw.resourceGroup = Resolve-Name (Get-Value $cfg 'aiGateway.resourceGroup') "rg-$workload-aigw-$short"
+        $gw.name = Resolve-Name (Get-Value $cfg 'aiGateway.name') "aigw-$workload-$short"
+        if (-not $gw.vnetId) {
+            $gw.vnetId = "/subscriptions/$($gw.subscriptionId)/resourceGroups/$($gw.resourceGroup)/providers/Microsoft.Network/virtualNetworks/$($gw.vnetName)"
+        }
+        if (-not $gw.subnetId) { $gw.subnetId = "$($gw.vnetId)/subnets/$($gw.subnetName)" }
+        $gw.backendIdentityName = "id-$($gw.name)-backend"
+    }
+
+    # ---- Monitoring -----------------------------------------------------------------------------------------
+    $monSub = Get-Value $cfg 'monitoring.subscriptionId' $(if ($gw.shared) { $gw.subscriptionId } elseif ($hub.Contains('subscriptionId')) { $hub.subscriptionId } else { $null })
+    $monRegion = Get-Value $cfg 'monitoring.region' $(if ($gw.shared) { $gw.region } elseif ($hub.Contains('region')) { $hub.region } else { 'eastus2' })
+    $monShort = Get-RegionShort $monRegion
+    $mon = [ordered]@{
+        subscriptionId       = $monSub
+        region               = $monRegion
+        resourceGroup        = Resolve-Name (Get-Value $cfg 'monitoring.resourceGroup') "rg-$workload-monitor-$monShort"
+        logAnalyticsName     = Resolve-Name (Get-Value $cfg 'monitoring.logAnalyticsName') "log-$workload-$monShort"
+        existingWorkspaceId  = Get-Value $cfg 'monitoring.existingLogAnalyticsWorkspaceId'
+        gatewayAppInsights   = "appi-$workload-aigw-$monShort"
+        actionGroupName      = "ag-$workload-$monShort"
+        alertEmails          = @(Get-Value $cfg 'monitoring.alertEmails' @() | Where-Object { $_ })
+        retentionInDays      = [int](Get-Value $cfg 'monitoring.retentionInDays' 30)
+    }
+
+    # ---- Environments ---------------------------------------------------------------------------------------
+    $envs = @()
+    $envCfg = Get-Value $cfg 'environments' @{}
+    foreach ($envName in $envCfg.Keys) {
+        $e = $envCfg[$envName]
+        if (-not [bool](Get-Value $e 'enabled' $true)) { continue }
+        $region = Get-Value $e 'region' 'eastus2'
+        $short = Get-RegionShort $region
+        $base = "$workload-$envName-$short"
+        $sub = Get-Value $e 'subscriptionId'
+        $suffix = Get-UniqueSuffix @($sub, $workload, $envName, $region)
+        $compact = ($base -replace '-', '')
+        $spokeMode = Get-Value $e 'spoke.mode' 'new'
+        $x = [ordered]@{
+            name            = $envName
+            subscriptionId  = $sub
+            region          = $region
+            base            = $base
+            suffix          = $suffix
+            deploymentName  = "$workload-$envName"
+            spokeMode       = $spokeMode
+            networkRg       = Resolve-Name (Get-Value $e 'spoke.resourceGroup') "rg-$base-network"
+            aiRg            = Resolve-Name (Get-Value $e 'resourceGroups.ai') "rg-$base-ai"
+            opsRg           = Resolve-Name (Get-Value $e 'resourceGroups.ops') "rg-$base-ops"
+            standalone      = ($hubMode -eq 'none')
+            vnetName        = $null
+            vnetId          = $null
+            addressSpace    = $null
+            existingSubnets = @{}
+            peerToHub       = $false
+            linkDnsZones    = $true
+        }
+        if ($spokeMode -eq 'new') {
+            $x.vnetName = Resolve-Name (Get-Value $e 'spoke.vnetName') "vnet-$base"
+            $x.addressSpace = Get-Value $e 'spoke.addressSpace'
+            $x.vnetId = "/subscriptions/$sub/resourceGroups/$($x.networkRg)/providers/Microsoft.Network/virtualNetworks/$($x.vnetName)"
+            $x.peerToHub = ($hubMode -ne 'none')
+        } else {
+            $x.vnetId = Get-Value $e 'spoke.existing.vnetId'
+            $x.vnetName = if ($x.vnetId) { $x.vnetId.Split('/')[-1] } else { $null }
+            $x.networkRg = if ($x.vnetId) { $x.vnetId.Split('/')[4] } else { $x.networkRg }
+            $x.addressSpace = Get-Value $e 'spoke.existing.addressSpace'
+            $x.existingSubnets = Get-Value $e 'spoke.existing.subnets' @{}
+            $x.peerToHub = [bool](Get-Value $e 'spoke.existing.peerToHub' $false)
+            $x.linkDnsZones = [bool](Get-Value $e 'spoke.existing.linkPrivateDnsZones' $true)
+        }
+        $x.modelsAccount = Resolve-Name (Get-Value $e 'foundry.modelsAccountName') "aif-$base-models-$suffix"
+        $x.agentsAccount = Resolve-Name (Get-Value $e 'foundry.agentsAccountName') "aif-$base-agents-$suffix"
+        $x.projectName = Resolve-Name (Get-Value $e 'foundry.projectName') 'agents'
+        $x.models = Get-Value $e 'foundry.models'
+        $x.searchSku = Get-Value $e 'data.searchSku' 'basic'
+        $x.searchLocation = Get-Value $e 'data.searchLocation' $region
+        $x.governance = Get-Value $e 'governance' @{}
+        $x.features = Get-Value $e 'features' @{}
+        $x.runtimePrincipals = @(Get-Value $e 'access.runtimePrincipals' @())
+        $x.jumpboxAdminUsername = Get-Value $e 'jumpbox.adminUsername' 'azureadmin'
+        $x.jumpboxVmSize = Get-Value $e 'jumpbox.vmSize' 'Standard_D2as_v6'
+        $x.aliasSuffix = if ($gw.shared) { "-$envName" } else { '' }
+        $x.compact = $compact
+        $x.appInsightsName = "appi-$base"
+        if (-not $gw.shared) {
+            $x.gatewayName = "aigw-$base"
+            $x.gatewayResourceGroup = "rg-$base-gateway"
+            $x.gatewaySubscriptionId = $sub
+        } else {
+            $x.gatewayName = $gw.name
+            $x.gatewayResourceGroup = $gw.resourceGroup
+            $x.gatewaySubscriptionId = $gw.subscriptionId
+        }
+        $envs += [pscustomobject]$x
+    }
+
+    return [pscustomobject]@{
+        source       = (Resolve-Path $Path).Path
+        tenantId     = Get-Value $cfg 'tenantId'
+        workload     = $workload
+        tags         = $tags
+        hub          = [pscustomobject]$hub
+        gateway      = [pscustomobject]$gw
+        monitoring   = [pscustomobject]$mon
+        environments = $envs
+        raw          = $cfg
+    }
+}

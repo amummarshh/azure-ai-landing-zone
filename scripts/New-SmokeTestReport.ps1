@@ -12,7 +12,8 @@ param(
     [Parameter(Mandatory)][string]$EvidenceFile,
     [Parameter(Mandatory)][hashtable]$Outputs,
     [Parameter(Mandatory)][string]$OutputDirectory,
-    [string]$DeploymentName = 'ailz-dev'
+    [string]$DeploymentName = 'ailz-dev',
+    [object]$Plan
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -49,6 +50,24 @@ $md.Add("| Foundry models account | ``$($Outputs.FOUNDRY_MODELS_ACCOUNT)`` |")
 $md.Add("| Foundry agents project | $($Outputs.FOUNDRY_PROJECT_ENDPOINT) |")
 $md.Add("| Result | **$($PesterResult.PassedCount) passed, $($PesterResult.FailedCount) failed, $($PesterResult.SkippedCount) skipped, $($PesterResult.InconclusiveCount) inconclusive** in $([math]::Round($PesterResult.Duration.TotalSeconds)) s |")
 $md.Add('')
+if ($Plan) {
+    $envPlan = $Plan.environments | Where-Object name -eq $Outputs.ENVIRONMENT_NAME
+    $md.Add('')
+    $md.Add('## Configuration under test')
+    $md.Add('')
+    $md.Add('| Setting | Value |')
+    $md.Add('|---|---|')
+    $md.Add("| Hub | $($Plan.hub.mode)$(if ($Plan.hub.vnetName) { ", ``$($Plan.hub.vnetName)`` $($Plan.hub.addressSpace)" }) |")
+    $md.Add("| AI Gateway placement | $($Plan.gateway.placement)$(if ($Plan.gateway.shared) { ", shared by: $(($Plan.environments | ForEach-Object name) -join ', ')" }) |")
+    $md.Add("| AI Gateway subnet | $($Plan.gateway.subnetPrefix) |")
+    if ($envPlan) {
+        $md.Add("| Spoke | $($envPlan.spokeMode), ``$($envPlan.vnetName)`` $($envPlan.addressSpace) |")
+        $md.Add("| Foundry (models) | ``$($envPlan.modelsAccount)`` (this environment only) |")
+        $md.Add("| Foundry (agents) | ``$($envPlan.agentsAccount)``, project ``$($envPlan.projectName)`` |")
+        $md.Add("| Chat alias | ``$($Outputs.AI_GATEWAY_CHAT_ALIAS)`` |")
+    }
+    $md.Add('')
+}
 $md.Add('Access tokens are never written to this report: every Authorization header is shown as redacted. Long responses are truncated at 4,000 characters.')
 $md.Add('')
 $md.Add('## Summary')

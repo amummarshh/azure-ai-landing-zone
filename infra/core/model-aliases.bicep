@@ -40,6 +40,9 @@ param failoverExcludeFor string = 'PT30S'
 @description('Deploy the dev-only test aliases.')
 param testAliases bool = false
 
+@description('Appended to every alias name, for example -dev on a gateway shared by several environments. Empty for a gateway per environment.')
+param aliasSuffix string = ''
+
 #disable-next-line BCP081
 resource gateway 'Microsoft.ApiManagement/aigateways@2026-11-01' existing = {
   name: gatewayName
@@ -54,14 +57,14 @@ resource workspace 'Microsoft.ApiManagement/aigateways/workspaces@2026-11-01' ex
 #disable-next-line BCP081
 resource chat 'Microsoft.ApiManagement/aigateways/workspaces/aliases@2026-11-01' = {
   parent: workspace
-  name: 'chat'
+  name: 'chat${aliasSuffix}'
   properties: union(
     {
       description: 'Chat model. Prefers ${primaryModel}; fails over to ${failoverModel} on 429 and 5xx.'
       backendModels: routedBackends(modelIds[primaryModel], modelIds[failoverModel], 'priority', 0)
       policies: [
         tokenLimitPolicy(tokensPerDayPerCaller, 'day', '')
-        costLimitPolicy(guid(workspace.id, 'chat', 'costLimit'), costPerCallerPerDay, 'day', '')
+        costLimitPolicy(guid(workspace.id, 'chat${aliasSuffix}', 'costLimit'), costPerCallerPerDay, 'day', '')
       ]
     },
     failoverSettings(failoverExcludeFor, 2)
@@ -71,7 +74,7 @@ resource chat 'Microsoft.ApiManagement/aigateways/workspaces/aliases@2026-11-01'
 #disable-next-line BCP081
 resource embeddings 'Microsoft.ApiManagement/aigateways/workspaces/aliases@2026-11-01' = {
   parent: workspace
-  name: 'embeddings'
+  name: 'embeddings${aliasSuffix}'
   properties: {
     description: 'Embeddings model ${embeddingsModel}.'
     backendModels: singleBackend(modelIds[embeddingsModel])
@@ -84,7 +87,7 @@ resource embeddings 'Microsoft.ApiManagement/aigateways/workspaces/aliases@2026-
 #disable-next-line BCP081
 resource testTokenLimit 'Microsoft.ApiManagement/aigateways/workspaces/aliases@2026-11-01' = if (testAliases) {
   parent: workspace
-  name: 'test-token-limit'
+  name: 'test-token-limit${aliasSuffix}'
   properties: {
     description: 'Smoke test only: 50 tokens per minute per caller.'
     backendModels: singleBackend(modelIds[primaryModel])
@@ -97,12 +100,12 @@ resource testTokenLimit 'Microsoft.ApiManagement/aigateways/workspaces/aliases@2
 #disable-next-line BCP081
 resource testCostLimit 'Microsoft.ApiManagement/aigateways/workspaces/aliases@2026-11-01' = if (testAliases) {
   parent: workspace
-  name: 'test-cost-limit'
+  name: 'test-cost-limit${aliasSuffix}'
   properties: {
     description: 'Smoke test only: a budget of $0.000001 per caller per day.'
     backendModels: singleBackend(modelIds[primaryModel])
     policies: [
-      costLimitPolicy(guid(workspace.id, 'test-cost-limit', 'costLimit'), '0.000001', 'day', '')
+      costLimitPolicy(guid(workspace.id, 'test-cost-limit${aliasSuffix}', 'costLimit'), '0.000001', 'day', '')
     ]
   }
 }
@@ -110,7 +113,7 @@ resource testCostLimit 'Microsoft.ApiManagement/aigateways/workspaces/aliases@20
 #disable-next-line BCP081
 resource testFailover 'Microsoft.ApiManagement/aigateways/workspaces/aliases@2026-11-01' = if (testAliases && !empty(tinyTestModel)) {
   parent: workspace
-  name: 'test-failover'
+  name: 'test-failover${aliasSuffix}'
   properties: union(
     {
       description: 'Smoke test only: 1K TPM primary that throttles quickly, with the chat model as backup.'
@@ -125,5 +128,7 @@ output aliasNames array = concat(
     chat.name
     embeddings.name
   ],
-  testAliases ? [ 'test-token-limit', 'test-cost-limit', 'test-failover' ] : []
+  testAliases ? [ 'test-token-limit${aliasSuffix}', 'test-cost-limit${aliasSuffix}', 'test-failover${aliasSuffix}' ] : []
 )
+output chatAlias string = chat.name
+output embeddingsAlias string = embeddings.name

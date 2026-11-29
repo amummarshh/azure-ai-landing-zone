@@ -29,6 +29,9 @@ param amount int
 @description('Email addresses that receive budget alerts.')
 param contactEmails string[]
 
+@description('Only count resources tagged environment=<value>. Empty counts the whole subscription. Lets several environments share one subscription.')
+param environmentTag string = ''
+
 @description('First day of the budget, yyyy-MM-01. Defaults to the first day of the current month.')
 param startDate string = '${utcNow('yyyy-MM')}-01'
 
@@ -40,6 +43,15 @@ resource budget 'Microsoft.Consumption/budgets@2023-11-01' = if (amount > 0 && !
     timeGrain: 'Monthly'
     timePeriod: {
       startDate: startDate
+    }
+    filter: empty(environmentTag) ? null : {
+      tags: {
+        name: 'environment'
+        operator: 'In'
+        values: [
+          environmentTag
+        ]
+      }
     }
     notifications: {
       actual80: {

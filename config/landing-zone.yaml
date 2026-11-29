@@ -1,0 +1,201 @@
+# yaml-language-server: $schema=./landing-zone.schema.json
+# =====================================================================================================================
+# Azure AI Landing Zone: configuration
+#
+# This is the only file you edit. Answer each section, top to bottom. Create it interactively with
+#   ./scripts/New-LandingZoneConfig.ps1
+# then check it with
+#   ./scripts/Test-LandingZoneConfig.ps1 -Config config/landing-zone.yaml
+#
+# Any value can read an environment variable as ${env:NAME}, so you can keep subscription IDs out of Git.
+# Names set to "auto" (or left out) are generated as <type>-<workload>-<environment>-<region>, for example
+# aif-ailz-dev-eus2-models-xxxxx. Secrets (the jumpbox password) are never stored here: you are prompted for them.
+# =====================================================================================================================
+
+version: 1
+tenantId: ${env:AILZ_TENANT_ID}
+workload: ailz                    # 2-6 lowercase letters or digits, used in every generated name
+
+tags:
+  costCenter: ai-platform
+  owner: ai-platform-team
+
+# ---------------------------------------------------------------------------------------------------------------------
+# 1. HUB (connectivity)
+#    Do you already have a hub VNet with a firewall and the privatelink DNS zones?
+#      existing  use it (fill in hub.existing)
+#      new       we deploy one (fill in hub.new)
+#      none      no hub: every environment gets its own firewall, Bastion and DNS zones (aiGateway.placement must
+#                then be perEnvironment)
+# ---------------------------------------------------------------------------------------------------------------------
+hub:
+  mode: new
+  new:
+    subscriptionId: ${env:AILZ_HUB_SUBSCRIPTION_ID}
+    region: eastus2
+    resourceGroup: auto           # rg-hub-<region>
+    vnetName: auto                # vnet-hub-<region>
+    addressSpace: 10.0.0.0/22     # /22 or larger: firewall, firewall management, Bastion, AI Gateway subnets
+    firewall:
+      name: auto
+      sku: Basic                  # Basic (dev and test) | Standard | Premium
+    bastion:
+      name: auto
+      sku: Basic                  # Basic | Standard
+  existing:
+    vnetId: ""                    # /subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.Network/virtualNetworks/<hub>
+    region: ""
+    addressSpace: ""              # the hub's address space, used to check for overlaps
+    firewallPrivateIp: ""         # spokes route 0.0.0.0/0 to it
+    privateDnsZonesResourceGroupId: ""   # resource group that holds the privatelink.* zones
+
+# ---------------------------------------------------------------------------------------------------------------------
+# 2. AI GATEWAY
+#    Where should the AI Gateway run?
+#      hub             one shared gateway in the hub VNet (default). Environments are separated by aliases
+#                      (chat-dev, chat-prod) and by roles scoped to each environment's aliases
+#      dedicated       one shared gateway in its own VNet and subscription, peered to the hub
+#      perEnvironment  one gateway in each environment's spoke (aliases are plain chat, embeddings)
+# ---------------------------------------------------------------------------------------------------------------------
+aiGateway:
+  placement: hub
+  name: auto                      # aigw-<workload>-<region> (shared placements; max 24 characters)
+  resourceGroup: auto             # rg-<workload>-aigw-<region>
+  hub:
+    subnetName: snet-aigw
+    subnetAddressPrefix: auto     # new hub: the 2nd /24 of the hub space; existing hub: give a free /24 (min /27)
+  dedicated:
+    subscriptionId: ""
+    region: ""
+    network:
+      mode: new                   # new | existing
+      vnetName: auto
+      addressSpace: 10.5.0.0/23   # new: /23 for the gateway and private endpoint subnets
+      vnetId: ""                  # existing VNet
+      subnetName: snet-aigw       # existing VNet: subnet to use or create
+      subnetAddressPrefix: ""
+  inboundPrivateEndpoint: false   # preview: needs Microsoft approval of Microsoft.Network/AllowPrivateEndpoints
+  baseline:                       # gateway-wide policies, per caller, for every model and MCP server
+    tokensPerMinutePerCaller: 50000
+    requestsPerMinutePerCaller: 300
+    costPerCallerPerDay: "20"     # US dollars across all models
+    contentSafetySeverity: Medium # Low (strictest) | Medium | High
+    allowedClientCidrs: []        # gateway IP filter; empty turns it off
+  mcpCallsPerMinutePerCaller: 30
+  mcpServers:
+    - name: learn
+      displayName: Microsoft Learn
+      description: Search and fetch official Microsoft documentation and code samples.
+      namespace: learn
+      url: https://learn.microsoft.com/api/mcp
+      allowedTools: ["*"]
+      blockedTools: ["*code_sample*"]
+
+# ---------------------------------------------------------------------------------------------------------------------
+# 3. MONITORING
+#    One Log Analytics workspace for the whole landing zone, Application Insights for the gateway and each
+#    environment, workbooks and alerts. Defaults to the gateway's (or hub's) subscription and region.
+# ---------------------------------------------------------------------------------------------------------------------
+monitoring:
+  subscriptionId: ""              # empty: same as the AI Gateway (or the hub)
+  resourceGroup: auto             # rg-<workload>-monitor-<region>
+  logAnalyticsName: auto
+  existingLogAnalyticsWorkspaceId: ""   # use your own workspace instead of creating one
+  retentionInDays: 30
+  alertEmails:
+    - ${env:AILZ_ALERT_EMAIL}
+
+# ---------------------------------------------------------------------------------------------------------------------
+# 4. ENVIRONMENTS
+#    Answer one block per environment. Set enabled: false for environments you don't need yet.
+#    Each environment gets its own spoke (new or existing), its own Foundry for models, its own Foundry for agents,
+#    and its own data services. Dev and prod never share a Foundry.
+# ---------------------------------------------------------------------------------------------------------------------
+environments:
+
+  dev:
+    enabled: true
+    subscriptionId: ${env:AILZ_CORP_SUBSCRIPTION_ID}
+    region: eastus2
+    spoke:
+      mode: new                   # new | existing
+      resourceGroup: auto         # rg-<workload>-dev-<region>-network
+      vnetName: auto              # vnet-<workload>-dev-<region>
+      addressSpace: 10.10.0.0/21  # one /21 per environment, no overlap with the hub or other spokes
+      existing:                   # used when mode = existing
+        vnetId: ""
+        addressSpace: ""
+        peerToHub: false          # true: we create the peering to the hub
+        linkPrivateDnsZones: true # link the hub privatelink zones to this VNet
+        subnets:                  # for each: id of an existing subnet, OR addressPrefix of a new one to create
+          agent: { id: "", addressPrefix: "" }             # /24 recommended, delegated to Microsoft.App/environments
+          privateEndpoints: { id: "", addressPrefix: "" }  # /26 or larger
+          gateway: { id: "", addressPrefix: "" }           # only for aiGateway.placement = perEnvironment
+          jumpbox: { id: "", addressPrefix: "" }           # only when features.jumpbox is true
+    resourceGroups:
+      ai: auto                    # rg-<workload>-dev-<region>-ai
+      ops: auto
+    foundry:
+      modelsAccountName: auto     # the gateway's backend: only the gateway can call it
+      agentsAccountName: auto     # agent projects: models come only through the gateway
+      projectName: agents
+      models:
+        primary:    { deploymentName: gpt-5-mini,             modelName: gpt-5-mini,             modelVersion: "2025-08-07", skuName: GlobalStandard,   capacity: 50 }
+        failover:   { deploymentName: gpt-5-mini-dz,          modelName: gpt-5-mini,             modelVersion: "2025-08-07", skuName: DataZoneStandard, capacity: 50 }
+        embeddings: { deploymentName: text-embedding-3-large, modelName: text-embedding-3-large, modelVersion: "1",          skuName: GlobalStandard,   capacity: 50 }
+    data:
+      searchSku: basic            # basic | standard
+      searchLocation: eastus      # AI Search region (East US 2 was out of Search capacity); empty = environment region
+    governance:                   # per caller, on this environment's aliases and models
+      tokensPerMinutePerCaller: 20000
+      tokensPerDayPerCaller: 1000000
+      costPerCallerPerDay: "5"
+      monthlyBudget: 1500         # Azure budget for this environment's resources (tag environment=dev)
+      contentSafetySeverity: Medium
+    access:
+      runtimePrincipals:          # who may call this environment's models and MCP tools (in addition to the project)
+        - { objectId: "${env:AILZ_OPERATOR_OBJECT_ID}", type: User }
+    features:
+      jumpbox: true
+      gatewayConnection: true     # Foundry project connection to the gateway (prompt agents)
+      testAliases: true           # tiny-limit aliases for the smoke tests; never in prod
+      containerRegistry: false
+      containerAppsEnvironment: false
+    jumpbox:
+      adminUsername: Alex
+      vmSize: Standard_D2as_v6
+
+  test:
+    enabled: false
+
+  prod:
+    enabled: true
+    subscriptionId: ${env:AILZ_CORP_SUBSCRIPTION_ID}
+    region: eastus2
+    spoke:
+      mode: new
+      addressSpace: 10.11.0.0/21
+    foundry:
+      projectName: agents
+      models:
+        primary:    { deploymentName: gpt-5-mini,             modelName: gpt-5-mini,             modelVersion: "2025-08-07", skuName: GlobalStandard,   capacity: 50 }
+        failover:   { deploymentName: gpt-5-mini-dz,          modelName: gpt-5-mini,             modelVersion: "2025-08-07", skuName: DataZoneStandard, capacity: 50 }
+        embeddings: { deploymentName: text-embedding-3-large, modelName: text-embedding-3-large, modelVersion: "1",          skuName: GlobalStandard,   capacity: 50 }
+    data:
+      searchSku: basic
+      searchLocation: eastus
+    governance:
+      tokensPerMinutePerCaller: 50000
+      tokensPerDayPerCaller: 5000000
+      costPerCallerPerDay: "50"
+      monthlyBudget: 3000
+      contentSafetySeverity: Medium
+    access:
+      runtimePrincipals:
+        - { objectId: "${env:AILZ_OPERATOR_OBJECT_ID}", type: User }
+    features:
+      jumpbox: false
+      gatewayConnection: true
+      testAliases: false
+      containerRegistry: false
+      containerAppsEnvironment: false

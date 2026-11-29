@@ -1,0 +1,290 @@
+# Layer helpers for Deploy-LandingZone.ps1: turn the plan (lib/Config.ps1) into parameters for each Bicep layer,
+# run the deployments and read their outputs back. Dot-source after common.ps1 and lib/Config.ps1.
+
+Set-StrictMode -Version Latest
+
+function Get-DeploymentNameFor($Plan, [string]$Layer) { return "$($Plan.workload)-$Layer" }
+
+function Get-DeployerIdentity {
+    $account = Invoke-AzCli account show
+    if ($account.user.type -eq 'servicePrincipal') {
+        $id = Invoke-AzCli ad sp show --id $account.user.name --query id
+        return [pscustomobject]@{ id = $id; type = 'ServicePrincipal'; name = $account.user.name }
+    }
+    $id = Invoke-AzCli ad signed-in-user show --query id
+    return [pscustomobject]@{ id = $id; type = 'User'; name = $account.user.name }
+}
+
+function Get-JumpboxPassword {
+    if ($env:AILZ_JUMPBOX_PASSWORD) { return $env:AILZ_JUMPBOX_PASSWORD }
+    $secure = Read-Host -AsSecureString 'Jumpbox administrator password (12+ characters: upper, lower, digit, symbol)'
+    return [System.Net.NetworkCredential]::new('', $secure).Password
+}
+
+function ConvertTo-OutputTable($Outputs) {
+    $t = @{}
+    if ($null -eq $Outputs) { return $t }
+    foreach ($p in $Outputs.PSObject.Properties) { $t[$p.Name] = $p.Value.value }
+    return $t
+}
+
+function Get-LayerOutputs($Plan, [string]$Layer, [string]$SubscriptionId) {
+    if (-not $SubscriptionId) { return $null }
+    $name = Get-DeploymentNameFor $Plan $Layer
+    $d = Invoke-AzCli deployment sub show -n $name --subscription $SubscriptionId --query '{state:properties.provisioningState, outputs:properties.outputs}' -AllowFailure
+    if (-not $d -or $d.state -ne 'Succeeded') { return $null }
+    return ConvertTo-OutputTable $d.outputs
+}
+
+function Get-LayerState($Plan) {
+    # Outputs of layers that already ran, so a partial run (-Layer environments) has what it needs.
+    $s = [ordered]@{ environments = @{} }
+    $s.monitoring = Get-LayerOutputs $Plan 'monitoring' $Plan.monitoring.subscriptionId
+    $s.connectivity = if ($Plan.hub.mode -eq 'new') { Get-LayerOutputs $Plan 'connectivity' $Plan.hub.subscriptionId } else { $null }
+    $s.platform = if ($Plan.gateway.shared) { Get-LayerOutputs $Plan 'platform' $Plan.gateway.subscriptionId } else { $null }
+    foreach ($e in $Plan.environments) { $s.environments[$e.name] = Get-LayerOutputs $Plan "env-$($e.name)" $e.subscriptionId }
+    $s.insights = $null
+    return $s
+}
+
+function Invoke-Layer {
+    param($Plan, [string]$Name, [string]$SubscriptionId, [string]$Location, [string]$Template, [hashtable]$Parameters,
+        [hashtable]$Secrets = @{}, [switch]$WhatIf)
+    $deployment = Get-DeploymentNameFor $Plan $Name
+    $genDir = Join-Path (Split-Path $Plan.source) '../.generated'
+    New-Item -ItemType Directory -Force -Path $genDir | Out-Null
+    $paramFile = Join-Path (Resolve-Path $genDir) "$Name.parameters.json"
+    $doc = [ordered]@{
+        '$schema'      = 'https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#'
+        contentVersion = '1.0.0.0'
+        parameters     = [ordered]@{}
+    }
+    foreach ($k in $Parameters.Keys) { $doc.parameters[$k] = @{ value = $Parameters[$k] } }
+    $doc | ConvertTo-Json -Depth 30 | Set-Content -Path $paramFile -Encoding utf8
+
+    # Secrets go in a separate temporary file that is deleted right after the call; never in .generated.
+    $secretFile = $null
+    $secretArgs = @()
+    $usesSecrets = @($Secrets.Keys | Where-Object { (Get-Content $Template -Raw) -match "param $_ " })
+    if ($usesSecrets.Count) {
+        $secretFile = New-TemporaryFile
+        $sdoc = [ordered]@{ '$schema' = $doc.'$schema'; contentVersion = '1.0.0.0'; parameters = [ordered]@{} }
+        foreach ($k in $usesSecrets) { $sdoc.parameters[$k] = @{ value = $Secrets[$k] } }
+        $sdoc | ConvertTo-Json -Depth 5 | Set-Content -Path $secretFile -Encoding utf8
+        $secretArgs = @('-p', "@$secretFile")
+    }
+
+    $common = @('--subscription', $SubscriptionId, '-l', $Location, '-f', $Template, '-n', $deployment, '-p', "@$paramFile") + $secretArgs
+    try {
+        if ($WhatIf) {
+            Write-Step "What-if: $Name ($deployment in $SubscriptionId)"
+            & az deployment sub what-if @common --result-format ResourceIdOnly --only-show-errors
+            if ($LASTEXITCODE -ne 0) {
+                Write-Warn 'What-if failed (it can for preview resource types); running preflight validation instead.'
+                & az deployment sub validate @common --only-show-errors -o none
+                if ($LASTEXITCODE -ne 0) { throw "Validation of layer $Name failed." }
+                Write-Ok 'Preflight validation succeeded'
+            }
+            return $null
+        }
+        Write-Step "Deploying layer: $Name ($deployment in $SubscriptionId)"
+        for ($attempt = 1; ; $attempt++) {
+            & az deployment sub create @common --only-show-errors -o none
+            if ($LASTEXITCODE -eq 0) { break }
+            if ($attempt -ge 2) {
+                throw "Layer $Name failed. Failed operations: az deployment operation sub list -n $deployment --subscription $SubscriptionId --query `"[?properties.provisioningState=='Failed'].properties.statusMessage`""
+            }
+            Write-Warn 'The deployment failed; retrying once in 2 minutes (new role assignments can take minutes to apply).'
+            Start-Sleep -Seconds 120
+        }
+        Write-Ok "Layer $Name deployed"
+        return Get-LayerOutputs $Plan $Name $SubscriptionId
+    } finally {
+        if ($secretFile) { Remove-Item $secretFile -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+# Parameters per layer
+# ---------------------------------------------------------------------------------------------------------------
+
+function Get-JumpboxRange($Environment) {
+    if (-not [bool](Get-Value $Environment.features 'jumpbox' $false)) { return $null }
+    if ($Environment.spokeMode -eq 'new') { return Get-CidrSubnet $Environment.addressSpace 27 38 }
+    return Get-Value $Environment.existingSubnets 'jumpbox.addressPrefix' $null
+}
+
+function Get-ConnectivityParameters($Plan, $State) {
+    $spokes = @($Plan.environments | Where-Object { $_.addressSpace } | ForEach-Object { $_.addressSpace })
+    $gatewayRanges = @()
+    if ($Plan.gateway.placement -eq 'hub') { $gatewayRanges = @($Plan.gateway.subnetPrefix) }
+    elseif ($Plan.gateway.placement -eq 'dedicated' -and $Plan.gateway.addressSpace) { $gatewayRanges = @($Plan.gateway.addressSpace) }
+    elseif ($Plan.gateway.placement -eq 'dedicated' -and $Plan.gateway.subnetPrefix) { $gatewayRanges = @($Plan.gateway.subnetPrefix) }
+    return @{
+        location                = $Plan.hub.region
+        resourceGroupName       = $Plan.hub.resourceGroup
+        vnetName                = $Plan.hub.vnetName
+        addressSpace            = $Plan.hub.addressSpace
+        firewallName            = $Plan.hub.firewallName
+        firewallSku             = $Plan.hub.firewallSku
+        bastionName             = $Plan.hub.bastionName
+        bastionSku              = $Plan.hub.bastionSku
+        gatewaySubnetName       = $(if ($Plan.gateway.placement -eq 'hub') { $Plan.gateway.subnetName } else { '' })
+        gatewaySubnetPrefix     = $(if ($Plan.gateway.placement -eq 'hub') { $Plan.gateway.subnetPrefix } else { '' })
+        spokeAddressRanges      = $spokes
+        gatewayAddressRanges    = $gatewayRanges
+        jumpboxSubnetRanges     = @($Plan.environments | ForEach-Object { Get-JumpboxRange $_ } | Where-Object { $_ })
+        logAnalyticsWorkspaceId = $State.monitoring.logAnalyticsWorkspaceId
+        tags                    = $Plan.tags
+    }
+}
+
+function Get-HubFirewallIp($Plan, $State) {
+    if ($Plan.hub.mode -eq 'new' -and $State.connectivity) { return $State.connectivity.firewallPrivateIp }
+    return "$($Plan.hub.firewallPrivateIp)"
+}
+
+function Get-PlatformParameters($Plan, $State) {
+    $g = $Plan.gateway
+    $isDedicatedNew = $g.placement -eq 'dedicated' -and $g.networkMode -eq 'new'
+    return @{
+        location                   = $g.region
+        resourceGroupName          = $g.resourceGroup
+        gatewayName                = $g.name
+        placement                  = $g.placement
+        subnetName                 = $g.subnetName
+        subnetPrefix               = "$($g.subnetPrefix)"
+        createSubnetInExistingVnet = (($g.placement -eq 'hub' -and $Plan.hub.mode -eq 'existing') -or ($g.placement -eq 'dedicated' -and $g.networkMode -eq 'existing' -and $g.subnetPrefix))
+        existingVnetId             = $(if ($g.placement -eq 'hub') { $Plan.hub.vnetId } elseif (-not $isDedicatedNew) { "$($g.vnetId)" } else { '' })
+        dedicatedVnetName          = $(if ($isDedicatedNew) { $g.vnetName } else { '' })
+        dedicatedAddressSpace      = $(if ($isDedicatedNew) { $g.addressSpace } else { '' })
+        hubVnetId                  = "$($Plan.hub.vnetId)"
+        hubFirewallIp              = Get-HubFirewallIp $Plan $State
+        hubDnsZonesResourceGroupId = "$($Plan.hub.dnsZonesResourceGroupId)"
+        mcpServers                 = $g.mcpServers
+        mcpCallsPerMinutePerCaller = $g.mcpCallsPerMinutePerCaller
+        tokensPerMinutePerCaller   = $g.baseline.tokensPerMinutePerCaller
+        requestsPerMinutePerCaller = $g.baseline.requestsPerMinutePerCaller
+        costPerCallerPerDay        = $g.baseline.costPerCallerPerDay
+        contentSafetySeverity      = $g.baseline.contentSafetySeverity
+        allowedClientCidrs         = $g.baseline.allowedClientCidrs
+        tags                       = $Plan.tags
+    }
+}
+
+function Get-ModelSettings($Models) {
+    $endpoints = @{
+        primary    = @('/openai/v1/chat/completions', '/openai/v1/responses')
+        failover   = @('/openai/v1/chat/completions', '/openai/v1/responses')
+        embeddings = @('/openai/v1/embeddings')
+    }
+    $m = [ordered]@{}
+    foreach ($k in 'primary', 'failover', 'embeddings') {
+        $src = $Models[$k]
+        $m[$k] = [ordered]@{
+            deploymentName     = "$($src.deploymentName)"
+            modelName          = "$($src.modelName)"
+            modelVersion       = "$($src.modelVersion)"
+            skuName            = "$($src.skuName)"
+            capacity           = [int]$src.capacity
+            supportedEndpoints = $endpoints[$k]
+        }
+    }
+    return $m
+}
+
+function Get-EnvironmentParameters($Plan, $Environment, $State, $Deployer) {
+    $e = $Environment
+    $g = $Plan.gateway
+    $platform = $State.platform
+    $runtime = @($e.runtimePrincipals | Where-Object { $_ -and "$($_.objectId)" } | ForEach-Object {
+            @{ objectId = "$($_.objectId)"; type = "$(Get-Value $_ 'type' 'User')" } })
+    if (-not $runtime.Count) { $runtime = @(@{ objectId = $Deployer.id; type = $Deployer.type }) }
+    $gatewayParam = [ordered]@{ placement = $g.placement; shared = [bool]$g.shared }
+    if ($g.shared) {
+        if (-not $platform) { throw 'The platform layer has no outputs yet. Deploy it first (-Layer platform).' }
+        $gatewayParam.name = $g.name
+        $gatewayParam.resourceGroup = $g.resourceGroup
+        $gatewayParam.subscriptionId = $g.subscriptionId
+        $gatewayParam.backendPrincipalIds = @($platform.backendIdentityPrincipalId, $platform.gatewayPrincipalId)
+        $gatewayParam.backendClientId = $platform.backendIdentityClientId
+        $gatewayParam.mcpServerNames = @($platform.mcpServerNames)
+    }
+    return @{
+        environmentName      = $e.name
+        location             = $e.region
+        suffix               = $e.suffix
+        tags                 = $Plan.tags
+        names                = [ordered]@{
+            networkRg     = $e.networkRg
+            aiRg          = $e.aiRg
+            opsRg         = $e.opsRg
+            gatewayRg     = "rg-$($e.base)-gateway"
+            gatewayName   = "aigw-$($e.base)"
+            vnetName      = $e.vnetName
+            modelsAccount = $e.modelsAccount
+            agentsAccount = $e.agentsAccount
+            projectName   = $e.projectName
+            appInsights   = $e.appInsightsName
+            jumpboxVm     = ("vm$($e.compact)jb").Substring(0, [math]::Min(15, ("vm$($e.compact)jb").Length))
+        }
+        spoke                = [ordered]@{
+            mode         = $e.spokeMode
+            addressSpace = "$($e.addressSpace)"
+            vnetId       = "$($e.vnetId)"
+            peerToHub    = [bool]$e.peerToHub
+            linkDnsZones = $(if ($e.spokeMode -eq 'existing') { [bool]$e.linkDnsZones } else { $true })
+            subnets      = $(if ($e.spokeMode -eq 'existing') { $e.existingSubnets } else { @{} })
+        }
+        hub                  = [ordered]@{
+            mode                    = $Plan.hub.mode
+            vnetId                  = "$($Plan.hub.vnetId)"
+            firewallIp              = Get-HubFirewallIp $Plan $State
+            dnsZonesResourceGroupId = "$($Plan.hub.dnsZonesResourceGroupId)"
+        }
+        gateway              = $gatewayParam
+        mcpServers           = $(if ($g.shared) { @() } else { $g.mcpServers })
+        mcpCallsPerMinutePerCaller = $g.mcpCallsPerMinutePerCaller
+        baseline             = $g.baseline
+        models               = Get-ModelSettings $e.models
+        governance           = $e.governance
+        features             = $e.features
+        runtimePrincipals    = $runtime
+        searchSku            = $e.searchSku
+        searchLocation       = "$($e.searchLocation)"
+        jumpboxAdminUsername = $e.jumpboxAdminUsername
+        jumpboxVmSize        = $e.jumpboxVmSize
+        logAnalyticsWorkspaceId = $State.monitoring.logAnalyticsWorkspaceId
+        budgetContactEmails  = @($Plan.monitoring.alertEmails)
+    }
+}
+
+function Get-InsightsParameters($Plan, $State) {
+    $gatewayRanges = @()
+    if ($Plan.gateway.shared -and $Plan.gateway.subnetPrefix) { $gatewayRanges += "$($Plan.gateway.subnetPrefix)" }
+    if (-not $Plan.gateway.shared) {
+        $gatewayRanges += @($Plan.environments | Where-Object { $_.addressSpace -and $_.spokeMode -eq 'new' } | ForEach-Object { Get-CidrSubnet $_.addressSpace 24 1 })
+    }
+    $models = @($Plan.environments | ForEach-Object {
+            "/subscriptions/$($_.subscriptionId)/resourceGroups/$($_.aiRg)/providers/Microsoft.CognitiveServices/accounts/$($_.modelsAccount)" })
+    $models = @($models | Where-Object { Invoke-AzCli resource show --ids $_ --query id -AllowFailure })
+    return @{
+        location                = $Plan.monitoring.region
+        resourceGroupName       = $Plan.monitoring.resourceGroup
+        logAnalyticsWorkspaceId = $State.monitoring.logAnalyticsWorkspaceId
+        gatewayAppInsightsId    = $State.monitoring.gatewayAppInsightsId
+        actionGroupId           = $State.monitoring.actionGroupId
+        gatewaySubnetRanges     = @($gatewayRanges)
+        modelsAccountIds        = $models
+        tags                    = $Plan.tags
+    }
+}
+
+function Get-Gateways($Plan, $State) {
+    if ($Plan.gateway.shared) {
+        return @([pscustomobject]@{ id = $State.platform.gatewayId; baseline = @($State.platform.baselinePolicies) })
+    }
+    return @($Plan.environments | Where-Object { $State.environments[$_.name] } | ForEach-Object {
+            $o = $State.environments[$_.name]
+            [pscustomobject]@{ id = $o.AI_GATEWAY_ID; baseline = @($o.AI_GATEWAY_BASELINE_POLICIES) } })
+}

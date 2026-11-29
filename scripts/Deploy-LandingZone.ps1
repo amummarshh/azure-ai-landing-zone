@@ -1,78 +1,102 @@
 <#
 .SYNOPSIS
-Previews or deploys the landing zone (infra/main.bicep) with a parameters file. Used by engineers locally and by the
-pipeline. Environment variables that params/*.bicepparam reads can be set before calling, or passed as parameters.
+Deploys the AI Landing Zone described in config/landing-zone.yaml, layer by layer:
+
+  1. monitoring     Log Analytics, gateway Application Insights, alert action group
+  2. connectivity   new hub (hub.mode = new)
+  3. platform       shared AI Gateway (aiGateway.placement = hub or dedicated)
+  4. environments   one deployment per enabled environment (spoke, Foundry, data, gateway provider and aliases)
+  5. insights       Azure Monitor workbooks and alerts
+  6. post-deploy    gateway baseline policies and OpenTelemetry export, per gateway
+
+Parameters for every layer are written to .generated/ so you can review them. Run the pre-check first:
+  ./scripts/Test-LandingZoneConfig.ps1 -Config config/landing-zone.yaml
 
 .EXAMPLE
-# Preview
-./scripts/Deploy-LandingZone.ps1 -Environment dev -WhatIf
-# Deploy, then run post-deployment
-./scripts/Deploy-LandingZone.ps1 -Environment dev -PostDeployment
+./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -WhatIf
+./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml
+./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Environment dev -Layer environments
 #>
 param(
-    [ValidateSet('dev', 'test', 'prod')][string]$Environment = 'dev',
-    [string]$Location = $(if ($env:LOCATION) { $env:LOCATION } else { 'eastus2' }),
-    [ValidateSet('hubSpoke', 'standalone')][string]$NetworkMode = $(if ($env:NETWORK_MODE) { $env:NETWORK_MODE } else { 'hubSpoke' }),
-    [string]$SubscriptionId = $env:DEV_SUBSCRIPTION_ID,
-    [string]$DeploymentName = "ailz-$Environment",
-    [switch]$WhatIf,
-    [switch]$PostDeployment
+    [string]$Config = "$PSScriptRoot/../config/landing-zone.yaml",
+    [string[]]$Environment,
+    [ValidateSet('all', 'monitoring', 'connectivity', 'platform', 'environments', 'insights', 'postdeploy')]
+    [string[]]$Layer = @('all'),
+    [switch]$WhatIf
 )
 . "$PSScriptRoot/common.ps1"
+. "$PSScriptRoot/lib/Config.ps1"
+. "$PSScriptRoot/lib/Layers.ps1"
 
 $root = Resolve-Path "$PSScriptRoot/.."
-$template = Join-Path $root 'infra/main.bicep'
-$parameters = Join-Path $root "params/$Environment.bicepparam"
+$plan = Get-LandingZonePlan -Path $Config
+$envs = @($plan.environments | Where-Object { -not $Environment -or $_.name -in $Environment })
+$run = { param($name) $Layer -contains 'all' -or $Layer -contains $name }
 
-if ($SubscriptionId) { Invoke-AzCli account set --subscription $SubscriptionId | Out-Null }
-$account = Invoke-AzCli account show
-Write-Step "Subscription $($account.name) ($($account.id))"
+Write-Step "Configuration $($plan.source)"
+Write-Ok "Hub: $($plan.hub.mode) | AI Gateway: $($plan.gateway.placement) | Environments: $(($envs | ForEach-Object name) -join ', ')"
+$deployer = Get-DeployerIdentity
+Write-Ok "Deploying as $($deployer.type) $($deployer.name)"
 
-$env:NETWORK_MODE = $NetworkMode
-if (-not $env:DEPLOYER_PRINCIPAL_ID) {
-    if ($account.user.type -eq 'servicePrincipal') {
-        $env:DEPLOYER_PRINCIPAL_ID = Invoke-AzCli ad sp show --id $account.user.name --query id
-        $env:DEPLOYER_PRINCIPAL_TYPE = 'ServicePrincipal'
-    } else {
-        $env:DEPLOYER_PRINCIPAL_ID = Invoke-AzCli ad signed-in-user show --query id
-        $env:DEPLOYER_PRINCIPAL_TYPE = 'User'
+$secrets = @{}
+if ((& $run 'environments') -and ($envs | Where-Object { [bool](Get-Value $_.features 'jumpbox' $false) })) {
+    $secrets.jumpboxAdminPassword = Get-JumpboxPassword
+}
+
+$state = Get-LayerState -Plan $plan
+
+# ---- 1. Monitoring --------------------------------------------------------------------------------------------
+if (& $run 'monitoring') {
+    $state.monitoring = Invoke-Layer -Plan $plan -Name 'monitoring' -SubscriptionId $plan.monitoring.subscriptionId -Location $plan.monitoring.region `
+        -Template "$root/infra/layers/monitoring.bicep" -WhatIf:$WhatIf -Parameters @{
+        location                        = $plan.monitoring.region
+        resourceGroupName               = $plan.monitoring.resourceGroup
+        logAnalyticsName                = $plan.monitoring.logAnalyticsName
+        existingLogAnalyticsWorkspaceId = "$($plan.monitoring.existingWorkspaceId)"
+        gatewayAppInsightsName          = $plan.monitoring.gatewayAppInsights
+        actionGroupName                 = $plan.monitoring.actionGroupName
+        alertEmails                     = @($plan.monitoring.alertEmails)
+        retentionInDays                 = $plan.monitoring.retentionInDays
+        tags                            = $plan.tags
     }
 }
-foreach ($name in 'RUNTIME_ACCESS_GROUP_ID', 'DEPLOYER_PRINCIPAL_ID') {
-    if (-not (Get-Item "Env:$name" -ErrorAction SilentlyContinue)) { throw "Set `$env:$name first (see docs/03-deploy.md)." }
-}
-if ($NetworkMode -eq 'hubSpoke' -and -not $env:HUB_SUBSCRIPTION_ID) { throw 'Set $env:HUB_SUBSCRIPTION_ID for hubSpoke mode.' }
-Write-Ok "Network mode $NetworkMode, region $Location, deployer $($env:DEPLOYER_PRINCIPAL_TYPE) $($env:DEPLOYER_PRINCIPAL_ID)"
 
-$common = @('deployment', 'sub')
-$args2 = @('-l', $Location, '-f', $template, '-p', $parameters, '-n', $DeploymentName)
-
-if ($WhatIf) {
-    Write-Step 'What-if'
-    & az @common what-if @args2 --result-format ResourceIdOnly --only-show-errors
-    if ($LASTEXITCODE -eq 0) { return }
-    # What-if can return InternalServerError for preview resource types such as aigateways. Preflight validation
-    # still checks the template, permissions, quota and SKU capacity, so fall back to it.
-    Write-Warn 'What-if failed; running preflight validation instead.'
-    & az @common validate @args2 --only-show-errors -o none
-    if ($LASTEXITCODE -ne 0) { throw 'Validation failed.' }
-    Write-Ok 'Preflight validation succeeded'
-    return
+# ---- 2. Connectivity ------------------------------------------------------------------------------------------
+if ((& $run 'connectivity') -and $plan.hub.mode -eq 'new') {
+    $state.connectivity = Invoke-Layer -Plan $plan -Name 'connectivity' -SubscriptionId $plan.hub.subscriptionId -Location $plan.hub.region `
+        -Template "$root/infra/layers/connectivity.bicep" -WhatIf:$WhatIf -Parameters (Get-ConnectivityParameters -Plan $plan -State $state)
 }
 
-Write-Step "Deploying $DeploymentName (first run: about 30 to 45 minutes)"
-$attempt = 0
-while ($true) {
-    $attempt++
-    & az @common create @args2 --only-show-errors -o none
-    if ($LASTEXITCODE -eq 0) { break }
-    if ($attempt -ge 2) { throw "Deployment $DeploymentName failed. See: az deployment operation sub list -n $DeploymentName --query `"[?properties.provisioningState=='Failed']`"" }
-    # New role assignments (App Configuration data owner, project roles) can take minutes to apply; one retry covers it.
-    Write-Warn 'Deployment failed; retrying once in 2 minutes in case a new role assignment was still propagating.'
-    Start-Sleep -Seconds 120
+# ---- 3. Platform ----------------------------------------------------------------------------------------------
+if ((& $run 'platform') -and $plan.gateway.shared) {
+    $state.platform = Invoke-Layer -Plan $plan -Name 'platform' -SubscriptionId $plan.gateway.subscriptionId -Location $plan.gateway.region `
+        -Template "$root/infra/layers/ai-platform.bicep" -WhatIf:$WhatIf -Parameters (Get-PlatformParameters -Plan $plan -State $state)
 }
-Write-Ok 'Deployment succeeded'
 
-if ($PostDeployment) {
-    & "$PSScriptRoot/Invoke-PostDeployment.ps1" -DeploymentName $DeploymentName
+# ---- 4. Environments ------------------------------------------------------------------------------------------
+if (& $run 'environments') {
+    foreach ($e in $envs) {
+        $state.environments[$e.name] = Invoke-Layer -Plan $plan -Name "env-$($e.name)" -SubscriptionId $e.subscriptionId -Location $e.region `
+            -Template "$root/infra/layers/environment.bicep" -WhatIf:$WhatIf -Secrets $secrets `
+            -Parameters (Get-EnvironmentParameters -Plan $plan -Environment $e -State $state -Deployer $deployer)
+    }
 }
+
+# ---- 5. Insights ----------------------------------------------------------------------------------------------
+if ((& $run 'insights') -and (Test-Path "$root/infra/layers/insights.bicep")) {
+    $state.insights = Invoke-Layer -Plan $plan -Name 'insights' -SubscriptionId $plan.monitoring.subscriptionId -Location $plan.monitoring.region `
+        -Template "$root/infra/layers/insights.bicep" -WhatIf:$WhatIf -Parameters (Get-InsightsParameters -Plan $plan -State $state)
+}
+
+if ($WhatIf) { Write-Host "`nWhat-if complete. Nothing was changed." -ForegroundColor Green; return }
+
+# ---- 6. Post-deployment ---------------------------------------------------------------------------------------
+if (& $run 'postdeploy') {
+    foreach ($gw in (Get-Gateways -Plan $plan -State $state)) {
+        & "$PSScriptRoot/Invoke-PostDeployment.ps1" -GatewayId $gw.id -BaselinePolicies $gw.baseline `
+            -AppInsightsId $state.monitoring.gatewayAppInsightsId
+    }
+}
+
+Write-Host ''
+Write-Host 'Deployment complete. Next: ./scripts/Invoke-SmokeTest.ps1 -Config <file> -Environment <env>' -ForegroundColor Green

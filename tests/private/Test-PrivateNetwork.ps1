@@ -5,15 +5,16 @@ Proves the private side of the landing zone from inside the network. Run it on t
 calls that bypass the gateway, and that egress goes through the firewall allow list.
 
 .EXAMPLE
-./tests/private/Test-PrivateNetwork.ps1 -DeploymentName ailz-dev
+./tests/private/Test-PrivateNetwork.ps1 -DeploymentName ailz-env-dev -SubscriptionId <subscription-id>
 #>
 param(
-    [string]$DeploymentName = 'ailz-dev',
+    [string]$DeploymentName = 'ailz-env-dev',
+    [string]$SubscriptionId,
     [string]$SpokePrefix = '10.10.'
 )
 . "$PSScriptRoot/../../scripts/common.ps1"
 
-$o = Get-DeploymentOutputs -DeploymentName $DeploymentName
+$o = Get-DeploymentOutputs -DeploymentName $DeploymentName -SubscriptionId $SubscriptionId
 $failed = 0
 function Test-Check([string]$Name, [bool]$Passed, [string]$Detail) {
     if ($Passed) { Write-Ok "$Name  $Detail" } else { $script:failed++; Write-Warn "$Name  $Detail" }

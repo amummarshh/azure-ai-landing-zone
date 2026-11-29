@@ -25,9 +25,9 @@ jobs:
                 scriptType: pscore
                 scriptLocation: scriptPath
                 scriptPath: scripts/Deploy-LandingZone.ps1
-                arguments: -Environment ${{ parameters.environment }} -NetworkMode ${{ parameters.networkMode }} -WhatIf
+                arguments: -Config config/landing-zone.yaml -Environment ${{ parameters.environment }} -WhatIf
               env:
-                JUMPBOX_ADMIN_PASSWORD: $(JUMPBOX_ADMIN_PASSWORD)
+                AILZ_JUMPBOX_PASSWORD: $(JUMPBOX_ADMIN_PASSWORD)
 
             - task: AzureCLI@2
               displayName: Deploy infra/main.bicep
@@ -36,15 +36,7 @@ jobs:
                 scriptType: pscore
                 scriptLocation: scriptPath
                 scriptPath: scripts/Deploy-LandingZone.ps1
-                arguments: -Environment ${{ parameters.environment }} -NetworkMode ${{ parameters.networkMode }}
+                arguments: -Config config/landing-zone.yaml -Environment ${{ parameters.environment }}
               env:
-                JUMPBOX_ADMIN_PASSWORD: $(JUMPBOX_ADMIN_PASSWORD)
+                AILZ_JUMPBOX_PASSWORD: $(JUMPBOX_ADMIN_PASSWORD)
 
-            - task: AzureCLI@2
-              displayName: Post-deployment (baseline policies, telemetry)
-              inputs:
-                azureSubscription: ${{ parameters.serviceConnection }}
-                scriptType: pscore
-                scriptLocation: scriptPath
-                scriptPath: scripts/Invoke-PostDeployment.ps1
-                arguments: -DeploymentName ailz-${{ parameters.environment }}

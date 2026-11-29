@@ -13,6 +13,9 @@ param createZones bool
 @description('Resource ID of the spoke VNet to link.')
 param spokeVnetId string
 
+@description('Link the zones to the spoke VNet. false only returns the zone IDs (a spoke whose DNS the customer manages).')
+param linkVnet bool = true
+
 @description('Tags.')
 param tags object = {}
 
@@ -42,7 +45,7 @@ resource newZoneLinks 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@202
   }
 }]
 
-resource existingZoneLinks 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2024-06-01' = [for (key, i) in zoneKeys: if (!createZones) {
+resource existingZoneLinks 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2024-06-01' = [for (key, i) in zoneKeys: if (!createZones && linkVnet) {
   parent: existingZones[i]
   name: linkName
   location: 'global'

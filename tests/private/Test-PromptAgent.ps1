@@ -8,17 +8,19 @@ Proves the agent path: Foundry project -> gateway connection -> AI Gateway -> Fo
   2. Prompt agent: creates an agent on <connection>/chat, asks it a question, then deletes it
 
 .EXAMPLE
-./tests/private/Test-PromptAgent.ps1 -DeploymentName ailz-dev
+./tests/private/Test-PromptAgent.ps1 -DeploymentName ailz-env-dev -SubscriptionId <subscription-id>
 #>
 param(
-    [string]$DeploymentName = 'ailz-dev',
-    [string]$Alias = 'chat',
+    [string]$DeploymentName = 'ailz-env-dev',
+    [string]$SubscriptionId,
+    [string]$Alias,
     [string]$AgentApiVersion = '2025-11-15-preview'
 )
 . "$PSScriptRoot/../../scripts/common.ps1"
 
-$o = Get-DeploymentOutputs -DeploymentName $DeploymentName
+$o = Get-DeploymentOutputs -DeploymentName $DeploymentName -SubscriptionId $SubscriptionId
 $project = $o.FOUNDRY_PROJECT_ENDPOINT
+if (-not $Alias) { $Alias = $o.AI_GATEWAY_CHAT_ALIAS }
 $model = "$($o.FOUNDRY_GATEWAY_CONNECTION)/$Alias"
 if (-not $o.FOUNDRY_GATEWAY_CONNECTION) { throw 'features.gatewayConnection is off; there is no project connection to test.' }
 $token = & az account get-access-token --scope 'https://ai.azure.com/.default' --query accessToken -o tsv

@@ -1,3 +1,4 @@
+# Optional. The landing zone deploys from your machine with the same scripts; see docs/04-deploy.md.
 # Azure AI Landing Zone: validate, deploy and test.
 #
 #   Pull request to main   Validate (lint, build, what-if against dev)

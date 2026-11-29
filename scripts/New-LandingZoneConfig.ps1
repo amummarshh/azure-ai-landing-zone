@@ -1,0 +1,206 @@
+<#
+.SYNOPSIS
+Stage 0, configure. Asks the questions that describe your environment and writes config/landing-zone.yaml.
+Press Enter to accept the [default] shown. You can edit the file afterwards; every setting is explained in it.
+
+.EXAMPLE
+./scripts/New-LandingZoneConfig.ps1
+./scripts/New-LandingZoneConfig.ps1 -Path config/contoso.yaml
+#>
+param(
+    [string]$Path = "$PSScriptRoot/../config/landing-zone.yaml"
+)
+. "$PSScriptRoot/common.ps1"
+. "$PSScriptRoot/lib/Config.ps1"
+Import-YamlModule
+
+function Ask([string]$Question, [string]$Default = '') {
+    $suffix = if ($Default) { " [$Default]" } else { '' }
+    $a = Read-Host "$Question$suffix"
+    if ([string]::IsNullOrWhiteSpace($a)) { return $Default }
+    return $a.Trim()
+}
+function AskChoice([string]$Question, [string[]]$Choices, [string]$Default) {
+    while ($true) {
+        $a = Ask "$Question ($($Choices -join ' / '))" $Default
+        if ($Choices -contains $a) { return $a }
+        Write-Host "    Please answer one of: $($Choices -join ', ')" -ForegroundColor Yellow
+    }
+}
+function AskYesNo([string]$Question, [bool]$Default) {
+    $a = AskChoice $Question @('y', 'n') $(if ($Default) { 'y' } else { 'n' })
+    return $a -eq 'y'
+}
+function AskSubscription([string]$Question, [string]$Default) {
+    while ($true) {
+        $a = Ask $Question $Default
+        if ($a -match '^[0-9a-fA-F-]{36}$') { return $a }
+        Write-Host '    Enter a subscription ID (GUID). List yours with: az account list -o table' -ForegroundColor Yellow
+    }
+}
+
+$account = Invoke-AzCli account show -AllowFailure
+$me = Invoke-AzCli ad signed-in-user show -AllowFailure
+Write-Host ''
+Write-Host 'Azure AI Landing Zone: configuration wizard' -ForegroundColor Cyan
+Write-Host 'Answer each question, or press Enter for the default in brackets.'
+
+# ---- General ----------------------------------------------------------------------------------------------------
+Write-Step 'General'
+$cfg = [ordered]@{ version = 1 }
+$cfg.tenantId = Ask 'Microsoft Entra tenant ID' "$($account.tenantId)"
+$cfg.workload = Ask 'Workload short name, used in resource names (2-6 lowercase letters or digits)' 'ailz'
+$cfg.tags = [ordered]@{ costCenter = (Ask 'Cost center tag' 'ai-platform'); owner = (Ask 'Owner tag' 'ai-platform-team') }
+
+# ---- Hub --------------------------------------------------------------------------------------------------------
+Write-Step '1. Hub (connectivity)'
+Write-Host '    existing = you already have a hub VNet with a firewall and the privatelink DNS zones'
+Write-Host '    new      = we deploy a hub (VNet, Azure Firewall, Bastion, private DNS zones)'
+Write-Host '    none     = no hub; each environment gets its own firewall, Bastion and DNS zones'
+$hubMode = AskChoice 'Hub' @('existing', 'new', 'none') 'new'
+$hub = [ordered]@{ mode = $hubMode }
+$hubRegion = 'eastus2'
+if ($hubMode -eq 'new') {
+    $hubSub = AskSubscription 'Connectivity subscription ID for the hub' "$($account.id)"
+    $hubRegion = Ask 'Hub region' 'eastus2'
+    $hub.new = [ordered]@{
+        subscriptionId = $hubSub
+        region         = $hubRegion
+        resourceGroup  = Ask 'Hub resource group' 'auto'
+        vnetName       = Ask 'Hub VNet name' 'auto'
+        addressSpace   = Ask 'Hub address space (/22 or larger)' '10.0.0.0/22'
+        firewall       = [ordered]@{ name = 'auto'; sku = (AskChoice 'Firewall SKU' @('Basic', 'Standard', 'Premium') 'Standard') }
+        bastion        = [ordered]@{ name = 'auto'; sku = (AskChoice 'Bastion SKU' @('Basic', 'Standard') 'Basic') }
+    }
+} elseif ($hubMode -eq 'existing') {
+    $vnetId = Ask 'Resource ID of your hub VNet'
+    $hubRegion = Ask 'Hub region' 'eastus2'
+    $hub.existing = [ordered]@{
+        vnetId                         = $vnetId
+        region                         = $hubRegion
+        addressSpace                   = Ask 'Hub address space (for overlap checks)'
+        firewallPrivateIp              = Ask 'Private IP of the hub firewall'
+        privateDnsZonesResourceGroupId = Ask 'Resource ID of the resource group that holds the privatelink DNS zones'
+    }
+}
+$cfg.hub = $hub
+
+# ---- AI Gateway -------------------------------------------------------------------------------------------------
+Write-Step '2. AI Gateway'
+Write-Host '    hub            = one shared gateway in the hub VNet (default)'
+Write-Host '    dedicated      = one shared gateway in its own VNet and subscription, peered to the hub'
+Write-Host '    perEnvironment = one gateway in each environment''s spoke'
+$placementChoices = if ($hubMode -eq 'none') { @('perEnvironment') } else { @('hub', 'dedicated', 'perEnvironment') }
+$placement = AskChoice 'AI Gateway placement' $placementChoices $placementChoices[0]
+$gw = [ordered]@{ placement = $placement; name = 'auto'; resourceGroup = 'auto' }
+if ($placement -eq 'hub') {
+    $gw.hub = [ordered]@{
+        subnetName          = 'snet-aigw'
+        subnetAddressPrefix = Ask 'Gateway subnet in the hub (auto = 2nd /24 of a new hub; existing hub: a free /24)' $(if ($hubMode -eq 'new') { 'auto' } else { '' })
+    }
+} elseif ($placement -eq 'dedicated') {
+    $netMode = AskChoice 'Gateway VNet' @('new', 'existing') 'new'
+    $gw.dedicated = [ordered]@{
+        subscriptionId = AskSubscription 'Subscription for the AI Gateway' "$($account.id)"
+        region         = Ask 'Gateway region' $hubRegion
+        network        = $(if ($netMode -eq 'new') {
+                [ordered]@{ mode = 'new'; vnetName = 'auto'; addressSpace = (Ask 'Gateway VNet address space (/23)' '10.5.0.0/23') }
+            } else {
+                [ordered]@{ mode = 'existing'; vnetId = (Ask 'Resource ID of the existing VNet'); subnetName = 'snet-aigw'; subnetAddressPrefix = (Ask 'Free /24 for the gateway subnet') }
+            })
+    }
+}
+$gw.baseline = [ordered]@{
+    tokensPerMinutePerCaller   = [int](Ask 'Gateway-wide tokens per minute per caller' '50000')
+    requestsPerMinutePerCaller = [int](Ask 'Gateway-wide requests per minute per caller' '300')
+    costPerCallerPerDay        = Ask 'Gateway-wide US dollars per caller per day' '20'
+    contentSafetySeverity      = AskChoice 'Content safety threshold' @('Low', 'Medium', 'High') 'Medium'
+    allowedClientCidrs         = @()
+}
+$cfg.aiGateway = $gw
+
+# ---- Monitoring -------------------------------------------------------------------------------------------------
+Write-Step '3. Monitoring'
+$emails = Ask 'Email addresses for alerts and budgets (comma separated, optional)'
+$cfg.monitoring = [ordered]@{
+    resourceGroup                   = 'auto'
+    existingLogAnalyticsWorkspaceId = Ask 'Existing Log Analytics workspace resource ID (Enter to create one)' ''
+    retentionInDays                 = [int](Ask 'Log retention in days' '30')
+    alertEmails                     = @($emails.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+}
+
+# ---- Environments -----------------------------------------------------------------------------------------------
+Write-Step '4. Environments'
+$cfg.environments = [ordered]@{}
+$defaults = @{ dev = '10.10.0.0/21'; test = '10.12.0.0/21'; prod = '10.11.0.0/21' }
+foreach ($name in 'dev', 'test', 'prod') {
+    Write-Host ''
+    if (-not (AskYesNo "Do you need a $name environment?" ($name -ne 'test'))) { $cfg.environments[$name] = [ordered]@{ enabled = $false }; continue }
+    $e = [ordered]@{ enabled = $true }
+    $e.subscriptionId = AskSubscription "  $name subscription ID" "$($account.id)"
+    $e.region = Ask "  $name region" $hubRegion
+    $spokeMode = AskChoice "  $name spoke VNet" @('new', 'existing') 'new'
+    if ($spokeMode -eq 'new') {
+        $e.spoke = [ordered]@{ mode = 'new'; resourceGroup = 'auto'; vnetName = (Ask "  $name VNet name" 'auto'); addressSpace = (Ask "  $name address space (/21)" $defaults[$name]) }
+    } else {
+        $vnetId = Ask "  Resource ID of the existing $name VNet"
+        $sn = [ordered]@{}
+        foreach ($k in 'agent', 'privateEndpoints') {
+            $id = Ask "  Existing '$k' subnet resource ID (Enter to create a new subnet)"
+            $sn[$k] = [ordered]@{ id = $id; addressPrefix = $(if ($id) { '' } else { Ask "  Address prefix for the new '$k' subnet" }) }
+        }
+        $e.spoke = [ordered]@{ mode = 'existing'; existing = [ordered]@{
+                vnetId = $vnetId; addressSpace = (Ask '  Address space of that VNet (for overlap checks)')
+                peerToHub = (AskYesNo '  Should we create the peering to the hub?' $false)
+                linkPrivateDnsZones = (AskYesNo '  Link the hub privatelink DNS zones to this VNet?' $true)
+                subnets = $sn } }
+    }
+    $e.foundry = [ordered]@{
+        modelsAccountName = Ask "  Foundry account for $name models" 'auto'
+        agentsAccountName = Ask "  Foundry account for $name agents" 'auto'
+        projectName       = Ask "  Foundry project name" 'agents'
+        models            = [ordered]@{
+            primary    = [ordered]@{ deploymentName = 'gpt-5-mini'; modelName = 'gpt-5-mini'; modelVersion = '2025-08-07'; skuName = 'GlobalStandard'; capacity = [int](Ask '  Primary model capacity (K tokens per minute)' '50') }
+            failover   = [ordered]@{ deploymentName = 'gpt-5-mini-dz'; modelName = 'gpt-5-mini'; modelVersion = '2025-08-07'; skuName = 'DataZoneStandard'; capacity = [int](Ask '  Failover model capacity' '50') }
+            embeddings = [ordered]@{ deploymentName = 'text-embedding-3-large'; modelName = 'text-embedding-3-large'; modelVersion = '1'; skuName = 'GlobalStandard'; capacity = [int](Ask '  Embeddings capacity' '50') }
+        }
+    }
+    $e.data = [ordered]@{ searchSku = (AskChoice '  AI Search SKU' @('basic', 'standard') $(if ($name -eq 'prod') { 'standard' } else { 'basic' })); searchLocation = '' }
+    $e.governance = [ordered]@{
+        tokensPerMinutePerCaller = [int](Ask '  Tokens per minute per caller' $(if ($name -eq 'prod') { '50000' } else { '20000' }))
+        tokensPerDayPerCaller    = [int](Ask '  Tokens per day per caller' $(if ($name -eq 'prod') { '5000000' } else { '1000000' }))
+        costPerCallerPerDay      = Ask '  US dollars per caller per day' $(if ($name -eq 'prod') { '50' } else { '5' })
+        monthlyBudget            = [int](Ask '  Monthly Azure budget for this environment' $(if ($name -eq 'prod') { '3000' } else { '1500' }))
+        contentSafetySeverity    = 'Medium'
+    }
+    $principals = @()
+    if ($me -and (AskYesNo "  Give yourself ($($me.userPrincipalName)) access to $name models and the Foundry project?" $true)) {
+        $principals += [ordered]@{ objectId = $me.id; type = 'User' }
+    }
+    $group = Ask '  Object ID of an Entra group that should also have access (optional)'
+    if ($group) { $principals += [ordered]@{ objectId = $group; type = 'Group' } }
+    $e.access = [ordered]@{ runtimePrincipals = $principals }
+    $e.features = [ordered]@{
+        jumpbox                  = AskYesNo '  Deploy a jumpbox (to reach private resources and the Foundry portal)?' ($name -eq 'dev')
+        gatewayConnection        = AskYesNo '  Connect the Foundry project to the AI Gateway (prompt agents)?' $true
+        testAliases              = ($name -ne 'prod') -and (AskYesNo '  Add test aliases for the smoke tests?' $true)
+        containerRegistry        = AskYesNo '  Deploy a Container Registry?' $false
+        containerAppsEnvironment = AskYesNo '  Deploy a Container Apps environment?' $false
+    }
+    $e.jumpbox = [ordered]@{ adminUsername = 'azureadmin'; vmSize = 'Standard_D2as_v6' }
+    $cfg.environments[$name] = $e
+}
+
+# ---- Write ------------------------------------------------------------------------------------------------------
+$header = @"
+# yaml-language-server: `$schema=./landing-zone.schema.json
+# Azure AI Landing Zone configuration, written by scripts/New-LandingZoneConfig.ps1 on $(Get-Date -Format 'yyyy-MM-dd').
+# Every setting is explained in config/landing-zone.example.yaml. Check it with:
+#   ./scripts/Test-LandingZoneConfig.ps1 -Config $Path
+
+"@
+if ((Test-Path $Path) -and -not (AskYesNo "$Path exists. Overwrite it?" $false)) { $Path = $Path -replace '\.yaml$', ".$(Get-Date -Format 'yyyyMMddHHmmss').yaml" }
+Set-Content -Path $Path -Value ($header + (ConvertTo-Yaml $cfg)) -Encoding utf8
+Write-Host ''
+Write-Ok "Configuration written to $Path"
+Write-Host "Next: ./scripts/Initialize-Prerequisites.ps1 -Config $Path" -ForegroundColor Green

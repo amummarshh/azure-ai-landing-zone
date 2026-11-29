@@ -86,6 +86,9 @@ param adminBrowsingFqdns string[] = [
   '*.msecnd.net'
 ]
 
+@description('East-west allow rules: objects with name, sourceAddresses, destinationAddresses and destinationPorts.')
+param lateralRules array = []
+
 @description('Resource ID of a Log Analytics workspace for firewall logs. Empty skips diagnostics.')
 param logAnalyticsWorkspaceId string = ''
 
@@ -265,6 +268,27 @@ resource ruleCollectionGroup 'Microsoft.Network/firewallPolicies/ruleCollectionG
             targetFqdns: adminBrowsingFqdns
           }
         ]
+      }
+    ], empty(lateralRules) ? [] : [
+      {
+        // East-west traffic that crosses the hub: the jumpbox reaching every spoke, and a shared AI Gateway reaching
+        // each environment's Foundry private endpoint.
+        ruleCollectionType: 'FirewallPolicyFilterRuleCollection'
+        name: 'east-west'
+        priority: 400
+        action: {
+          type: 'Allow'
+        }
+        rules: map(lateralRules, r => {
+          ruleType: 'NetworkRule'
+          name: r.name
+          ipProtocols: [
+            'TCP'
+          ]
+          sourceAddresses: r.sourceAddresses
+          destinationAddresses: r.destinationAddresses
+          destinationPorts: r.destinationPorts
+        })
       }
     ])
   }
