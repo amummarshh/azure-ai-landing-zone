@@ -1,0 +1,12 @@
+# Test output
+test-results/
+# Compiled templates
+*.json.bak
+infra/**/*.json
+bootstrap/**/*.json
+!bicepconfig.json
+# Local environment files
+.env
+*.local.ps1
+.vscode/
+.DS_Store

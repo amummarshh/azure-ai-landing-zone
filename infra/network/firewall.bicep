@@ -1,0 +1,268 @@
+// Azure Firewall with a firewall policy that controls egress from the landing zone subnets. Used by the spoke in
+// standalone mode and by bootstrap/hub.bicep for the hub. Basic is enough for dev; use Standard or Premium in
+// production. The firewall always takes the .4 address of AzureFirewallSubnet.
+targetScope = 'resourceGroup'
+
+@description('Firewall name.')
+param firewallName string
+
+@description('Region.')
+param location string = resourceGroup().location
+
+@description('Tags.')
+param tags object = {}
+
+@description('Firewall SKU tier. Basic needs AzureFirewallManagementSubnet.')
+@allowed([
+  'Basic'
+  'Standard'
+  'Premium'
+])
+param skuTier string = 'Basic'
+
+@description('Resource ID of AzureFirewallSubnet.')
+param firewallSubnetId string
+
+@description('Resource ID of AzureFirewallManagementSubnet. Required for Basic.')
+param managementSubnetId string = ''
+
+@description('Source address ranges allowed to go out through the firewall, for example the spoke address spaces.')
+param sourceAddressRanges string[]
+
+@description('Service tags the sources may reach on TCP 443.')
+param allowedServiceTags string[] = [
+  'AzureCloud'
+  'AzureActiveDirectory'
+  'AzureFrontDoor.FirstParty'
+]
+
+@description('FQDNs the sources may reach on HTTPS. Keep this list short in production.')
+param allowedFqdns string[] = [
+  'learn.microsoft.com'
+  '*.ai.gateway.azure.com'
+  'mcr.microsoft.com'
+  '*.data.mcr.microsoft.com'
+  'login.microsoftonline.com'
+  'management.azure.com'
+  'aka.ms'
+  'go.microsoft.com'
+  '*.windowsupdate.com'
+  '*.update.microsoft.com'
+  '*.delivery.mp.microsoft.com'
+  'github.com'
+  'objects.githubusercontent.com'
+  'release-assets.githubusercontent.com'
+  'www.powershellgallery.com'
+  'psg-prod-eastus.azureedge.net'
+  'azcliprod.blob.core.windows.net'
+  'pypi.org'
+  'files.pythonhosted.org'
+]
+
+@description('Resource ID of a Log Analytics workspace for firewall logs. Empty skips diagnostics.')
+param logAnalyticsWorkspaceId string = ''
+
+var isBasic = skuTier == 'Basic'
+
+resource publicIp 'Microsoft.Network/publicIPAddresses@2024-05-01' = {
+  name: 'pip-${firewallName}'
+  location: location
+  tags: tags
+  sku: {
+    name: 'Standard'
+  }
+  zones: [
+    '1'
+    '2'
+    '3'
+  ]
+  properties: {
+    publicIPAllocationMethod: 'Static'
+  }
+}
+
+resource managementPublicIp 'Microsoft.Network/publicIPAddresses@2024-05-01' = if (isBasic) {
+  name: 'pip-${firewallName}-mgmt'
+  location: location
+  tags: tags
+  sku: {
+    name: 'Standard'
+  }
+  zones: [
+    '1'
+    '2'
+    '3'
+  ]
+  properties: {
+    publicIPAllocationMethod: 'Static'
+  }
+}
+
+resource policy 'Microsoft.Network/firewallPolicies@2024-05-01' = {
+  name: 'afwp-${firewallName}'
+  location: location
+  tags: tags
+  properties: {
+    sku: {
+      tier: skuTier
+    }
+    threatIntelMode: isBasic ? 'Alert' : 'Deny'
+  }
+}
+
+resource ruleCollectionGroup 'Microsoft.Network/firewallPolicies/ruleCollectionGroups@2024-05-01' = {
+  parent: policy
+  name: 'landing-zone-egress'
+  properties: {
+    priority: 200
+    ruleCollections: [
+      {
+        ruleCollectionType: 'FirewallPolicyFilterRuleCollection'
+        name: 'azure-services'
+        priority: 100
+        action: {
+          type: 'Allow'
+        }
+        rules: [
+          {
+            ruleType: 'NetworkRule'
+            name: 'azure-service-tags-https'
+            ipProtocols: [
+              'TCP'
+            ]
+            sourceAddresses: sourceAddressRanges
+            destinationAddresses: allowedServiceTags
+            destinationPorts: [
+              '443'
+            ]
+          }
+          {
+            ruleType: 'NetworkRule'
+            name: 'ntp'
+            ipProtocols: [
+              'UDP'
+            ]
+            sourceAddresses: sourceAddressRanges
+            destinationAddresses: [
+              '*'
+            ]
+            destinationPorts: [
+              '123'
+            ]
+          }
+          {
+            ruleType: 'NetworkRule'
+            name: 'kms'
+            ipProtocols: [
+              'TCP'
+            ]
+            sourceAddresses: sourceAddressRanges
+            destinationFqdns: []
+            destinationAddresses: [
+              '20.118.99.224'
+              '40.83.235.53'
+              '23.102.135.246'
+            ]
+            destinationPorts: [
+              '1688'
+            ]
+          }
+        ]
+      }
+      {
+        ruleCollectionType: 'FirewallPolicyFilterRuleCollection'
+        name: 'allowed-fqdns'
+        priority: 200
+        action: {
+          type: 'Allow'
+        }
+        rules: [
+          {
+            ruleType: 'ApplicationRule'
+            name: 'https-allow-list'
+            protocols: [
+              {
+                protocolType: 'Https'
+                port: 443
+              }
+              {
+                protocolType: 'Http'
+                port: 80
+              }
+            ]
+            sourceAddresses: sourceAddressRanges
+            targetFqdns: allowedFqdns
+          }
+        ]
+      }
+    ]
+  }
+}
+
+resource firewall 'Microsoft.Network/azureFirewalls@2024-05-01' = {
+  name: firewallName
+  location: location
+  tags: tags
+  zones: [
+    '1'
+    '2'
+    '3'
+  ]
+  dependsOn: [
+    ruleCollectionGroup
+  ]
+  properties: {
+    sku: {
+      name: 'AZFW_VNet'
+      tier: skuTier
+    }
+    firewallPolicy: {
+      id: policy.id
+    }
+    ipConfigurations: [
+      {
+        name: 'ipconfig'
+        properties: {
+          subnet: {
+            id: firewallSubnetId
+          }
+          publicIPAddress: {
+            id: publicIp.id
+          }
+        }
+      }
+    ]
+    managementIpConfiguration: isBasic
+      ? {
+          name: 'mgmt-ipconfig'
+          properties: {
+            subnet: {
+              id: managementSubnetId
+            }
+            publicIPAddress: {
+              id: managementPublicIp.id
+            }
+          }
+        }
+      : null
+  }
+}
+
+resource diagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = if (!empty(logAnalyticsWorkspaceId)) {
+  name: 'to-log-analytics'
+  scope: firewall
+  properties: {
+    workspaceId: logAnalyticsWorkspaceId
+    logAnalyticsDestinationType: 'Dedicated'
+    logs: [
+      {
+        categoryGroup: 'allLogs'
+        enabled: true
+      }
+    ]
+  }
+}
+
+output firewallId string = firewall.id
+output firewallPrivateIp string = firewall.properties.ipConfigurations[0].properties.privateIPAddress
+output firewallPublicIp string = publicIp.properties.ipAddress

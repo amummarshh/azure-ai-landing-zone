@@ -1,0 +1,50 @@
+# Deploy the landing zone into an Azure DevOps environment (prod has an approval check), then run post-deployment.
+parameters:
+  - name: serviceConnection
+    type: string
+  - name: environment
+    type: string
+  - name: networkMode
+    type: string
+
+jobs:
+  - deployment: deploy
+    displayName: Deploy ${{ parameters.environment }}
+    environment: ${{ parameters.environment }}
+    timeoutInMinutes: 120
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+            - checkout: self
+
+            - task: AzureCLI@2
+              displayName: What-if
+              inputs:
+                azureSubscription: ${{ parameters.serviceConnection }}
+                scriptType: pscore
+                scriptLocation: scriptPath
+                scriptPath: scripts/Deploy-LandingZone.ps1
+                arguments: -Environment ${{ parameters.environment }} -NetworkMode ${{ parameters.networkMode }} -WhatIf
+              env:
+                JUMPBOX_ADMIN_PASSWORD: $(JUMPBOX_ADMIN_PASSWORD)
+
+            - task: AzureCLI@2
+              displayName: Deploy infra/main.bicep
+              inputs:
+                azureSubscription: ${{ parameters.serviceConnection }}
+                scriptType: pscore
+                scriptLocation: scriptPath
+                scriptPath: scripts/Deploy-LandingZone.ps1
+                arguments: -Environment ${{ parameters.environment }} -NetworkMode ${{ parameters.networkMode }}
+              env:
+                JUMPBOX_ADMIN_PASSWORD: $(JUMPBOX_ADMIN_PASSWORD)
+
+            - task: AzureCLI@2
+              displayName: Post-deployment (baseline policies, telemetry)
+              inputs:
+                azureSubscription: ${{ parameters.serviceConnection }}
+                scriptType: pscore
+                scriptLocation: scriptPath
+                scriptPath: scripts/Invoke-PostDeployment.ps1
+                arguments: -DeploymentName ailz-${{ parameters.environment }}

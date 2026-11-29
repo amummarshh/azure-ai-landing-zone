@@ -1,0 +1,42 @@
+# Lint and build every Bicep file, then run what-if against the target subscription.
+parameters:
+  - name: serviceConnection
+    type: string
+  - name: environment
+    type: string
+  - name: networkMode
+    type: string
+
+jobs:
+  - job: validate
+    displayName: Lint, build and what-if
+    steps:
+      - checkout: self
+
+      - task: AzureCLI@2
+        displayName: Bicep lint and build
+        inputs:
+          azureSubscription: ${{ parameters.serviceConnection }}
+          scriptType: pscore
+          scriptLocation: inlineScript
+          inlineScript: |
+            $ErrorActionPreference = 'Stop'
+            az bicep upgrade --only-show-errors
+            $failed = $false
+            Get-ChildItem -Recurse -Path infra, bootstrap -Filter *.bicep | ForEach-Object {
+              az bicep lint --file $_.FullName --diagnostics-format sarif --only-show-errors | Out-Null
+              az bicep build --file $_.FullName --stdout --only-show-errors | Out-Null
+              if ($LASTEXITCODE -ne 0) { Write-Host "##vso[task.logissue type=error]$($_.FullName) failed to build"; $failed = $true }
+            }
+            if ($failed) { exit 1 }
+
+      - task: AzureCLI@2
+        displayName: What-if ${{ parameters.environment }}
+        inputs:
+          azureSubscription: ${{ parameters.serviceConnection }}
+          scriptType: pscore
+          scriptLocation: scriptPath
+          scriptPath: scripts/Deploy-LandingZone.ps1
+          arguments: -Environment ${{ parameters.environment }} -NetworkMode ${{ parameters.networkMode }} -WhatIf
+        env:
+          JUMPBOX_ADMIN_PASSWORD: $(JUMPBOX_ADMIN_PASSWORD)

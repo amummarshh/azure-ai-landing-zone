@@ -1,0 +1,113 @@
+// The dedicated data services that Foundry Agent Service standard setup keeps its state in: Cosmos DB for threads,
+// AI Search for vector stores, and Storage for files. They belong to the agents project only, so don't share them
+// with workloads. All three are keyless and private.
+targetScope = 'resourceGroup'
+
+@description('Name prefix, letters and digits only for storage, for example ailzdeveus.')
+param compactPrefix string
+
+@description('Name prefix with dashes, for example ailz-dev-eus.')
+param namePrefix string
+
+@description('Suffix that makes global names unique.')
+param uniqueSuffix string
+
+@description('Region.')
+param location string = resourceGroup().location
+
+@description('Tags.')
+param tags object = {}
+
+@description('AI Search SKU. basic is enough for dev; use standard in production.')
+@allowed([
+  'basic'
+  'standard'
+])
+param searchSku string = 'basic'
+
+@description('Storage redundancy. Standard_ZRS in production.')
+@allowed([
+  'Standard_LRS'
+  'Standard_ZRS'
+])
+param storageSku string = 'Standard_LRS'
+
+resource cosmos 'Microsoft.DocumentDB/databaseAccounts@2025-04-15' = {
+  name: 'cosmos-${namePrefix}-${uniqueSuffix}'
+  location: location
+  tags: tags
+  kind: 'GlobalDocumentDB'
+  properties: {
+    databaseAccountOfferType: 'Standard'
+    consistencyPolicy: {
+      defaultConsistencyLevel: 'Session'
+    }
+    locations: [
+      {
+        locationName: location
+        failoverPriority: 0
+        isZoneRedundant: false
+      }
+    ]
+    disableLocalAuth: true
+    disableKeyBasedMetadataWriteAccess: true
+    publicNetworkAccess: 'Disabled'
+    networkAclBypass: 'AzureServices'
+    minimalTlsVersion: 'Tls12'
+  }
+}
+
+resource search 'Microsoft.Search/searchServices@2025-05-01' = {
+  name: 'srch-${namePrefix}-${uniqueSuffix}'
+  location: location
+  tags: tags
+  sku: {
+    name: searchSku
+  }
+  identity: {
+    type: 'SystemAssigned'
+  }
+  properties: {
+    replicaCount: 1
+    partitionCount: 1
+    hostingMode: 'Default'
+    disableLocalAuth: true
+    publicNetworkAccess: 'disabled'
+    networkRuleSet: {
+      bypass: 'AzureServices'
+      ipRules: []
+    }
+  }
+}
+
+resource storage 'Microsoft.Storage/storageAccounts@2025-01-01' = {
+  name: take('st${compactPrefix}agt${uniqueSuffix}', 24)
+  location: location
+  tags: tags
+  kind: 'StorageV2'
+  sku: {
+    name: storageSku
+  }
+  properties: {
+    accessTier: 'Hot'
+    allowBlobPublicAccess: false
+    allowSharedKeyAccess: false
+    defaultToOAuthAuthentication: true
+    minimumTlsVersion: 'TLS1_2'
+    publicNetworkAccess: 'Disabled'
+    supportsHttpsTrafficOnly: true
+    networkAcls: {
+      defaultAction: 'Deny'
+      bypass: 'AzureServices'
+    }
+  }
+}
+
+output cosmosId string = cosmos.id
+output cosmosName string = cosmos.name
+output cosmosEndpoint string = cosmos.properties.documentEndpoint
+output searchId string = search.id
+output searchName string = search.name
+output storageId string = storage.id
+output storageName string = storage.name
+output storageBlobEndpoint string = storage.properties.primaryEndpoints.blob

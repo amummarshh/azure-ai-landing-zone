@@ -1,0 +1,111 @@
+# Azure AI Landing Zone: validate, deploy and test.
+#
+#   Pull request to main   Validate (lint, build, what-if against dev)
+#   Push to main           Validate -> Deploy dev -> Test dev -> [approval] Deploy prod -> Test prod
+#   Manual run             same as push; choose the network mode and whether prod runs
+#
+# Every job runs on the Managed DevOps Pool in the hub (bootstrap/devops-pool.bicep), signs in to Azure with the
+# workload identity federation service connection, and reads its settings from the variable group of its stage.
+# See docs/04-pipeline.md.
+
+trigger:
+  branches:
+    include:
+      - main
+  paths:
+    exclude:
+      - docs/*
+      - '*.md'
+
+pr:
+  branches:
+    include:
+      - main
+
+parameters:
+  - name: networkMode
+    displayName: Network mode
+    type: string
+    default: hubSpoke
+    values:
+      - hubSpoke
+      - standalone
+  - name: deployProd
+    displayName: Deploy to prod after approval
+    type: boolean
+    default: false
+  - name: devServiceConnection
+    type: string
+    default: sc-ailz-dev
+  - name: prodServiceConnection
+    type: string
+    default: sc-ailz-prod
+  - name: agentPool
+    type: string
+    default: mdp-ailz
+
+pool:
+  name: ${{ parameters.agentPool }}
+
+stages:
+  - stage: Validate
+    displayName: Validate
+    variables:
+      - group: ailz-dev
+    jobs:
+      - template: templates/validate.yml
+        parameters:
+          serviceConnection: ${{ parameters.devServiceConnection }}
+          environment: dev
+          networkMode: ${{ parameters.networkMode }}
+
+  - stage: DeployDev
+    displayName: Deploy dev
+    dependsOn: Validate
+    condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
+    variables:
+      - group: ailz-dev
+    jobs:
+      - template: templates/deploy.yml
+        parameters:
+          serviceConnection: ${{ parameters.devServiceConnection }}
+          environment: dev
+          networkMode: ${{ parameters.networkMode }}
+
+  - stage: TestDev
+    displayName: Test dev
+    dependsOn: DeployDev
+    condition: succeeded()
+    variables:
+      - group: ailz-dev
+    jobs:
+      - template: templates/smoke-test.yml
+        parameters:
+          serviceConnection: ${{ parameters.devServiceConnection }}
+          environment: dev
+
+  - ${{ if eq(parameters.deployProd, true) }}:
+      - stage: DeployProd
+        displayName: Deploy prod
+        dependsOn: TestDev
+        condition: succeeded()
+        variables:
+          - group: ailz-prod
+        jobs:
+          - template: templates/deploy.yml
+            parameters:
+              serviceConnection: ${{ parameters.prodServiceConnection }}
+              environment: prod
+              networkMode: hubSpoke
+
+      - stage: TestProd
+        displayName: Test prod
+        dependsOn: DeployProd
+        condition: succeeded()
+        variables:
+          - group: ailz-prod
+        jobs:
+          - template: templates/smoke-test.yml
+            parameters:
+              serviceConnection: ${{ parameters.prodServiceConnection }}
+              environment: prod

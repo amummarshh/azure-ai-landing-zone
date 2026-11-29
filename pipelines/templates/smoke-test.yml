@@ -1,0 +1,29 @@
+# Run the Pester smoke tests as the pipeline identity (a member of the runtime access group) and publish results.
+parameters:
+  - name: serviceConnection
+    type: string
+  - name: environment
+    type: string
+
+jobs:
+  - job: smoke
+    displayName: Smoke tests ${{ parameters.environment }}
+    steps:
+      - checkout: self
+
+      - task: AzureCLI@2
+        displayName: Run smoke tests
+        inputs:
+          azureSubscription: ${{ parameters.serviceConnection }}
+          scriptType: pscore
+          scriptLocation: scriptPath
+          scriptPath: scripts/Invoke-SmokeTest.ps1
+          arguments: -DeploymentName ailz-${{ parameters.environment }} -ResultsPath $(System.DefaultWorkingDirectory)/test-results/smoke.xml
+
+      - task: PublishTestResults@2
+        displayName: Publish test results
+        condition: always()
+        inputs:
+          testResultsFormat: JUnit
+          testResultsFiles: test-results/smoke.xml
+          testRunTitle: Smoke tests ${{ parameters.environment }}

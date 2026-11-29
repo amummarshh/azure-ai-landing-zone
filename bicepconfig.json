@@ -1,0 +1,18 @@
+{
+  "analyzers": {
+    "core": {
+      "enabled": true,
+      "rules": {
+        "no-hardcoded-env-urls": {
+          "level": "off"
+        },
+        "no-unused-params": {
+          "level": "warning"
+        },
+        "use-recent-api-versions": {
+          "level": "off"
+        }
+      }
+    }
+  }
+}

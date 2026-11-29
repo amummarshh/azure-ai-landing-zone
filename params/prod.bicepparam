@@ -1,0 +1,104 @@
+// Production environment. Deploy only through the pipeline's prod stage, after approval. Values that identify your tenant come from environment variables, so this file holds no IDs.
+// scripts/Set-DeploymentEnvironment.ps1 sets them from bootstrap outputs; the pipeline sets them from variables.
+//
+//   NETWORK_MODE              hubSpoke (default) or standalone
+//   HUB_SUBSCRIPTION_ID       connectivity subscription that holds bootstrap/hub.bicep (hubSpoke only)
+//   RUNTIME_ACCESS_GROUP_ID   object ID of the Entra group allowed to call the gateway
+//   DEPLOYER_PRINCIPAL_ID     object ID of the identity running the deployment
+//   DEPLOYER_PRINCIPAL_TYPE   User or ServicePrincipal
+//   BUDGET_CONTACT_EMAILS     comma-separated addresses for budget alerts
+//   JUMPBOX_ADMIN_USERNAME    jumpbox local admin name
+//   JUMPBOX_ADMIN_PASSWORD    jumpbox local admin password (secret)
+using '../infra/main.bicep'
+
+var hubSubscriptionId = readEnvironmentVariable('HUB_SUBSCRIPTION_ID', '')
+var hubResourceGroupId = '/subscriptions/${hubSubscriptionId}/resourceGroups/rg-hub-eus'
+var budgetEmails = readEnvironmentVariable('BUDGET_CONTACT_EMAILS', '')
+
+param prefix = 'ailz'
+param environmentName = 'prod'
+param location = 'eastus'
+param networkMode = readEnvironmentVariable('NETWORK_MODE', 'hubSpoke') == 'standalone' ? 'standalone' : 'hubSpoke'
+
+param hub = {
+  vnetResourceId: '${hubResourceGroupId}/providers/Microsoft.Network/virtualNetworks/vnet-hub-eus'
+  firewallPrivateIp: '10.0.0.4'
+  privateDnsZoneResourceGroupId: hubResourceGroupId
+}
+
+param spokeAddressSpace = '10.11.0.0/21'
+param firewallSku = 'Basic'
+
+param models = {
+  primary: {
+    deploymentName: 'gpt-5-mini'
+    modelName: 'gpt-5-mini'
+    modelVersion: '2025-08-07'
+    skuName: 'GlobalStandard'
+    capacity: 100
+    supportedEndpoints: [
+      '/openai/v1/chat/completions'
+      '/openai/v1/responses'
+    ]
+  }
+  // Same model and region, separate DataZoneStandard quota pool: throttling on the primary doesn't hit it.
+  failover: {
+    deploymentName: 'gpt-5-mini-dz'
+    modelName: 'gpt-5-mini'
+    modelVersion: '2025-08-07'
+    skuName: 'DataZoneStandard'
+    capacity: 100
+    supportedEndpoints: [
+      '/openai/v1/chat/completions'
+      '/openai/v1/responses'
+    ]
+  }
+  embeddings: {
+    deploymentName: 'text-embedding-3-large'
+    modelName: 'text-embedding-3-large'
+    modelVersion: '1'
+    skuName: 'GlobalStandard'
+    capacity: 100
+    supportedEndpoints: [
+      '/openai/v1/embeddings'
+    ]
+  }
+}
+
+param governance = {
+  tokensPerMinutePerCaller: 50000
+  tokensPerDayPerCaller: 1000000
+  requestsPerMinutePerCaller: 120
+  mcpCallsPerMinutePerCaller: 30
+  costPerCallerPerDay: '5'
+  gatewayCostPerCallerPerDay: '10'
+  subscriptionMonthlyBudget: 5000
+  contentSafetySeverity: 'Medium'
+  allowedClientCidrs: []
+}
+
+param runtimeAccessGroupObjectId = readEnvironmentVariable('RUNTIME_ACCESS_GROUP_ID')
+param deployerPrincipalId = readEnvironmentVariable('DEPLOYER_PRINCIPAL_ID')
+param deployerPrincipalType = readEnvironmentVariable('DEPLOYER_PRINCIPAL_TYPE', 'ServicePrincipal') == 'User' ? 'User' : 'ServicePrincipal'
+param budgetContactEmails = empty(budgetEmails) ? [] : split(budgetEmails, ',')
+
+param apiKeyApps = []
+
+param features = {
+  containerRegistry: true
+  containerAppsEnvironment: true
+  jumpbox: false
+  gatewayInboundPrivateEndpoint: false
+  gatewayConnection: false
+  testAliases: false
+}
+
+param searchSku = 'standard'
+param jumpboxAdminUsername = readEnvironmentVariable('JUMPBOX_ADMIN_USERNAME', 'azureadmin')
+param jumpboxAdminPassword = readEnvironmentVariable('JUMPBOX_ADMIN_PASSWORD', '')
+
+param tags = {
+  costCenter: 'ai-platform'
+  owner: 'ai-platform-team'
+}
+param jumpboxVmSize = readEnvironmentVariable('JUMPBOX_VM_SIZE', 'Standard_D2as_v6')

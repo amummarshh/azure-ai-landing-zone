@@ -1,0 +1,42 @@
+# Manual pipeline that removes a non-prod environment (scripts/Remove-LandingZone.ps1). Create it as a second
+# pipeline named ailz-teardown. It never runs on a trigger.
+trigger: none
+pr: none
+
+parameters:
+  - name: environment
+    type: string
+    default: dev
+    values:
+      - dev
+      - test
+  - name: serviceConnection
+    type: string
+    default: sc-ailz-dev
+  - name: agentPool
+    type: string
+    default: mdp-ailz
+
+pool:
+  name: ${{ parameters.agentPool }}
+
+variables:
+  - group: ailz-${{ parameters.environment }}
+
+jobs:
+  - deployment: teardown
+    displayName: Remove ${{ parameters.environment }}
+    environment: ${{ parameters.environment }}
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+            - checkout: self
+            - task: AzureCLI@2
+              displayName: Remove landing zone
+              inputs:
+                azureSubscription: ${{ parameters.serviceConnection }}
+                scriptType: pscore
+                scriptLocation: scriptPath
+                scriptPath: scripts/Remove-LandingZone.ps1
+                arguments: -DeploymentName ailz-${{ parameters.environment }} -Force
