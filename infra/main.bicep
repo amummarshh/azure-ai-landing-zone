@@ -271,6 +271,7 @@ module spokeFirewall 'network/firewall.bicep' = if (isStandalone) {
     sourceAddressRanges: [
       spokeAddressSpace
     ]
+    adminBrowsingSourceRanges: features.jumpbox ? [ cidrSubnet(spokeAddressSpace, 27, 38) ] : []
     logAnalyticsWorkspaceId: monitoring.outputs.logAnalyticsWorkspaceId
   }
 }

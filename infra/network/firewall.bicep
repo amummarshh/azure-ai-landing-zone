@@ -60,6 +60,32 @@ param allowedFqdns string[] = [
   'files.pythonhosted.org'
 ]
 
+@description('Jumpbox subnet ranges that may browse the Azure and Foundry portals. Workload subnets never get this access.')
+param adminBrowsingSourceRanges string[] = []
+
+@description('Domains the jumpbox needs for the Azure portal, the Foundry portal, Microsoft sign-in and certificate checks.')
+param adminBrowsingFqdns string[] = [
+  'ai.azure.com'
+  '*.ai.azure.com'
+  'portal.azure.com'
+  '*.portal.azure.com'
+  '*.portal.azure.net'
+  '*.azure.com'
+  '*.azure.net'
+  '*.azureedge.net'
+  '*.windows.net'
+  '*.microsoftonline.com'
+  '*.microsoftonline-p.com'
+  '*.msauth.net'
+  '*.msftauth.net'
+  '*.live.com'
+  'clientconfig.passport.net'
+  'graph.microsoft.com'
+  '*.microsoft.com'
+  '*.digicert.com'
+  '*.msecnd.net'
+]
+
 @description('Resource ID of a Log Analytics workspace for firewall logs. Empty skips diagnostics.')
 param logAnalyticsWorkspaceId string = ''
 
@@ -116,7 +142,7 @@ resource ruleCollectionGroup 'Microsoft.Network/firewallPolicies/ruleCollectionG
   name: 'landing-zone-egress'
   properties: {
     priority: 200
-    ruleCollections: [
+    ruleCollections: concat([
       {
         ruleCollectionType: 'FirewallPolicyFilterRuleCollection'
         name: 'azure-services'
@@ -213,7 +239,34 @@ resource ruleCollectionGroup 'Microsoft.Network/firewallPolicies/ruleCollectionG
           }
         ]
       }
-    ]
+    ], empty(adminBrowsingSourceRanges) ? [] : [
+      {
+        ruleCollectionType: 'FirewallPolicyFilterRuleCollection'
+        name: 'jumpbox-portal-browsing'
+        priority: 300
+        action: {
+          type: 'Allow'
+        }
+        rules: [
+          {
+            ruleType: 'ApplicationRule'
+            name: 'azure-and-foundry-portals'
+            protocols: [
+              {
+                protocolType: 'Https'
+                port: 443
+              }
+              {
+                protocolType: 'Http'
+                port: 80
+              }
+            ]
+            sourceAddresses: adminBrowsingSourceRanges
+            targetFqdns: adminBrowsingFqdns
+          }
+        ]
+      }
+    ])
   }
 }
 

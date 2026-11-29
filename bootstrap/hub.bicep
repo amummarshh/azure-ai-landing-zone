@@ -28,6 +28,12 @@ param spokeAddressRanges string[] = [
   '10.10.0.0/16'
 ]
 
+@description('Jumpbox subnets of the spokes, allowed to browse the Azure and Foundry portals.')
+param jumpboxSubnetRanges string[] = [
+  '10.10.4.192/27'
+  '10.11.4.192/27'
+]
+
 @description('Firewall SKU. Basic for dev, Standard or Premium for production.')
 @allowed([
   'Basic'
@@ -84,6 +90,7 @@ module firewall '../infra/network/firewall.bicep' = {
     firewallSubnetId: hub.outputs.firewallSubnetId
     managementSubnetId: hub.outputs.firewallManagementSubnetId
     sourceAddressRanges: spokeAddressRanges
+    adminBrowsingSourceRanges: jumpboxSubnetRanges
     logAnalyticsWorkspaceId: hub.outputs.logAnalyticsWorkspaceId
   }
 }
