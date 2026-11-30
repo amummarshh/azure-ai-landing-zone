@@ -101,6 +101,7 @@ flowchart TB
         P_PEA["PE Foundry agents prod"]
         P_PED["PE Cosmos DB, AI Search,<br/>Storage, Key Vault"]
       end
+      P_NOJB["No jumpbox in prod<br/>features.jumpbox: false"]
     end
   end
 
@@ -115,8 +116,10 @@ flowchart TB
   GW -- "2 private routing" --> P_PEM
   GW -- "3 token counters TCP 6380,<br/>MCP backends" --> FW
   D_AS -- "4 threads, vectors, files" --> D_PED
+  P_AS -- "4 threads, vectors, files" --> P_PED
   BAS -- "5 RDP" --> JB
   JB -- "5 Foundry portal data" --> D_PEA
+  JB -- "5 via hub firewall,<br/>rule jumpbox-to-spokes" --> P_PEA
 ```
 
 | # | Flow | Path |
@@ -124,8 +127,8 @@ flowchart TB
 | 1 | Agent or app calls a model | Agent Service (`snet-agent`) → hub firewall → AI Gateway endpoint, with the project's Entra token and the environment's alias |
 | 2 | Gateway calls the environment's model | `snet-aigw` → peering → private endpoint of that environment's **models** Foundry. Dev aliases reach only dev's account, prod aliases only prod's |
 | 3 | Gateway egress | `snet-aigw` → hub firewall: token-limit counters (TCP 6380), identity, MCP backends such as Microsoft Learn |
-| 4 | Agent state | Agent Service → private endpoints of Cosmos DB, AI Search and Storage in the same spoke |
-| 5 | Engineers | Bastion (hub) → jumpbox → private endpoints; the jumpbox's portal traffic goes out through the firewall |
+| 4 | Agent state | In each environment: Agent Service → private endpoints of its own Cosmos DB, AI Search and Storage in the same spoke |
+| 5 | Engineers | Bastion (hub) → jumpbox (dev) → dev private endpoints directly, and prod private endpoints through the hub firewall (rule `jumpbox-to-spokes`). Prod has no jumpbox of its own (`features.jumpbox: false`); turn it on to give prod one. Portal traffic goes out through the firewall |
 
 ## Placement 2: dedicated AI Gateway
 
