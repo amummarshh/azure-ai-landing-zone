@@ -9,6 +9,10 @@ nothing. Run it after every change to the configuration.
 
 Add `-SkipAzureChecks` to check only the file (useful offline or in a pull request).
 
+![Running the pre-check: a quick offline check, a full check that finds a restricted VM size, and the full check passing after the fix](media/precheck.svg)
+
+The animation shows three real runs against this landing zone (IDs are fictitious): the quick offline check, a full check that finds the jumpbox VM size restricted in the region, and the full check passing after changing `jumpbox.vmSize`.
+
 ## What it checks
 
 | Area | Checks |
