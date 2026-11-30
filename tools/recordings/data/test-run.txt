@@ -1,0 +1,39 @@
+Pester v6.2.0
+
+Running tests from 1 files.
+
+Describing Landing zone resources
+  [+] has a provisioned AI Gateway 4.84s
+  [+] keeps the Foundry models account private and keyless 3.89s
+  [+] has approved private endpoints only 5.06s
+  [+] applies the gateway baseline policies 3.14s
+  [+] exports telemetry to Application Insights 3.18s
+  [+] connects the Foundry agents project to the gateway 6.54s
+
+Describing Model access through the gateway
+  [+] rejects calls without a token 10.88s
+  [+] answers on the chat alias with an Entra token 10.2s
+  [!] returns vectors on the embeddings alias 2ms
+  [+] blocks a jailbreak attempt with the content filter 4.45s
+
+Describing Environment isolation on the shared gateway
+  [+] grants this environment's identities roles on its own aliases only 7.16s
+  [!] refuses a caller of this environment on another environment's chat alias is skipped, because the caller is listed in another environment's runtimePrincipals too, so it is allowed there by design; the role assignment test above proves the separation 79ms
+
+Describing Governance enforcement (test aliases)
+  [+] returns 429 when the token limit is exceeded 29.78s
+  [+] returns 403 when the cost budget is used up 3.17s
+  [+] keeps answering when the primary model throttles (failover) 32.75s
+
+Describing MCP tools through the gateway
+  [+] initializes an MCP session 45ms
+  [+] publishes the Microsoft Learn tools with the learn namespace 118ms
+  [+] refuses to run a blocked tool 879ms
+  [+] runs an allowed tool 1.43s
+Tests completed in 137.82s
+Tests Passed: 17,  Failed: 0,  Skipped: 2,  Inconclusive: 0,  NotRun: 0
+
+==> Test report
+    OK  Text (Markdown): C:\azure-ai-landing-zone\test-results\smoke-report-20261130-112535.md
+    OK  HTML:            C:\azure-ai-landing-zone\test-results\smoke-report-20261130-112535.html
+    OK  PDF:             C:\azure-ai-landing-zone\test-results\smoke-report-20261130-112535.pdf

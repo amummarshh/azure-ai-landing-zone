@@ -11,6 +11,14 @@ Run them as a user listed in that environment's `access.runtimePrincipals`. They
 with your Microsoft Entra token and read Azure Resource Manager, so they work from your own machine. The calls from
 the gateway to Foundry stay private.
 
+![Running the dev smoke tests, then reading the report and the evidence of the token-limit test](media/test-and-report.svg)
+
+The animation replays a real run against this landing zone (IDs and names are fictitious): the dev smoke tests,
+paced by each test's real duration (shortened), the result **17 passed, 0 failed, 2 skipped**, the first lines of the
+report, and the evidence of test 13: four calls answered with 200, the fifth refused with **429** and `Retry-After`.
+
+The earlier form of the command also works: `-DeploymentName ailz-dev` means `-Environment dev`.
+
 ### What each test proves
 
 | # | Area | Test | Expected |

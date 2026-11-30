@@ -1,0 +1,13 @@
+# AI Landing Zone smoke test report
+
+| | |
+|---|---|
+| Date (UTC) | 2026-11-30 11:25:37 |
+| Deployment | `ailz-env-dev` |
+| Environment | dev, hubSpoke, eastus2 |
+| Subscription | contoso-landing-zone |
+| Run by | engineer@contoso.com (user) |
+| AI Gateway | `aigw-ailz-eus2`, https://aigw-ailz-k3p9x2a7bq4mz.eastus2-01.ai.gateway.azure.com |
+| Foundry models account | `aif-ailz-dev-eus2-models-7kq2d` |
+| Foundry agents project | https://aif-ailz-dev-eus2-ai-agents-7kq2d.services.ai.azure.com/api/projects/agents |
+| Result | **17 passed, 0 failed, 2 skipped, 0 inconclusive** in 138 s |

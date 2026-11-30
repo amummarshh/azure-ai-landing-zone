@@ -1,0 +1,9 @@
+#### 13. returns 429 when the token limit is exceeded: PASS
+- **Expected:** HTTP 200 until 50 tokens per minute are used, then HTTP 429 "Token limit is exceeded" with Retry-After.
+**Step 1** (HTTP request to the AI Gateway, 11:24:24 UTC), status **200**
+**Step 2** (HTTP request to the AI Gateway, 11:24:31 UTC), status **200**
+**Step 3** (HTTP request to the AI Gateway, 11:24:38 UTC), status **200**
+**Step 4** (HTTP request to the AI Gateway, 11:24:45 UTC), status **200**
+**Step 5** (HTTP request to the AI Gateway, 11:24:51 UTC), status **429**
+Retry-After: 4
+{ "statusCode": 429, "message": "Token limit is exceeded. Try again in 4 seconds." }
