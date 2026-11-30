@@ -43,36 +43,60 @@ if ($All) {
     if (-not $plan.monitoring.existingWorkspaceId) { $groups.Add([pscustomobject]@{ sub = $plan.monitoring.subscriptionId; rg = $plan.monitoring.resourceGroup }) }
 }
 
+# ---- Everything else the landing zone added for each environment, outside its own resource groups (read-only) ----
+$api = 'api-version=2026-11-01'
+$gwId = if ($plan.gateway.shared) { "/subscriptions/$($plan.gateway.subscriptionId)/resourceGroups/$($plan.gateway.resourceGroup)/providers/Microsoft.ApiManagement/aigateways/$($plan.gateway.name)" } else { $null }
+$extras = @{}
+foreach ($e in $targets) {
+    $x = [ordered]@{ peerings = @(); dnsZones = @(); dnsSub = $null; dnsRg = $null; aliases = @(); provider = $false; budget = "budget-$($e.aiRg -replace '^rg-', '')" }
+    if ($plan.hub.mode -ne 'none' -and $plan.hub.vnetId -and $e.vnetId) {
+        $x.peerings = @(Invoke-AzCli network vnet peering list --subscription $plan.hub.vnetId.Split('/')[2] -g $plan.hub.vnetId.Split('/')[4] `
+                --vnet-name (Split-Path $plan.hub.vnetId -Leaf) --query "[?remoteVirtualNetwork.id=='$($e.vnetId)'].id" -AllowFailure | Where-Object { $_ })
+        if ($plan.hub.dnsZonesResourceGroupId) {
+            # DNS zone links are child resources: az resource list doesn't return them, so look zone by zone.
+            $x.dnsSub = $plan.hub.dnsZonesResourceGroupId.Split('/')[2]; $x.dnsRg = $plan.hub.dnsZonesResourceGroupId.Split('/')[4]
+            foreach ($z in @(Invoke-AzCli network private-dns zone list --subscription $x.dnsSub -g $x.dnsRg --query '[].name' -AllowFailure | Where-Object { $_ })) {
+                $link = Invoke-AzCli network private-dns link vnet list --subscription $x.dnsSub -g $x.dnsRg -z $z --query "[?name=='link-$($e.vnetName)'].name" -AllowFailure
+                if (@($link | Where-Object { $_ }).Count) { $x.dnsZones += $z }
+            }
+        }
+    }
+    if ($gwId) {
+        $x.aliases = @(Invoke-AzCli rest --method get --url "https://management.azure.com$gwId/workspaces/default/aliases?$api" --query "value[?ends_with(name, '-$($e.name)')].name" -AllowFailure | Where-Object { $_ })
+        $x.provider = [bool](Invoke-AzCli rest --method get --url "https://management.azure.com$gwId/workspaces/default/modelProviders/foundry-$($e.name)?$api" --query name -AllowFailure)
+    }
+    $extras[$e.name] = $x
+}
+
 Write-Step 'This removes'
 $groups | ForEach-Object { Write-Host "    resource group $($_.rg)  (subscription $($_.sub))" }
-if (-not $Force -and -not $PSCmdlet.ShouldProcess("$($groups.Count) resource groups", 'Delete')) { return }
+foreach ($e in $targets) {
+    $x = $extras[$e.name]
+    Write-Host "    environment $($e.name), outside its resource groups:"
+    if ($x.peerings.Count) { Write-Host "      hub peering $((@($x.peerings) | ForEach-Object { Split-Path $_ -Leaf }) -join ', ')" }
+    if ($x.dnsZones.Count) { Write-Host "      DNS zone link link-$($e.vnetName) in $($x.dnsZones.Count) private DNS zones" }
+    if ($x.aliases.Count) { Write-Host "      AI Gateway aliases $($x.aliases -join ', ')" }
+    if ($x.provider) { Write-Host "      AI Gateway model provider foundry-$($e.name) and its models" }
+    Write-Host "      budget $($x.budget) (if it exists)"
+    Write-Host "      then purges Foundry accounts $($e.agentsAccount), $($e.modelsAccount)"
+}
+if (-not $Force -and -not $PSCmdlet.ShouldProcess("$($groups.Count) resource groups and the items above", 'Delete')) { return }
 
 function Remove-Ids([string[]]$Ids) { foreach ($id in $Ids | Where-Object { $_ }) { & az resource delete --ids $id --only-show-errors 2>$null; Write-Ok "Deleted $(Split-Path $id -Leaf)" } }
 
 # ---- Per environment: what the landing zone added outside its own resource groups ------------------------------
 foreach ($e in $targets) {
     Write-Step "Environment $($e.name)"
-    if ($plan.hub.mode -ne 'none' -and $plan.hub.vnetId -and $e.vnetId) {
-        $hubSub = $plan.hub.vnetId.Split('/')[2]
-        $peerings = Invoke-AzCli network vnet peering list --subscription $hubSub -g $plan.hub.vnetId.Split('/')[4] --vnet-name (Split-Path $plan.hub.vnetId -Leaf) `
-            --query "[?remoteVirtualNetwork.id=='$($e.vnetId)'].id" -AllowFailure
-        Remove-Ids @($peerings)
-        if ($plan.hub.dnsZonesResourceGroupId) {
-            $links = Invoke-AzCli resource list --subscription $plan.hub.dnsZonesResourceGroupId.Split('/')[2] -g $plan.hub.dnsZonesResourceGroupId.Split('/')[4] `
-                --resource-type Microsoft.Network/privateDnsZones/virtualNetworkLinks --query "[?name=='link-$($e.vnetName)'].id" -AllowFailure
-            Remove-Ids @($links)
-        }
-    }
-    if ($plan.gateway.shared) {
-        $gwId = "/subscriptions/$($plan.gateway.subscriptionId)/resourceGroups/$($plan.gateway.resourceGroup)/providers/Microsoft.ApiManagement/aigateways/$($plan.gateway.name)"
-        $api = 'api-version=2026-11-01'
-        $aliases = Invoke-AzCli rest --method get --url "https://management.azure.com$gwId/workspaces/default/aliases?$api" --query "value[?ends_with(name, '-$($e.name)')].id" -AllowFailure
-        foreach ($a in @($aliases) | Where-Object { $_ }) { Invoke-AzCli rest --method delete --url "https://management.azure.com$a`?$api" -AllowFailure | Out-Null; Write-Ok "Deleted alias $(Split-Path $a -Leaf)" }
+    $x = $extras[$e.name]
+    Remove-Ids @($x.peerings)
+    foreach ($z in $x.dnsZones) { & az network private-dns link vnet delete --subscription $x.dnsSub -g $x.dnsRg -z $z -n "link-$($e.vnetName)" --yes --only-show-errors 2>$null }
+    if ($x.dnsZones.Count) { Write-Ok "Deleted DNS zone link link-$($e.vnetName) from $($x.dnsZones.Count) zones" }
+    if ($gwId) {
+        foreach ($a in $x.aliases) { Invoke-AzCli rest --method delete --url "https://management.azure.com$gwId/workspaces/default/aliases/$a`?$api" -AllowFailure | Out-Null; Write-Ok "Deleted alias $a" }
         $prov = "https://management.azure.com$gwId/workspaces/default/modelProviders/foundry-$($e.name)"
         $models = Invoke-AzCli rest --method get --url "$prov/models?$api" --query 'value[].id' -AllowFailure
         foreach ($m in @($models) | Where-Object { $_ }) { Invoke-AzCli rest --method delete --url "https://management.azure.com$m`?$api" -AllowFailure | Out-Null }
-        Invoke-AzCli rest --method delete --url "$prov`?$api" -AllowFailure | Out-Null
-        Write-Ok "Removed model provider foundry-$($e.name) from $($plan.gateway.name)"
+        if ($x.provider) { Invoke-AzCli rest --method delete --url "$prov`?$api" -AllowFailure | Out-Null; Write-Ok "Removed model provider foundry-$($e.name) from $($plan.gateway.name)" }
     }
     if ($e.spokeMode -eq 'existing') {
         foreach ($k in 'agent', 'privateEndpoints', 'gateway', 'jumpbox') {

@@ -1,6 +1,9 @@
 # 8. Delete
 
 ```powershell
+# Preview first: lists everything that would be removed, deletes nothing
+./scripts/Remove-LandingZone.ps1 -Config config/landing-zone.yaml -Environment dev -WhatIf
+
 # One or more environments (the shared gateway and the hub stay)
 ./scripts/Remove-LandingZone.ps1 -Config config/landing-zone.yaml -Environment dev
 
@@ -8,10 +11,21 @@
 ./scripts/Remove-LandingZone.ps1 -Config config/landing-zone.yaml -All
 ```
 
-The script lists the resource groups it will delete and asks for confirmation. Add `-Force` to skip the question
-(for automation).
+The script lists everything it will remove and asks for confirmation: the resource groups, and for each environment what
+the landing zone added elsewhere (hub peering, DNS zone links, aliases and model provider on a shared gateway, budget)
+and the Foundry accounts it will purge. `-WhatIf` shows that list and stops. Add `-Force` to skip the question (for
+automation).
+
+![Previewing a removal with -WhatIf: one environment, then everything](media/delete-preview.svg)
+
+The animation replays the real `-WhatIf` output against this landing zone (subscription IDs and name suffixes replaced).
+Nothing was deleted.
 
 ## What it removes, in order
+
+![What Remove-LandingZone.ps1 -All does after you confirm, step by step](media/delete-sequence.svg)
+
+A simulation of the script's order on this landing zone's resource groups, not a recording: nothing was deleted to make it.
 
 | Step | Removes | Why this order |
 |---|---|---|
