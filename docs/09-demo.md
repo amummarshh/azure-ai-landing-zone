@@ -20,6 +20,7 @@ by the commands in step 0.
    ```
 
    You must be listed in `environments.dev.access.runtimePrincipals` of `config/landing-zone.yaml`.
+   Also check that **`config/landing-zone.env`** is filled in (see [Prerequisites](02-prerequisites.md#step-2-fill-in-your-environment-values-configlanding-zoneenv)); the scripts load it automatically.
 3. **Load the names and endpoints** used by the steps below:
 
    ```powershell

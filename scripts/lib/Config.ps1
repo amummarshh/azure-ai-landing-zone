@@ -78,14 +78,37 @@ function Resolve-Name($Value, [string]$Default) {
 # ---------------------------------------------------------------------------------------------------------------
 # Loading
 # ---------------------------------------------------------------------------------------------------------------
-function Expand-EnvPlaceholders([string]$Text) {
-    return [regex]::Replace($Text, '\$\{env:([A-Za-z_][A-Za-z0-9_]*)\}', {
-            param($m)
-            $v = [Environment]::GetEnvironmentVariable($m.Groups[1].Value)
-            if ($null -eq $v) { return '' }
-            return $v
-        })
+function Import-LandingZoneEnv([string]$ConfigPath) {
+    # Loads <config folder>/landing-zone.env (KEY=VALUE lines, # comments). Variables already set in the session win.
+    $envFile = Join-Path (Split-Path $ConfigPath) 'landing-zone.env'
+    if (-not (Test-Path $envFile)) { return }
+    foreach ($line in Get-Content $envFile) {
+        if ($line -match '^\s*#' -or $line -notmatch '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$') { continue }
+        $name = $Matches[1]; $value = $Matches[2].Trim('"', "'")
+        if ($value -and -not [Environment]::GetEnvironmentVariable($name)) { [Environment]::SetEnvironmentVariable($name, $value) }
+    }
 }
+
+$script:MissingEnvVars = [System.Collections.Generic.List[string]]::new()
+function Expand-EnvPlaceholders([string]$Text) {
+    $script:MissingEnvVars.Clear()
+    $lines = $Text -split "`n"
+    $out = foreach ($line in $lines) {
+        # Placeholders in comments don't count.
+        $code = $line -replace '(^|\s)#.*$', ''
+        [regex]::Replace($line, '\$\{env:([A-Za-z_][A-Za-z0-9_]*)\}', {
+                param($m)
+                $v = [Environment]::GetEnvironmentVariable($m.Groups[1].Value)
+                if ([string]::IsNullOrEmpty($v)) {
+                    if ($code.Contains($m.Value) -and -not $script:MissingEnvVars.Contains($m.Groups[1].Value)) { $script:MissingEnvVars.Add($m.Groups[1].Value) }
+                    return ''
+                }
+                return $v
+            })
+    }
+    return $out -join "`n"
+}
+function Get-MissingEnvVars { return @($script:MissingEnvVars) }
 function Get-Value($Object, [string]$Path, $Default = $null) {
     # Safe lookup for nested hashtables: Get-Value $cfg 'hub.new.region' 'eastus2'
     $cur = $Object
@@ -102,6 +125,7 @@ function Get-Value($Object, [string]$Path, $Default = $null) {
 function Read-LandingZoneConfig([string]$Path) {
     Import-YamlModule
     if (-not (Test-Path $Path)) { throw "Configuration file not found: $Path. Run ./scripts/New-LandingZoneConfig.ps1 to create one." }
+    Import-LandingZoneEnv $Path
     $text = Expand-EnvPlaceholders (Get-Content $Path -Raw)
     return ($text | ConvertFrom-Yaml -Ordered)
 }

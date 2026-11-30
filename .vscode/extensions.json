@@ -1,0 +1,7 @@
+{
+  "recommendations": [
+    "redhat.vscode-yaml",
+    "ms-azuretools.vscode-bicep",
+    "ms-vscode.powershell"
+  ]
+}

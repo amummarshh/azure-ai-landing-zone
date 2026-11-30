@@ -47,6 +47,7 @@ flowchart LR
 git clone https://github.com/<you>/azure-ai-landing-zone.git
 cd azure-ai-landing-zone
 az login --tenant <tenant-id>
+Copy-Item config/landing-zone.env.example config/landing-zone.env               # then fill in your IDs and email
 
 ./scripts/New-LandingZoneConfig.ps1                                         # 1. configure (wizard)
 ./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml     # 2. prerequisites

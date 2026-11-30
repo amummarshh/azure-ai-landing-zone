@@ -8,8 +8,14 @@ bootstrap/**/*.json
 # Local environment files
 .env
 *.local.ps1
-.vscode/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
 .DS_Store
 
 # Generated layer parameters (review them, but they are rebuilt on every run)
 .generated/
+
+# Your environment values (subscription IDs, emails): never commit
+config/*.env
+!config/*.env.example

@@ -1,0 +1,8 @@
+{
+  "yaml.schemas": {
+    "./config/landing-zone.schema.json": [
+      "config/*.yaml",
+      "config/examples/*.yaml"
+    ]
+  }
+}

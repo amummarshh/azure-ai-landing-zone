@@ -22,31 +22,55 @@ The wizard asks, in this order (press Enter to accept the default in brackets):
 
 It writes `config/landing-zone.yaml`. Review it before deploying.
 
-## Option B: edit the template
+## Option B: start from the template or an example
 
-```powershell
-Copy-Item config/landing-zone.example.yaml config/landing-zone.yaml
-code config/landing-zone.yaml
-```
+Pick **one** starting file and copy it to `config/landing-zone.yaml`, the file every script reads:
 
-With the VS Code **YAML** extension, `config/landing-zone.schema.json` gives you autocomplete, the allowed values of
-every choice, and red underlines for mistakes.
+- **The full template**, every setting with a comment:
 
-Ready-made starting points in `config/examples/`:
+  ```powershell
+  Copy-Item config/landing-zone.example.yaml config/landing-zone.yaml
+  ```
 
-| File | Scenario |
-|---|---|
-| `existing-hub.yaml` | Your hub; shared gateway in a new subnet of your hub; dev and prod in new spokes |
-| `existing-spoke.yaml` | Your hub; dev in your existing spoke VNet (we add only the subnets you ask for) |
-| `dedicated-gateway.yaml` | New hub; shared gateway in its own VNet and subscription |
-| `per-environment-gateway.yaml` | New hub; a gateway in each environment's spoke |
+- **An example** close to your scenario, with fewer lines:
 
+  | File | Start from it when |
+  |---|---|
+  | `config/examples/existing-hub.yaml` | You already have a hub; shared gateway in a new subnet of your hub; dev and prod in new spokes |
+  | `config/examples/existing-spoke.yaml` | You have a hub **and** an existing VNet the environment must live in (we add only the subnets you ask for) |
+  | `config/examples/dedicated-gateway.yaml` | New hub; the gateway owned separately, in its own VNet and subscription |
+  | `config/examples/per-environment-gateway.yaml` | New hub; a separate gateway in each environment's spoke |
+
+  ```powershell
+  Copy-Item config/examples/existing-hub.yaml config/landing-zone.yaml
+  ```
+
+Then edit `config/landing-zone.yaml` and replace the values with yours (see [Section by section](#section-by-section)).
+
+### Autocomplete and error checking in VS Code
+
+`config/landing-zone.schema.json` describes every setting: its type, its allowed values and what it means. VS Code
+uses it to help you while you type:
+
+1. Install [VS Code](https://code.visualstudio.com/).
+2. Open the **repository folder** (File › Open Folder › `azure-ai-landing-zone`). VS Code proposes the recommended
+   extensions; accept **YAML** (Red Hat). The repository's `.vscode/settings.json` already links the schema to
+   `config/*.yaml` and `config/examples/*.yaml`.
+3. Open `config/landing-zone.yaml` and:
+   - press **Ctrl+Space** for suggestions: under `hub:` you get `mode`, `new`, `existing`; after `mode:` you get only
+     `new`, `existing`, `none`;
+   - **hover** over a setting to read what it means;
+   - look for **red underlines**: a typo such as `mode: exsting`, a number where text is expected, or a missing
+     required setting. Hover to see what's wrong.
+
+The schema catches typing and structure mistakes in the editor. The [pre-check](03-precheck.md) catches problems the
+editor can't know about, such as overlapping address ranges, quota, permissions and VM capacity.
 ## Rules that apply to every value
 
 | Rule | Example |
 |---|---|
 | `auto` (or empty) generates a name `<type>-<workload>-<env>-<region>` | `vnetName: auto` → `vnet-ailz-dev-eus2` |
-| `${env:NAME}` reads an environment variable, so you can keep IDs out of Git | `subscriptionId: ${env:AILZ_CORP_SUBSCRIPTION_ID}` |
+| `${env:NAME}` reads a value from `config/landing-zone.env`, so IDs stay out of Git ([how to fill it in](02-prerequisites.md#step-2-fill-in-your-environment-values-configlanding-zoneenv)) | `subscriptionId: ${env:AILZ_CORP_SUBSCRIPTION_ID}` |
 | Secrets are never in the file | The jumpbox password is prompted for (or read from `$env:AILZ_JUMPBOX_PASSWORD`) |
 | Globally unique names get a 5-character suffix | `aif-ailz-dev-eus2-models-qmegi` |
 

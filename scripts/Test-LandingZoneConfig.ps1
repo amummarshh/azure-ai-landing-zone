@@ -29,6 +29,12 @@ function Test-Guid([string]$v) { return $v -match '^[0-9a-fA-F]{8}-([0-9a-fA-F]{
 Write-Step "Configuration: $Config"
 try { $plan = Get-LandingZonePlan -Path $Config } catch { Add-Error $_.Exception.Message; exit 1 }
 $cfg = $plan.raw
+$missing = @(Get-MissingEnvVars)
+if ($missing.Count) {
+    Add-Error "These variables are used by the configuration but not set: $($missing -join ', '). Fill them in config/landing-zone.env (copy config/landing-zone.env.example) or set them in this session."
+} elseif (Test-Path (Join-Path (Split-Path $Config) 'landing-zone.env')) {
+    Write-Ok 'Values loaded from config/landing-zone.env'
+}
 
 if ($plan.workload -notmatch '^[a-z0-9]{2,6}$') { Add-Error "workload '$($plan.workload)' must be 2-6 lowercase letters or digits." }
 if (-not (Test-Guid "$($plan.tenantId)")) { Add-Error 'tenantId is missing or not a GUID (set AILZ_TENANT_ID or write it in the file).' }
