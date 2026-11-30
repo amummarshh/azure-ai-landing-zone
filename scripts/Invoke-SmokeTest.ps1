@@ -8,16 +8,30 @@ a group), which grants AI Gateway Models User on that environment's aliases.
 .EXAMPLE
 ./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment dev
 # Report files land in ./test-results/
+
+.EXAMPLE
+./scripts/Invoke-SmokeTest.ps1 -DeploymentName ailz-dev
+# Earlier form, still accepted: ailz-dev or ailz-env-dev both mean -Environment dev.
 #>
 param(
     [string]$Config = "$PSScriptRoot/../config/landing-zone.yaml",
-    [Parameter(Mandatory)][string]$Environment,
+    [string]$Environment,
     [string]$ResultsDirectory = "$PSScriptRoot/../test-results",
-    [switch]$NoReport
+    [switch]$NoReport,
+    # Earlier form of the command: the deployment name (ailz-dev or ailz-env-dev). Mapped to -Environment.
+    [string]$DeploymentName
 )
 . "$PSScriptRoot/common.ps1"
 . "$PSScriptRoot/lib/Config.ps1"
 . "$PSScriptRoot/lib/Layers.ps1"
+
+if (-not $Environment -and $DeploymentName) {
+    # <workload>-<env> (earlier design) or <workload>-env-<env> (current deployment name) -> <env>
+    $Environment = ($DeploymentName -replace '^[^-]+-', '') -replace '^env-', ''
+    Write-Host "    ..  -DeploymentName $DeploymentName means -Environment $Environment. Next time you can run:" -ForegroundColor Yellow
+    Write-Host "        ./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment $Environment" -ForegroundColor Yellow
+}
+if (-not $Environment) { throw 'Name the environment to test, for example: ./scripts/Invoke-SmokeTest.ps1 -Environment dev' }
 
 if (-not (Get-Module -ListAvailable Pester | Where-Object { $_.Version -ge [version]'5.5.0' })) {
     Install-Module Pester -MinimumVersion 5.5.0 -Scope CurrentUser -Force -SkipPublisherCheck
