@@ -256,6 +256,76 @@ flowchart TB
 | 2 | Gateway calls the model | Spoke `snet-aigw` → models private endpoint in the **same** spoke; never leaves the VNet |
 | 3 | Gateway egress | `snet-aigw` → hub firewall: token counters (TCP 6380), identity, MCP backends |
 
+## How the AI Gateway connects to the network
+
+The AI Gateway is a **managed Azure service**, like Foundry or Key Vault: Microsoft runs it, it isn't a VM in your
+VNet. It has two network sides, a front door and a back door, and they connect differently.
+
+| Side | What it is | Where it lives | Used for |
+|---|---|---|---|
+| **Inbound** (front door) | The endpoint callers send requests to, `aigw-<name>-<id>.<region>-01.ai.gateway.azure.com` | **Microsoft's network, outside your VNets**, with a public IP. Protected by Microsoft Entra tokens, roles, and an optional IP filter | Agents and apps calling `chat-dev`, `chat-prod`, MCP tools |
+| **Outbound** (back door) | Private routing: the gateway sends its own outgoing calls from inside your VNet | **`snet-aigw`**: the hub (`10.0.1.0/24`) in placement 1, the gateway VNet in placement 2, each spoke in placement 3. Delegated to `Microsoft.App/environments` and used only by the gateway | The gateway calling Foundry, its token-counter store, MCP servers |
+
+That is why the diagrams show the endpoint outside the hub VNet: today the front door is a public Microsoft endpoint.
+**`snet-aigw` belongs to the gateway, but only for its outgoing traffic.** Nothing calls into `snet-aigw`.
+
+### What the firewall does
+
+The firewall doesn't forward or route traffic *to* the gateway. It is the **egress control point**: every subnet has a
+route that sends internet-bound traffic (`0.0.0.0/0`) to the firewall, which allows or blocks it. Both arrows that
+touch the firewall are traffic **leaving** through it.
+
+| Arrow in the diagrams | What actually happens |
+|---|---|
+| **Agent → firewall → gateway endpoint** (flow 1) | The agent in `snet-agent` calls the gateway's public host name. Its route sends the traffic to the hub firewall. The firewall checks its rules (`*.ai.gateway.azure.com` is allowed), translates the source to its own public IP, and sends it out over Microsoft's backbone to the gateway's public endpoint |
+| **Gateway → firewall** (flow 3) | The gateway's outgoing calls leave from `snet-aigw`. Anything bound for the internet (its token-counter store on TCP 6380, identity endpoints, MCP servers such as Microsoft Learn) follows that subnet's route to the firewall, which allows or blocks it. When the firewall blocks TCP 6380, token limits silently stop working |
+| **Gateway → Foundry** (flow 2) | **Doesn't touch the firewall** in placements 1 and 3. Foundry's private endpoint has a private IP in the spoke (`10.10.2.x`), reached over the hub–spoke peering (or inside the spoke). That route is more specific than `0.0.0.0/0`, so the traffic goes direct and stays private. In placement 2 the gateway VNet isn't peered to the spokes, so this path goes through the firewall (rule `aigw-to-spoke-private-endpoints`) |
+
+### One request, step by step
+
+A dev agent asks the `chat-dev` alias (placement 1):
+
+```
+ 1. Agent Service (snet-agent, dev spoke)
+      │  HTTPS to aigw-<name>.<region>-01.ai.gateway.azure.com, with the dev project's Entra token
+      ▼  route 0.0.0.0/0 → hub firewall
+ 2. Hub firewall (10.0.0.4)
+      │  rule allows *.ai.gateway.azure.com; source becomes the firewall's public IP
+      ▼  Microsoft backbone
+ 3. AI Gateway public endpoint (inbound)
+      │  checks the token and the role (dev project → Models User on chat-dev only)
+      │  applies policies: token limit, budget, content safety
+      ▼  the gateway's outbound side, from snet-aigw (hub)
+ 4. snet-aigw → peering → dev spoke snet-pe
+      │  private endpoint of the dev models Foundry (10.10.2.x): private, no firewall
+      ▼
+ 5. Foundry models (dev) answers → back the same way to the agent
+
+ Side traffic during step 3: snet-aigw → hub firewall → token counters (TCP 6380), identity
+```
+
+### Why it is designed this way
+
+| Point | Explanation |
+|---|---|
+| Model calls are private where it matters | The gateway → Foundry path, with your prompts and the models' answers, never leaves your network |
+| The inbound side is public **today** | The gateway's inbound private endpoint is a preview that needs Microsoft's approval (`Microsoft.Network/AllowPrivateEndpoints`). Until then the front door is public, protected by Entra ID, roles and policies |
+| The firewall controls everything that leaves | Agents and apps reach the gateway only through the hub firewall, and the gateway's own outgoing calls go through it too, so the firewall is the single exit point of the design |
+
+### When the inbound private endpoint is approved
+
+Set `aiGateway.inboundPrivateEndpoint: true`. The gateway then gets a **private IP** in a private endpoint subnet, and
+a private DNS zone for its host name. Agents call that private IP over the peering, with no firewall and no internet.
+Every arrow becomes private, and you can turn off the gateway's public network access.
+
+### Hardening available today
+
+Set the gateway IP filter, `aiGateway.baseline.allowedClientCidrs`, to the **hub firewall's public IP** (shown in the
+Azure portal on `pip-afw-hub-<region>`). The gateway then accepts calls only from traffic that left through the
+landing zone's firewall, even when a caller has a valid token. That closes the public front door to everyone else.
+Engineers who call the gateway from their own machines (for example to run the smoke tests) must then do so from the
+jumpbox, or have their IP added to the list.
+
 ## Network layout
 
 **Hub** (new, default `10.0.0.0/22`):
