@@ -22,6 +22,10 @@ The wizard asks, in this order (press Enter to accept the default in brackets):
 
 It writes `config/landing-zone.yaml`. Review it before deploying.
 
+![Configure with the wizard](media/configure-wizard.svg)
+
+**Video:** [Configure with the wizard](videos.md#video-1-configure-with-the-wizard-about-3-minutes) (recording script; link to the recorded video to be added)
+
 ## Option B: start from the template or an example
 
 Pick **one** starting file and copy it to `config/landing-zone.yaml`, the file every script reads:
@@ -46,6 +50,11 @@ Pick **one** starting file and copy it to `config/landing-zone.yaml`, the file e
   ```
 
 Then edit `config/landing-zone.yaml` and replace the values with yours (see [Section by section](#section-by-section)).
+
+| From the template | From an example |
+|---|---|
+| ![Configure from the template](media/configure-template.svg) | ![Configure from an example](media/configure-example.svg) |
+| **Video:** [Configure from the template](videos.md#video-2-configure-from-the-full-template-about-2-minutes) | **Video:** [Configure from an example](videos.md#video-3-configure-from-an-example-about-2-minutes) |
 
 ### Autocomplete and error checking in VS Code
 
