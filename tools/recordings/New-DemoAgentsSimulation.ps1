@@ -64,7 +64,7 @@ $null = $svg.Append("</g>")
 # Right panel: what this proves
 $null = $svg.Append("<rect class=""side"" x=""868"" y=""76"" width=""384"" height=""500"" rx=""8""/><text class=""sh"" x=""888"" y=""106"">What this shows</text>")
 $pts = @('App teams build agents in their own project.', 'They can only pick gateway models: the agents account has none.', 'Limits, budgets, failover and telemetry apply to agents too.', 'The project''s managed identity calls the gateway: no keys.', 'The platform team can change the model behind chat-dev without touching any agent.')
-$py2 = 140; foreach ($p in $pts) { $null = $svg.Append("<circle cx=""894"" cy=""$($py2 - 5)"" r=""4"" fill=""#0b8f80""/>"); $words = $p -split ' '; $line = ''; foreach ($w in $words) { if (("$line $w").Length -gt 40) { $null = $svg.Append("<text class=""sp"" x=""906"" y=""$py2"">$(Esc $line.Trim())</text>"); $py2 += 20; $line = $w } else { $line = "$line $w" } }; $null = $svg.Append("<text class=""sp"" x=""906"" y=""$py2"">$(Esc $line.Trim())</text>"); $py2 += 34 }
+$py2 = 140; foreach ($p in $pts) { $null = $svg.Append("<circle cx=""894"" cy=""$($py2 - 5)"" r=""4"" fill=""#0b8f80""/>"); $words = $p -split ' '; $line = ''; foreach ($word in $words) { if (("$line $word").Length -gt 40) { $null = $svg.Append("<text class=""sp"" x=""906"" y=""$py2"">$(Esc $line.Trim())</text>"); $py2 += 20; $line = $word } else { $line = "$line $word" } }; $null = $svg.Append("<text class=""sp"" x=""906"" y=""$py2"">$(Esc $line.Trim())</text>"); $py2 += 34 }
 
 # Caption
 $cap = 592
