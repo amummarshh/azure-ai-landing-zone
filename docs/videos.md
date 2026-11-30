@@ -1,6 +1,6 @@
-# Videos: configure and deploy the landing zone
+# Demos: configure and deploy the landing zone
 
-Three short videos, one per way to create `config/landing-zone.yaml`. Each one then continues with the same
+Three short demos, one per way to create `config/landing-zone.yaml`. Each one then continues with the same
 deployment: prerequisites, deploy, and the dev smoke tests with their report. Each section below has:
 
 - the **terminal animation** already in this repository (also shown in [Configure](01-configure.md)). The deployment
@@ -11,7 +11,7 @@ deployment: prerequisites, deploy, and the dev smoke tests with their report. Ea
 
 ---
 
-## Video 1: Configure with the wizard (about 6 minutes)
+## Demo 1: Configure with the wizard (about 6 minutes)
 
 ![Configure with the wizard](media/configure-wizard.svg)
 
@@ -37,7 +37,7 @@ deployment: prerequisites, deploy, and the dev smoke tests with their report. Ea
 
 ---
 
-## Video 2: Configure from the full template (about 3 minutes)
+## Demo 2: Configure from the full template (about 3 minutes)
 
 ![Configure from the template](media/configure-template.svg)
 
@@ -59,7 +59,7 @@ deployment: prerequisites, deploy, and the dev smoke tests with their report. Ea
 
 ---
 
-## Video 3: Configure from an example (about 3 minutes)
+## Demo 3: Configure from an example (about 3 minutes)
 
 ![Configure from an example](media/configure-example.svg)
 

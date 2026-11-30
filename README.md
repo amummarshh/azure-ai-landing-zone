@@ -71,7 +71,7 @@ Copy-Item config/landing-zone.env.example config/landing-zone.env               
 | 8 | [Delete](docs/08-delete.md) | Removing one environment or everything, safely |
 | 9 | [Demo](docs/09-demo.md) | A 40-minute customer demo with commands and expected results |
 | | [Troubleshooting](docs/troubleshooting.md) | Every problem met in real deployments, and its fix |
-| | [Videos](docs/videos.md) | Configure (three ways) and deploy, as terminal animations, with narration scripts |
+| | [Demos](docs/videos.md) | Configure (three ways) and deploy, as terminal animations, with narration scripts |
 
 ## Repository layout
 
