@@ -15,7 +15,10 @@ An animated presentation of this landing zone: what a landing zone is, what an A
 architecture, how a request flows, security and governance, and how to operate it. About 8.5 minutes at normal
 speed (15 seconds per slide).
 
-[![Azure AI Landing Zone slideshow preview](media/ai-landing-zone-slides-preview.svg)](slides/ai-landing-zone-explained.html)
+It plays below: all 34 slides, 15 seconds each, the slide number in the bottom-right corner. GitHub shows it like
+an image, so it has no controls; for pause, speed and chapters, open the full slideshow.
+
+[![Azure AI Landing Zone slideshow: all 34 slides](media/ai-landing-zone-slides-preview.svg)](slides/ai-landing-zone-explained.html)
 
 **▶ Open the full slideshow, with speed control:**
 

@@ -780,7 +780,7 @@ select { max-width: 260px; }
       <div class="card b" style="--d:1"><h3>Template</h3><p>Every setting, with a comment, ready to edit.</p></div>
       <div class="card b" style="--d:2"><h3>Example</h3><p>Existing hub, existing spoke, dedicated, per environment.</p></div>
     </div>
-    <div class="card b" style="--d:3;font-family:var(--mono);font-size:17px;line-height:1.55;padding:22px 26px;white-space:pre;overflow:hidden"><span style="color:var(--muted)"># config/landing-zone.yaml</span>
+    <div class="card b" style="--d:3;padding:22px 26px;overflow:hidden;min-width:0"><pre style="margin:0;font:17px/1.55 var(--mono);color:var(--fg)"><span style="color:var(--muted)"># config/landing-zone.yaml</span>
 hub:
   mode: <b style="color:var(--hub)">new</b>            <span style="color:var(--muted)"># existing | none</span>
 aiGateway:
@@ -790,7 +790,7 @@ environments:
     subscriptionId: ${env:AILZ_CORP_SUBSCRIPTION_ID}
     spoke: { mode: new, addressSpace: 10.10.0.0/21 }
   <b style="color:var(--prod)">prod</b>:
-    spoke: { mode: new, addressSpace: 10.11.0.0/21 }</div>
+    spoke: { mode: new, addressSpace: 10.11.0.0/21 }</pre></div>
   </div>
   <p class="note b" style="--d:4">IDs live in <code>config/landing-zone.env</code>, which Git never commits. VS Code checks the file as you type.</p>
 </section>
