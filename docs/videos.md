@@ -1,25 +1,17 @@
-# Videos: how to configure the landing zone
+# Videos: configure and deploy the landing zone
 
-Three short videos, one per way to create `config/landing-zone.yaml`. Each section below has:
+Three short videos, one per way to create `config/landing-zone.yaml`. Each one then continues with the same
+deployment: prerequisites, deploy, and the dev smoke tests with their report. Each section below has:
 
-- the **terminal animation** already in this repository (also shown in [Configure](01-configure.md));
+- the **terminal animation** already in this repository (also shown in [Configure](01-configure.md)). The deployment
+  part replays the output of a real deployment, with fictitious IDs and the hour of waiting shortened;
 - a **recording script** to produce the narrated video: scenes, what's on screen, the exact commands, and the
   narration text;
 - the **link** to the recorded video, once it exists.
 
-## How to record
-
-| Item | Recommendation |
-|---|---|
-| Tool | Microsoft Clipchamp (screen and camera recording), OBS Studio, or a Microsoft Teams meeting recording |
-| Screen | 1920×1080, VS Code with the terminal panel open, font size 16+ in the editor and the terminal |
-| Length | 2 to 3 minutes per video |
-| Data | Use **fictitious** IDs (for example the ones in [Prerequisites](02-prerequisites.md#step-2-fill-in-your-environment-values-configlanding-zoneenv)) or blur real ones. Never show `config/landing-zone.env` with real values |
-| Where to publish | YouTube (unlisted or public), Microsoft Stream, or a release asset in this repository. Then replace the *Link* placeholder below and in [Configure](01-configure.md) |
-
 ---
 
-## Video 1: Configure with the wizard (about 3 minutes)
+## Video 1: Configure with the wizard (about 6 minutes)
 
 ![Configure with the wizard](media/configure-wizard.svg)
 
@@ -38,11 +30,14 @@ Three short videos, one per way to create `config/landing-zone.yaml`. Each secti
 | 9 | Test and prod | `n` for test; `y` for prod with `10.11.0.0/21`, no jumpbox, no test aliases | "Answer no for environments you don't need yet." |
 | 10 | "Configuration written to config/landing-zone.yaml" | Open the file in VS Code, scroll | "Here's the file. You can still edit it; VS Code checks it against the schema as you type." |
 | 11 | Terminal | `./scripts/Test-LandingZoneConfig.ps1 -Config config/landing-zone.yaml` | "Run the pre-check before deploying. It validates the file and, without -SkipAzureChecks, your Azure environment too." |
-| 12 | End card: next steps | — | "Next: prerequisites, then deploy. See the guides in the docs folder." |
+| 12 | Terminal | `./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml` | "Now deploy. First the prerequisites: tools, sign-in, and resource providers in every subscription." |
+| 13 | Terminal | `./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml` | "One command deploys every layer: monitoring, the hub, the AI Gateway, each environment, the insights, then the gateway baseline policies. It takes about an hour; add -WhatIf first to preview." |
+| 14 | Terminal | `./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment dev` | "The smoke tests prove the gateway, private access, content filter, limits, failover and MCP tools, and write an evidence report." |
+| 15 | The PDF report | Open `test-results/smoke-report-*.pdf` | "Seventeen passed. The report is your deployment evidence. Next: monitoring." |
 
 ---
 
-## Video 2: Configure from the full template (about 2 minutes)
+## Video 2: Configure from the full template (about 3 minutes)
 
 ![Configure from the template](media/configure-template.svg)
 
@@ -57,11 +52,14 @@ Three short videos, one per way to create `config/landing-zone.yaml`. Each secti
 | 5 | VS Code: type `mode: exsting` | The red underline appears; hover shows the error; fix it | "Typos are underlined in red before you ever deploy." |
 | 6 | VS Code: aiGateway and environments sections | Change `placement`, an `addressSpace`, a model `capacity` | "Pick the gateway placement, then fill in each environment." |
 | 7 | Terminal | `./scripts/Test-LandingZoneConfig.ps1 -Config config/landing-zone.yaml` | "Finish with the pre-check." |
-| 8 | End card | — | "Next: prerequisites, then deploy." |
+| 8 | Terminal | `./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml` | "Now deploy. First the prerequisites: tools, sign-in, and resource providers in every subscription." |
+| 9 | Terminal | `./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml` | "One command deploys every layer: monitoring, the hub, the AI Gateway, each environment, the insights, then the gateway baseline policies. It takes about an hour; add -WhatIf first to preview." |
+| 10 | Terminal | `./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment dev` | "The smoke tests prove the gateway, private access, content filter, limits, failover and MCP tools, and write an evidence report." |
+| 11 | The PDF report | Open `test-results/smoke-report-*.pdf` | "Seventeen passed. The report is your deployment evidence. Next: monitoring." |
 
 ---
 
-## Video 3: Configure from an example (about 2 minutes)
+## Video 3: Configure from an example (about 3 minutes)
 
 ![Configure from an example](media/configure-example.svg)
 
@@ -75,7 +73,10 @@ Three short videos, one per way to create `config/landing-zone.yaml`. Each secti
 | 4 | VS Code: the hub section of the copied file | Replace `vnetId`, `firewallPrivateIp`, `privateDnsZonesResourceGroupId`, `subnetAddressPrefix` | "Replace the hub values with your own: the hub VNet, its firewall IP, the DNS zone resource group, and a free /24 for the gateway." |
 | 5 | Terminal and VS Code | `Copy-Item config/landing-zone.env.example config/landing-zone.env`, fill in | "Fill in the env file with your subscriptions and email." |
 | 6 | Terminal | `./scripts/Test-LandingZoneConfig.ps1 -Config config/landing-zone.yaml` | "Run the pre-check. With an existing hub it also lists the firewall rules your hub must allow." |
-| 7 | End card | — | "Next: prerequisites, then deploy." |
+| 7 | Terminal | `./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml` | "Now deploy. First the prerequisites: tools, sign-in, and resource providers in every subscription." |
+| 8 | Terminal | `./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml` | "One command deploys every layer: monitoring, the hub, the AI Gateway, each environment, the insights, then the gateway baseline policies. It takes about an hour; add -WhatIf first to preview." |
+| 9 | Terminal | `./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment dev` | "The smoke tests prove the gateway, private access, content filter, limits, failover and MCP tools, and write an evidence report." |
+| 10 | The PDF report | Open `test-results/smoke-report-*.pdf` | "Seventeen passed. The report is your deployment evidence. Next: monitoring." |
 
 ---
 
