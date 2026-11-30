@@ -32,6 +32,10 @@
   .ct { font-size: 20px; font-weight: 700; }
   .cb { font-size: 16px; fill: var(--fg2); }
   .faded { opacity: .55; }
+
+
+
+/* animation:start */@keyframes v_intro{0%{opacity:1}0%{opacity:1}0.013%{opacity:1}5.263%{opacity:1}5.276%{opacity:0}100%{opacity:0}}.v_intro{opacity:1;animation:v_intro 76s linear infinite}@keyframes d_intro{0%{opacity:0}0%{opacity:0}0.013%{opacity:1}5.263%{opacity:1}5.276%{opacity:0}100%{opacity:0}}.d_intro{opacity:0;animation:d_intro 76s linear infinite}@keyframes v_s1{0%{opacity:0}5.263%{opacity:0}5.276%{opacity:1}14.474%{opacity:1}14.487%{opacity:0}100%{opacity:0}}.v_s1{opacity:0;animation:v_s1 76s linear infinite}@keyframes d_s1{0%{opacity:0}5.263%{opacity:0}5.276%{opacity:1}14.474%{opacity:1}14.487%{opacity:0}100%{opacity:0}}.d_s1{opacity:0;animation:d_s1 76s linear infinite}@keyframes m_s1{0%{transform:translate(145px,525px)}5.263%{transform:translate(145px,525px)}6.259%{transform:translate(145px,400px)}7.72%{transform:translate(300px,302px)}8.158%{transform:translate(300px,247px)}100%{transform:translate(300px,247px)}}.m_s1{animation:m_s1 76s linear infinite}@keyframes v_s2{0%{opacity:0}14.474%{opacity:0}14.487%{opacity:1}23.684%{opacity:1}23.697%{opacity:0}100%{opacity:0}}.v_s2{opacity:0;animation:v_s2 76s linear infinite}@keyframes d_s2{0%{opacity:0}14.474%{opacity:0}14.487%{opacity:1}23.684%{opacity:1}23.697%{opacity:0}100%{opacity:0}}.d_s2{opacity:0;animation:d_s2 76s linear infinite}@keyframes m_s2{0%{transform:translate(300px,247px)}14.474%{transform:translate(300px,247px)}14.774%{transform:translate(300px,192px)}17.04%{transform:translate(700px,80px)}17.368%{transform:translate(760px,74px)}100%{transform:translate(760px,74px)}}.m_s2{animation:m_s2 76s linear infinite}@keyframes v_s3{0%{opacity:0}23.684%{opacity:0}23.697%{opacity:1}31.579%{opacity:1}31.592%{opacity:0}100%{opacity:0}}.v_s3{opacity:0;animation:v_s3 76s linear infinite}@keyframes d_s3{0%{opacity:0}23.684%{opacity:0}23.697%{opacity:1}40.789%{opacity:1}40.803%{opacity:0}100%{opacity:0}}.d_s3{opacity:0;animation:d_s3 76s linear infinite}@keyframes m_s3{0%{transform:translate(760px,74px)}23.684%{transform:translate(760px,74px)}25%{transform:translate(865px,74px)}100%{transform:translate(865px,74px)}}.m_s3{animation:m_s3 76s linear infinite}@keyframes v_s3b{0%{opacity:0}31.579%{opacity:0}31.592%{opacity:1}40.789%{opacity:1}40.803%{opacity:0}100%{opacity:0}}.v_s3b{opacity:0;animation:v_s3b 76s linear infinite}@keyframes d_s3b{0%{opacity:0}31.579%{opacity:0}31.592%{opacity:1}40.789%{opacity:1}40.803%{opacity:0}100%{opacity:0}}.d_s3b{opacity:0;animation:d_s3b 76s linear infinite}@keyframes m_s3b{0%{transform:translate(915px,302px)}31.579%{transform:translate(915px,302px)}31.626%{transform:translate(915px,316px)}33.678%{transform:translate(300px,316px)}33.909%{transform:translate(300px,247px)}34.247%{transform:translate(200px,230px)}34.737%{transform:translate(125px,104px)}100%{transform:translate(125px,104px)}}.m_s3b{animation:m_s3b 76s linear infinite}@keyframes v_s4{0%{opacity:0}40.789%{opacity:0}40.803%{opacity:1}50%{opacity:1}50.013%{opacity:0}100%{opacity:0}}.v_s4{opacity:0;animation:v_s4 76s linear infinite}@keyframes d_s4{0%{opacity:0}40.789%{opacity:0}40.803%{opacity:1}50%{opacity:1}50.013%{opacity:0}100%{opacity:0}}.d_s4{opacity:0;animation:d_s4 76s linear infinite}@keyframes m_s4{0%{transform:translate(865px,74px)}40.789%{transform:translate(865px,74px)}41.559%{transform:translate(915px,114px)}43.158%{transform:translate(915px,247px)}100%{transform:translate(915px,247px)}}.m_s4{animation:m_s4 76s linear infinite}@keyframes v_s5{0%{opacity:0}50%{opacity:0}50.013%{opacity:1}59.211%{opacity:1}59.224%{opacity:0}100%{opacity:0}}.v_s5{opacity:0;animation:v_s5 76s linear infinite}@keyframes d_s5{0%{opacity:0}50%{opacity:0}50.013%{opacity:1}59.211%{opacity:1}59.224%{opacity:0}100%{opacity:0}}.d_s5{opacity:0;animation:d_s5 76s linear infinite}@keyframes m_s5{0%{transform:translate(915px,247px)}50%{transform:translate(915px,247px)}50.458%{transform:translate(915px,360px)}52.813%{transform:translate(340px,440px)}53.158%{transform:translate(340px,525px)}100%{transform:translate(340px,525px)}}.m_s5{animation:m_s5 76s linear infinite}@keyframes v_s6{0%{opacity:0}59.211%{opacity:0}59.224%{opacity:1}67.105%{opacity:1}67.118%{opacity:0}100%{opacity:0}}.v_s6{opacity:0;animation:v_s6 76s linear infinite}@keyframes d_s6{0%{opacity:0}59.211%{opacity:0}59.224%{opacity:1}67.105%{opacity:1}67.118%{opacity:0}100%{opacity:0}}.d_s6{opacity:0;animation:d_s6 76s linear infinite}@keyframes m_s6{0%{transform:translate(340px,525px)}59.211%{transform:translate(340px,525px)}61.053%{transform:translate(515px,525px)}100%{transform:translate(515px,525px)}}.m_s6{animation:m_s6 76s linear infinite}@keyframes v_s7{0%{opacity:0}67.105%{opacity:0}67.118%{opacity:1}77.632%{opacity:1}77.645%{opacity:0}100%{opacity:0}}.v_s7{opacity:0;animation:v_s7 76s linear infinite}@keyframes d_s7{0%{opacity:0}67.105%{opacity:0}67.118%{opacity:1}77.632%{opacity:1}77.645%{opacity:0}100%{opacity:0}}.d_s7{opacity:0;animation:d_s7 76s linear infinite}@keyframes m_s7{0%{transform:translate(515px,525px)}67.105%{transform:translate(515px,525px)}67.706%{transform:translate(340px,525px)}67.997%{transform:translate(340px,440px)}69.989%{transform:translate(915px,360px)}70.833%{transform:translate(915px,114px)}71.053%{transform:translate(865px,74px)}100%{transform:translate(865px,74px)}}.m_s7{animation:m_s7 76s linear infinite}@keyframes v_s8{0%{opacity:0}77.632%{opacity:0}77.645%{opacity:1}86.842%{opacity:1}86.855%{opacity:0}100%{opacity:0}}.v_s8{opacity:0;animation:v_s8 76s linear infinite}@keyframes d_s8{0%{opacity:0}77.632%{opacity:0}77.645%{opacity:1}86.842%{opacity:1}86.855%{opacity:0}100%{opacity:0}}.d_s8{opacity:0;animation:d_s8 76s linear infinite}@keyframes m_s8{0%{transform:translate(865px,74px)}77.632%{transform:translate(865px,74px)}78.384%{transform:translate(700px,80px)}80.276%{transform:translate(300px,192px)}80.526%{transform:translate(300px,247px)}100%{transform:translate(300px,247px)}}.m_s8{animation:m_s8 76s linear infinite}@keyframes v_s9{0%{opacity:0}86.842%{opacity:0}86.855%{opacity:1}100%{opacity:1}100%{opacity:0}100%{opacity:0}}.v_s9{opacity:0;animation:v_s9 76s linear infinite}@keyframes d_s9{0%{opacity:0}86.842%{opacity:0}86.855%{opacity:1}100%{opacity:1}100%{opacity:0}100%{opacity:0}}.d_s9{opacity:0;animation:d_s9 76s linear infinite}@keyframes m_s9{0%{transform:translate(300px,247px)}86.842%{transform:translate(300px,247px)}87.28%{transform:translate(300px,302px)}88.741%{transform:translate(145px,400px)}89.737%{transform:translate(145px,525px)}100%{transform:translate(145px,525px)}}.m_s9{animation:m_s9 76s linear infinite}/* animation:end */
 </style>
 <rect class="bg" width="1200" height="770"/>
 
@@ -112,96 +116,37 @@
 </g>
 
 <!-- ===== Animated highlights ===== -->
-<rect class="hl" x="46" y="466" width="198" height="118" rx="12" opacity="0"><set attributeName="opacity" to="1" begin="intro.begin" end="s1.begin"/><set attributeName="opacity" to="1" begin="s9.begin" end="intro.begin"/></rect>
-<rect class="hl" x="196" y="188" width="208" height="118" rx="12" opacity="0"><set attributeName="opacity" to="1" begin="s1.begin" end="s2.begin"/><set attributeName="opacity" to="1" begin="s8.begin" end="s9.begin"/></rect>
-<rect class="hl" x="696" y="30" width="338" height="88" rx="12" opacity="0"><set attributeName="opacity" to="1" begin="s2.begin" end="s3b.begin"/><set attributeName="opacity" to="1" begin="s7.begin" end="s8.begin"/></rect>
-<rect class="hl" x="16" y="24" width="218" height="84" rx="12" opacity="0" style="stroke:var(--side)"><set attributeName="opacity" to="1" begin="s3b.begin" end="s4.begin"/></rect>
-<rect class="hl" x="796" y="188" width="238" height="118" rx="12" opacity="0"><set attributeName="opacity" to="1" begin="s4.begin" end="s5.begin"/></rect>
-<rect class="hl" x="256" y="466" width="168" height="118" rx="12" opacity="0"><set attributeName="opacity" to="1" begin="s5.begin" end="s6.begin"/></rect>
-<rect class="hl" x="436" y="466" width="158" height="118" rx="12" opacity="0"><set attributeName="opacity" to="1" begin="s6.begin" end="s7.begin"/></rect>
-
-<!-- ===== Packets: one per hop ===== -->
-<circle class="pk" r="10" opacity="0"><set attributeName="opacity" to="1" begin="s1.begin" end="s2.begin"/>
-  <animateMotion id="s1" begin="intro.end" dur="2.2s" fill="freeze" path="M145,525 L145,400 L300,302 L300,247"/></circle>
-<circle class="pk" r="10" opacity="0"><set attributeName="opacity" to="1" begin="s2.begin" end="s3.begin"/>
-  <animateMotion id="s2" begin="s1.end+5s" dur="2.2s" fill="freeze" path="M300,247 L300,192 L700,80 L760,74"/></circle>
-<circle class="pk" r="10" opacity="0"><set attributeName="opacity" to="1" begin="s3.begin" end="s4.begin"/>
-  <animateMotion id="s3" begin="s2.end+5s" dur="1s" fill="freeze" path="M760,74 L865,74"/></circle>
-<circle class="pk side" r="8" opacity="0"><set attributeName="opacity" to="1" begin="s3b.begin" end="s4.begin"/>
-  <animateMotion id="s3b" begin="s3.end+5.5s" dur="2.4s" fill="freeze" path="M915,302 L915,316 L300,316 L300,247 L200,230 L125,104"/></circle>
-<circle class="pk" r="10" opacity="0"><set attributeName="opacity" to="1" begin="s4.begin" end="s5.begin"/>
-  <animateMotion id="s4" begin="s3b.end+5s" dur="1.8s" fill="freeze" path="M865,74 L915,114 L915,247"/></circle>
-<circle class="pk" r="10" opacity="0"><set attributeName="opacity" to="1" begin="s5.begin" end="s6.begin"/>
-  <animateMotion id="s5" begin="s4.end+5s" dur="2.4s" fill="freeze" path="M915,247 L915,360 L340,440 L340,525"/></circle>
-<circle class="pk" r="10" opacity="0"><set attributeName="opacity" to="1" begin="s6.begin" end="s7.begin"/>
-  <animateMotion id="s6" begin="s5.end+5s" dur="1.4s" fill="freeze" path="M340,525 L515,525"/></circle>
-<circle class="pk ret" r="10" opacity="0"><set attributeName="opacity" to="1" begin="s7.begin" end="s8.begin"/>
-  <animateMotion id="s7" begin="s6.end+5s" dur="3s" fill="freeze" path="M515,525 L340,525 L340,440 L915,360 L915,114 L865,74"/></circle>
-<circle class="pk ret" r="10" opacity="0"><set attributeName="opacity" to="1" begin="s8.begin" end="s9.begin"/>
-  <animateMotion id="s8" begin="s7.end+5s" dur="2.2s" fill="freeze" path="M865,74 L700,80 L300,192 L300,247"/></circle>
-<circle class="pk ret" r="10" opacity="0"><set attributeName="opacity" to="1" begin="s9.begin" end="intro.begin"/>
-  <animateMotion id="s9" begin="s8.end+5s" dur="2.2s" fill="freeze" path="M300,247 L300,302 L145,400 L145,525"/></circle>
-
-<!-- ===== Caption panel ===== -->
+<rect class="hl v_intro" x="46" y="466" width="198" height="118" rx="12"/>
+<rect class="hl v_s1" x="196" y="188" width="208" height="118" rx="12"/>
+<g class="d_s1"><circle class="pk m_s1" r="10" cx="0" cy="0" style="transform:translate(145px,525px)"/></g>
+<rect class="hl v_s2" x="696" y="30" width="338" height="88" rx="12"/>
+<g class="d_s2"><circle class="pk m_s2" r="10" cx="0" cy="0" style="transform:translate(300px,247px)"/></g>
+<rect class="hl v_s3" x="696" y="30" width="338" height="88" rx="12"/>
+<g class="d_s3"><circle class="pk m_s3" r="10" cx="0" cy="0" style="transform:translate(760px,74px)"/></g>
+<rect class="hl v_s3b" x="16" y="24" width="218" height="84" rx="12" style="stroke:var(--side)"/>
+<g class="d_s3b"><circle class="pk side m_s3b" r="10" cx="0" cy="0" style="transform:translate(915px,302px)"/></g>
+<rect class="hl v_s4" x="796" y="188" width="238" height="118" rx="12"/>
+<g class="d_s4"><circle class="pk m_s4" r="10" cx="0" cy="0" style="transform:translate(865px,74px)"/></g>
+<rect class="hl v_s5" x="256" y="466" width="168" height="118" rx="12"/>
+<g class="d_s5"><circle class="pk m_s5" r="10" cx="0" cy="0" style="transform:translate(915px,247px)"/></g>
+<rect class="hl v_s6" x="436" y="466" width="158" height="118" rx="12"/>
+<g class="d_s6"><circle class="pk m_s6" r="10" cx="0" cy="0" style="transform:translate(340px,525px)"/></g>
+<rect class="hl v_s7" x="696" y="30" width="338" height="88" rx="12"/>
+<g class="d_s7"><circle class="pk ret m_s7" r="10" cx="0" cy="0" style="transform:translate(515px,525px)"/></g>
+<rect class="hl v_s8" x="196" y="188" width="208" height="118" rx="12"/>
+<g class="d_s8"><circle class="pk ret m_s8" r="10" cx="0" cy="0" style="transform:translate(865px,74px)"/></g>
+<rect class="hl v_s9" x="46" y="466" width="198" height="118" rx="12"/>
+<g class="d_s9"><circle class="pk ret m_s9" r="10" cx="0" cy="0" style="transform:translate(300px,247px)"/></g>
 <rect class="cap" x="20" y="662" width="1160" height="96" rx="12"/>
-<!-- Shown when animation is not running -->
-<g opacity="1">
-  <set attributeName="opacity" to="0" begin="intro.begin"/>
-  <text class="ct" x="40" y="696">A dev prompt agent asks the chat-dev alias a question</text>
-  <text class="cb" x="40" y="726">Follow the numbered hops 1 to 6; the answer returns the same way. Animated in browsers that play SVG animation.</text>
-</g>
-<g opacity="0"><set id="intro" attributeName="opacity" to="1" begin="0.5s; s9.end+6s" dur="3.5s"/>
-  <text class="ct" x="40" y="696">A dev prompt agent asks the chat-dev alias a question</text>
-  <text class="cb" x="40" y="726">Watch the request travel hop by hop, then the answer come back. Teal = request, blue = response, orange = side traffic.</text>
-</g>
-<g opacity="0"><set attributeName="opacity" to="1" begin="s1.begin" end="s2.begin"/>
-  <text class="ct" x="40" y="696">1 · Agent → hub firewall</text>
-  <text class="cb" x="40" y="722">The agent in snet-agent (10.10.0.0/24) calls the gateway host name. The subnet's route table sends 0.0.0.0/0</text>
-  <text class="cb" x="40" y="744">to the firewall 10.0.0.4, so the call crosses the spoke–hub peering to the firewall.</text>
-</g>
-<g opacity="0"><set attributeName="opacity" to="1" begin="s2.begin" end="s3.begin"/>
-  <text class="ct" x="40" y="696">2 · Firewall → AI Gateway endpoint</text>
-  <text class="cb" x="40" y="722">Firewall rule *.ai.gateway.azure.com allows it. The firewall swaps the source to its own public IP, and the</text>
-  <text class="cb" x="40" y="744">call leaves the landing zone for the gateway's public endpoint over the Microsoft backbone.</text>
-</g>
-<g opacity="0"><set attributeName="opacity" to="1" begin="s3.begin" end="s3b.begin"/>
-  <text class="ct" x="40" y="696">3 · The gateway checks the call</text>
-  <text class="cb" x="40" y="722">Valid Microsoft Entra token? The project's identity holds AI Gateway Models User on chat-dev? Token, request</text>
-  <text class="cb" x="40" y="744">and cost limits OK? Any failure stops here (401, 403 or 429). This runs inside the Microsoft service.</text>
-</g>
-<g opacity="0"><set attributeName="opacity" to="1" begin="s3b.begin" end="s4.begin"/>
-  <text class="ct" x="40" y="696">3b · Side traffic: the gateway's own calls go through the firewall</text>
-  <text class="cb" x="40" y="722">To count tokens, the gateway reaches its counter store on TCP 6380 (rule aigw-managed-redis), plus identity</text>
-  <text class="cb" x="40" y="744">endpoints and MCP servers: from snet-aigw, following 0.0.0.0/0 → firewall. Without that rule, token limits don't work.</text>
-</g>
-<g opacity="0"><set attributeName="opacity" to="1" begin="s4.begin" end="s5.begin"/>
-  <text class="ct" x="40" y="696">4 · Gateway outbound, in the hub</text>
-  <text class="cb" x="40" y="722">The alias chat-dev picks the dev Foundry backend. The gateway sends that call from its own delegated subnet</text>
-  <text class="cb" x="40" y="744">snet-aigw (10.0.1.0/24) inside the hub VNet, with the gateway's managed identity.</text>
-</g>
-<g opacity="0"><set attributeName="opacity" to="1" begin="s5.begin" end="s6.begin"/>
-  <text class="ct" x="40" y="696">5 · Over the peering, not through the firewall</text>
-  <text class="cb" x="40" y="722">The peered dev range 10.10.0.0/21 is more specific than 0.0.0.0/0, so the call goes straight over the hub–dev</text>
-  <text class="cb" x="40" y="744">peering to the models account's private endpoint in snet-pe (10.10.2.x). Private DNS resolves its name.</text>
-</g>
-<g opacity="0"><set attributeName="opacity" to="1" begin="s6.begin" end="s7.begin"/>
-  <text class="ct" x="40" y="696">6 · Private Link to Foundry models (dev)</text>
-  <text class="cb" x="40" y="722">The models account has public access and keys disabled: only the gateway's identity can call it. The content</text>
-  <text class="cb" x="40" y="744">filter checks the prompt, and gpt-5-mini answers.</text>
-</g>
-<g opacity="0"><set attributeName="opacity" to="1" begin="s7.begin" end="s8.begin"/>
-  <text class="ct" x="40" y="696">7 · The answer returns to the gateway</text>
-  <text class="cb" x="40" y="722">Same connections backwards: private endpoint → peering → snet-aigw → gateway. The gateway records caller, alias,</text>
-  <text class="cb" x="40" y="744">tokens and status, and sends the trace to Application Insights.</text>
-</g>
-<g opacity="0"><set attributeName="opacity" to="1" begin="s8.begin" end="s9.begin"/>
-  <text class="ct" x="40" y="696">8 · Gateway → firewall's public IP</text>
-  <text class="cb" x="40" y="722">The gateway answers the address it saw in step 2: the firewall's public IP. The response comes back into the</text>
-  <text class="cb" x="40" y="744">landing zone at the hub firewall.</text>
-</g>
-<g opacity="0"><set attributeName="opacity" to="1" begin="s9.begin" end="intro.begin"/>
-  <text class="ct" x="40" y="696">9 · Firewall → agent: done</text>
-  <text class="cb" x="40" y="722">The firewall matches the response to the open connection and returns it over the peering to the agent.</text>
-  <text class="cb" x="40" y="744">The whole round trip takes about a second. Prod follows the same path with chat-prod and its own Foundry.</text>
-</g>
+<g class="v_intro"><text class="ct" x="40" y="696">A dev prompt agent asks the chat-dev alias a question</text><text class="cb" x="40" y="726">Watch the request travel hop by hop, then the answer come back. Teal = request, blue = response, orange = side traffic.</text></g>
+<g class="v_s1"><text class="ct" x="40" y="696">1 · Agent → hub firewall</text><text class="cb" x="40" y="722">The agent in snet-agent (10.10.0.0/24) calls the gateway host name. The subnet's route table sends 0.0.0.0/0</text><text class="cb" x="40" y="744">to the firewall 10.0.0.4, so the call crosses the spoke–hub peering to the firewall.</text></g>
+<g class="v_s2"><text class="ct" x="40" y="696">2 · Firewall → AI Gateway endpoint</text><text class="cb" x="40" y="722">Firewall rule *.ai.gateway.azure.com allows it. The firewall swaps the source to its own public IP, and the</text><text class="cb" x="40" y="744">call leaves the landing zone for the gateway's public endpoint over the Microsoft backbone.</text></g>
+<g class="v_s3"><text class="ct" x="40" y="696">3 · The gateway checks the call</text><text class="cb" x="40" y="722">Valid Microsoft Entra token? The project's identity holds AI Gateway Models User on chat-dev? Token, request</text><text class="cb" x="40" y="744">and cost limits OK? Any failure stops here (401, 403 or 429). This runs inside the Microsoft service.</text></g>
+<g class="v_s3b"><text class="ct" x="40" y="696">3b · Side traffic: the gateway's own calls go through the firewall</text><text class="cb" x="40" y="722">To count tokens, the gateway reaches its counter store on TCP 6380 (rule aigw-managed-redis), plus identity</text><text class="cb" x="40" y="744">endpoints and MCP servers: from snet-aigw, following 0.0.0.0/0 → firewall. Without that rule, token limits don't work.</text></g>
+<g class="v_s4"><text class="ct" x="40" y="696">4 · Gateway outbound, in the hub</text><text class="cb" x="40" y="722">The alias chat-dev picks the dev Foundry backend. The gateway sends that call from its own delegated subnet</text><text class="cb" x="40" y="744">snet-aigw (10.0.1.0/24) inside the hub VNet, with the gateway's managed identity.</text></g>
+<g class="v_s5"><text class="ct" x="40" y="696">5 · Over the peering, not through the firewall</text><text class="cb" x="40" y="722">The peered dev range 10.10.0.0/21 is more specific than 0.0.0.0/0, so the call goes straight over the hub–dev</text><text class="cb" x="40" y="744">peering to the models account's private endpoint in snet-pe (10.10.2.x). Private DNS resolves its name.</text></g>
+<g class="v_s6"><text class="ct" x="40" y="696">6 · Private Link to Foundry models (dev)</text><text class="cb" x="40" y="722">The models account has public access and keys disabled: only the gateway's identity can call it. The content</text><text class="cb" x="40" y="744">filter checks the prompt, and gpt-5-mini answers.</text></g>
+<g class="v_s7"><text class="ct" x="40" y="696">7 · The answer returns to the gateway</text><text class="cb" x="40" y="722">Same connections backwards: private endpoint → peering → snet-aigw → gateway. The gateway records caller, alias,</text><text class="cb" x="40" y="744">tokens and status, and sends the trace to Application Insights.</text></g>
+<g class="v_s8"><text class="ct" x="40" y="696">8 · Gateway → firewall's public IP</text><text class="cb" x="40" y="722">The gateway answers the address it saw in step 2: the firewall's public IP. The response comes back into the</text><text class="cb" x="40" y="744">landing zone at the hub firewall.</text></g>
+<g class="v_s9"><text class="ct" x="40" y="696">9 · Firewall → agent: done</text><text class="cb" x="40" y="722">The firewall matches the response to the open connection and returns it over the peering to the agent.</text><text class="cb" x="40" y="744">The whole round trip takes about a second. Prod follows the same path with chat-prod and its own Foundry.</text></g>
 </svg>

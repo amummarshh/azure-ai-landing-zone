@@ -94,7 +94,7 @@ Arrows show the direction in which each connection starts; responses return the 
 
 **Animated: one request from start to end.** A dev prompt agent asks the `chat-dev` alias a question. The dot moves
 hop by hop (teal: request, blue: response, orange: the gateway's side traffic), the active component is outlined, and
-the panel at the bottom explains each hop. About 80 seconds, then it repeats.
+the panel at the bottom explains each hop. About 75 seconds, then it repeats.
 
 ![Placement 1: a request from the agent to Foundry and back, hop by hop](media/placement1-request-flow.svg)
 
