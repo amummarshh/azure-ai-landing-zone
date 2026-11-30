@@ -174,6 +174,69 @@ sequenceDiagram
 |---|---|---|---|
 | AI Gateway outbound, `snet-aigw` | Token-counter store (TCP 6380), identity endpoints, MCP servers | `snet-aigw` route table `0.0.0.0/0 → 10.0.0.4` | **Yes** |
 
+### Architecture note
+
+#### Reference: why the agent reaches the AI Gateway through its public endpoint today
+
+It's documented in the AI Gateway labs, and confirmed by our own deployment.
+
+| Source | What it says |
+|---|---|
+| **Lab 18, Private networking** (`labs/18-private-networking`), its networking table | The gateway's network has separate sides. **Private routing (outbound):** the gateway's calls leave through its delegated subnet (our `snet-aigw`). **Gateway private endpoint (inbound):** a **preview** that needs access approved for your subscription. **Public network access:** *Enabled* by default |
+| Lab 18, "Inbound private endpoints" | Until access is granted, creating a private endpoint with group ID `Gateway` fails with `SubscriptionNotRegisteredForFeature ... Microsoft.Network/AllowPrivateEndpoints`. Registering the feature yourself doesn't skip the request; it stays *Pending* until Microsoft approves |
+| Our pre-check on the deployment subscription | `AllowPrivateEndpoints` = **NotRegistered** |
+| Our deployment | No inbound private endpoint was created (`aiGateway.inboundPrivateEndpoint: false`). The gateway host name resolves only to its public address, so callers, including the agent behind the firewall, can only reach that address |
+
+So in Placement 1 as deployed today, agent → firewall → gateway uses the gateway's public endpoint because no private
+endpoint exists. The firewall isn't choosing that path; it's the only address there is.
+
+#### Can the customer use the gateway's private endpoint instead?
+
+In Azure, **yes, as a preview**. In this landing zone's templates, **not yet for Placement 1** (see the status table
+below).
+
+How it works in Azure (from lab 18):
+
+1. The customer opens a support request: **Service** *Azure AI Gateway*, **Summary** *Enable private endpoints for
+   Azure AI Gateway*. Microsoft then approves `AllowPrivateEndpoints` for the subscription.
+2. A private endpoint is created with group ID **`Gateway`**. The gateway approves it automatically.
+3. A private DNS zone named after the gateway's host, for example **`privatelink.eastus2-01.ai.gateway.azure.com`**,
+   gets the endpoint's record. The lab warns that the zone named in the product docs (`privatelink.azure-api.net`) never
+   receives the record, so use the zone the gateway itself reports.
+4. Once every caller resolves the private IP, the gateway's **public network access can be set to Disabled**. The
+   public endpoint then returns 403, and only private-endpoint callers get through.
+
+Placement 1 with the private endpoint would look like this:
+
+```
+Agent (snet-agent) → peering → Gateway private endpoint (private IP) → Gateway
+                  → snet-aigw → peering → Foundry private endpoint → Foundry
+```
+
+No firewall on the path and no public address; the firewall would only carry the gateway's own side traffic (token
+counters, identity, MCP).
+
+#### Status in this landing zone's templates
+
+| Piece | Status |
+|---|---|
+| The gateway module can create the inbound private endpoint and its DNS zone | ✅ Written (`infra/modules/gateway-private-endpoint.bicep`) |
+| Config switch `aiGateway.inboundPrivateEndpoint` | ✅ Exists |
+| **Wired into the deployment layers** | ❌ **Not yet.** The AI platform layer and the per-environment gateway don't pass the switch through, so setting it has no effect. For hub placement the pre-check warns that it is ignored |
+| Tested end to end | ❌ Not possible until Microsoft approves the feature for the subscription |
+
+#### Planned for Placement 1
+
+- Put a gateway private endpoint in each environment's `snet-pe`, so each spoke reaches the gateway locally.
+  Alternatively, one endpoint in a new private-endpoint subnet in the hub.
+- Create the gateway's private DNS zone in the hub, linked to the hub and every spoke.
+- Drop the firewall rule for `*.ai.gateway.azure.com` from the spokes; it's no longer needed.
+- Add an optional `publicNetworkAccess: Disabled` once the private path is verified.
+- Make the pre-check verify that `AllowPrivateEndpoints` is **Registered** before the switch is allowed.
+
+One caution: also confirm that **Agent Service with network injection uses the private DNS zones linked to its
+spoke** when it calls the gateway. That's expected, but only testable after approval.
+
 ## Placement 2: dedicated AI Gateway
 
 Same as placement 1, but the gateway lives in its own subscription and VNet (`snet-aigw` and `snet-pe`), peered to the
