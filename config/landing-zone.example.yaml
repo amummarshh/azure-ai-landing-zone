@@ -102,6 +102,9 @@ monitoring:
   logAnalyticsName: auto
   existingLogAnalyticsWorkspaceId: ""   # use your own workspace instead of creating one
   retentionInDays: 30
+  dashboard:                      # Azure portal dashboard 'AI Landing Zone - Monitoring': Foundry, AI Gateway, firewall
+    enabled: true
+    name: auto                    # dash-<workload>-<region>
   alertEmails:
     - ${env:AILZ_ALERT_EMAIL}
 

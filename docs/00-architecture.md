@@ -43,7 +43,7 @@ Controls: **Play / Pause** (space), **Prev / Next** (← →), **speed 0.5× to 
 | Account | Holds | Who can call it |
 |---|---|---|
 | `aif-<workload>-<env>-<region>-models-<id>` | Model deployments (primary, failover, embeddings) | **Only the AI Gateway**, with its managed identity, through a private endpoint. Key auth and public access are off |
-| `aif-<workload>-<env>-<region>-agents-<id>` | Project `agents`, Agent Service (Cosmos DB, AI Search, Storage), **no model deployments** | App teams. Their agents pick models through the project's **gateway connection** |
+| `aif-<workload>-<env>-<region>-ai-agents-<id>` | Project `agents`, Agent Service (Cosmos DB, AI Search, Storage), **no model deployments** | App teams. Their agents pick models through the project's **gateway connection** |
 
 Because the agents account has no models of its own, every model call from an agent goes through the gateway: limits,
 budgets, failover and telemetry always apply. Dev and prod never share a Foundry account.

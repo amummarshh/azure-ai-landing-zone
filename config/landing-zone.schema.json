@@ -225,6 +225,15 @@
         "logAnalyticsName": { "$ref": "#/definitions/nameOrAuto" },
         "existingLogAnalyticsWorkspaceId": { "type": "string" },
         "retentionInDays": { "type": "integer", "minimum": 30, "maximum": 730 },
+        "dashboard": {
+          "type": "object",
+          "description": "Azure portal dashboard 'AI Landing Zone - Monitoring' with tiles for Foundry models and agents, the AI Gateway and the firewall.",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean", "default": true, "description": "Deploy the dashboard with the insights layer." },
+            "name": { "$ref": "#/definitions/nameOrAuto", "description": "Resource name; auto = dash-<workload>-<region>. Its title is always 'AI Landing Zone - Monitoring'." }
+          }
+        },
         "alertEmails": { "type": "array", "items": { "type": "string" } }
       }
     },

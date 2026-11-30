@@ -1,7 +1,7 @@
 # 6. Monitor
 
 Everything the landing zone emits goes to **one Log Analytics workspace** in `rg-<workload>-monitor-<region>`. The
-insights layer adds **workbooks** (dashboards) and **alerts** on top of it.
+insights layer adds a **dashboard**, **workbooks** and **alerts** on top of it.
 
 ## Where the data comes from
 
@@ -12,6 +12,100 @@ insights layer adds **workbooks** (dashboards) and **alerts** on top of it.
 | Cosmos DB, AI Search, Storage, Key Vault | Log Analytics | Data plane logs and metrics |
 | Azure Firewall | Log Analytics (resource-specific tables `AZFWApplicationRule`, `AZFWNetworkRule`) | Allowed and denied connections |
 | Agents projects | Application Insights `appi-<workload>-<env>-<region>` (project connection) | Agent run traces (Foundry portal › Tracing) |
+
+The monitoring package has three parts, all deployed by the insights layer:
+
+| Part | For | Where |
+|---|---|---|
+| **Dashboard** `AI Landing Zone - Monitoring` | One page for the three sources: Foundry (models and agents), AI Gateway, firewall | Azure portal › **Dashboard** |
+| **Workbooks** | Drill-down per source, with a time range picker | Azure portal › **Monitor** › **Workbooks** |
+| **Alerts** and **budgets** | Being told when something needs action | Email to `monitoring.alertEmails` |
+
+## Dashboard: everything on one page
+
+### Configure it
+
+The dashboard is on by default. Its settings are in the `monitoring` section of `config/landing-zone.yaml`:
+
+```yaml
+monitoring:
+  alertEmails:
+    - ${env:AILZ_ALERT_EMAIL}
+  dashboard:
+    enabled: true        # false: no dashboard (workbooks and alerts are still deployed)
+    name: auto           # resource name; auto = dash-<workload>-<region>
+```
+
+Deploy (or update) it with the insights layer only. It takes about 2 minutes and changes nothing else:
+
+```powershell
+./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Layer insights
+```
+
+Run this again after adding an environment: the dashboard adds that environment's Foundry accounts automatically.
+
+![Configuring monitoring: the settings, deploying the insights layer, and what it deploys](media/monitor-configure.svg)
+
+The animation replays a real run against this landing zone (IDs and names are fictitious): the `monitoring` settings, the insights layer deployment, then the dashboard, the three workbooks and the eight alerts it deployed.
+
+### Open it
+
+Azure portal › **Dashboard** › **Browse all dashboards** › **AI Landing Zone - Monitoring** (resource group
+`rg-<workload>-monitor-<region>`). Use **Share** to publish it to your team, and the time picker at the top
+(default: past 24 hours) to change the period. People who open it need **Reader** on the monitoring resource group and
+**Log Analytics Reader** on the workspace.
+
+### What's on it
+
+![The AI Landing Zone - Monitoring dashboard, tile by tile](media/monitor-dashboard.svg)
+
+A simulation of the dashboard, drawn from the real results of its tiles over a week of this landing zone's smoke tests (IDs are fictitious). The tiles load, then each one is outlined and explained. About 90 seconds.
+
+Every tile is a Log Analytics query on the landing zone workspace, so the dashboard needs no access to the resources
+themselves and covers every environment:
+
+| Row | Tile | Type | Shows |
+|---|---|---|---|
+| Foundry models | Requests per environment | Stacked columns, per hour | `ModelRequests` per environment |
+| | Latency | Line, per hour | Average milliseconds per request, per environment |
+| | Usage and cost per environment | Table | Requests, input and output tokens, errors, **estimated cost (USD)** |
+| Foundry agents | Calls per environment | Stacked columns, per hour | Calls to each environment's agents account |
+| | Calls, errors and latency | Table | Per environment |
+| AI Gateway | Calls by outcome | Stacked columns, per hour | Model and MCP tool calls by HTTP status: 200, 400 (content filter), 401, 403, 429 |
+| | Calls per alias | Table | Calls, succeeded, **rejected** (401, 403, 429), 95th percentile latency |
+| | Top callers | Table | Microsoft Entra object ID and app ID, for chargeback |
+| | MCP tool calls | Table | Per tool server and outcome |
+| Firewall | Allowed and denied | Stacked columns, per hour | Application and network rules |
+| | Denied from the AI Gateway subnet | Table | **Should be empty.** A row means the gateway is missing a dependency (see the alert below) |
+| | Top denied destinations | Table | All sources |
+
+The AI Gateway's endpoint is public, so it also receives anonymous probes from the internet (thousands of `404`s a day,
+which get nowhere without a token). The dashboard counts only model and tool calls, so those don't distort the numbers.
+
+### Sample: what it showed in this landing zone
+
+A week of the dev and prod smoke tests (IDs replaced). **Calls per alias:**
+
+| AI Gateway alias | Calls | Succeeded | Rejected | P95 ms | Why |
+|---|---|---|---|---|---|
+| `test-failover-dev` | 40 | 40 | 0 | 4,021 | None: when the primary model throttled, the backup answered |
+| `test-token-limit-dev` | 25 | 20 | 5 | 1,670 | 429: token limit reached, as the test expects |
+| `chat-dev` | 16 | 6 | 5 | 9,739 | 401: calls without a token. Not counted as rejected: 5 jailbreak prompts blocked by the content filter (400) |
+| `chat-prod` | 16 | 5 | 5 | 22,494 | 401 (no token) and one 403. Also 4 jailbreaks blocked (400) and 2 server errors (500) |
+| `test-cost-limit-dev` | 10 | 5 | 5 | 1,594 | 403: daily budget used up, as the test expects |
+
+**Top denied destinations:**
+
+| Source → destination | Port | Denied | Meaning |
+|---|---|---|---|
+| `10.10.4.196` (dev jumpbox) → `config.edge.skype.com` | 443 | 32 | Windows telemetry from the jumpbox. Harmless; allow it if you want |
+| `10.10.4.196` → `www.msftconnecttest.com` | 80 | 1 | Windows connectivity check. Harmless |
+
+The **Denied from the AI Gateway subnet** tile stayed empty: the gateway had every dependency it needs.
+
+To change a tile or add one, edit `infra/observability/dashboard.bicep` (each tile is a title, a chart type and a KQL
+query) and redeploy the insights layer. Changes you make in the portal are overwritten by the next deployment, so save
+them as a copy (**Save as**) or put them in the Bicep.
 
 ## Workbooks
 

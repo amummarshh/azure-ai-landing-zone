@@ -251,6 +251,8 @@ function Get-LandingZonePlan {
         actionGroupName      = "ag-$workload-$monShort"
         alertEmails          = @(Get-Value $cfg 'monitoring.alertEmails' @() | Where-Object { $_ })
         retentionInDays      = [int](Get-Value $cfg 'monitoring.retentionInDays' 30)
+        dashboard            = [bool](Get-Value $cfg 'monitoring.dashboard.enabled' $true)
+        dashboardName        = Resolve-Name (Get-Value $cfg 'monitoring.dashboard.name') "dash-$workload-$monShort"
     }
 
     # ---- Environments ---------------------------------------------------------------------------------------
@@ -300,7 +302,9 @@ function Get-LandingZonePlan {
             $x.linkDnsZones = [bool](Get-Value $e 'spoke.existing.linkPrivateDnsZones' $true)
         }
         $x.modelsAccount = Resolve-Name (Get-Value $e 'foundry.modelsAccountName') "aif-$base-models-$suffix"
-        $x.agentsAccount = Resolve-Name (Get-Value $e 'foundry.agentsAccountName') "aif-$base-agents-$suffix"
+        # Default matches the name the agents module has always created (aif-<workload>-<env>-<region>-ai-agents-<suffix>),
+        # so existing environments keep their account.
+        $x.agentsAccount = Resolve-Name (Get-Value $e 'foundry.agentsAccountName') "aif-$base-ai-agents-$suffix"
         $x.projectName = Resolve-Name (Get-Value $e 'foundry.projectName') 'agents'
         $x.models = Get-Value $e 'foundry.models'
         $x.searchSku = Get-Value $e 'data.searchSku' 'basic'

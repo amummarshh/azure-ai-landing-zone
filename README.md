@@ -66,7 +66,7 @@ Copy-Item config/landing-zone.env.example config/landing-zone.env               
 | 3 | [Pre-check](docs/03-precheck.md) | What is validated before deploying; firewall rules for an existing hub |
 | 4 | [Deploy](docs/04-deploy.md) | Layers, timing, partial runs, re-runs |
 | 5 | [Test and report](docs/05-test-and-report.md) | The 18 smoke tests, the evidence report (text, HTML, PDF), jumpbox and prompt agent tests |
-| 6 | [Monitor](docs/06-monitor.md) | Workbooks, alerts and what to do when one fires, useful queries |
+| 6 | [Monitor](docs/06-monitor.md) | The Azure Monitor dashboard (Foundry, AI Gateway, firewall), workbooks, alerts and what to do when one fires, useful queries |
 | 7 | [Operate](docs/07-operate.md) | Onboarding app teams, changing limits and models, adding environments |
 | 8 | [Delete](docs/08-delete.md) | Removing one environment or everything, safely |
 | 9 | [Demo](docs/09-demo.md) | A 40-minute customer demo with commands and expected results |

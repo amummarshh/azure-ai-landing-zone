@@ -283,6 +283,9 @@ function Get-InsightsParameters($Plan, $State) {
     $models = @($Plan.environments | ForEach-Object {
             "/subscriptions/$($_.subscriptionId)/resourceGroups/$($_.aiRg)/providers/Microsoft.CognitiveServices/accounts/$($_.modelsAccount)" })
     $models = @($models | Where-Object { Invoke-AzCli resource show --ids $_ --query id -AllowFailure })
+    # For the dashboard: which Foundry account belongs to which environment (names as Azure Monitor reports them).
+    $foundry = @($Plan.environments | ForEach-Object {
+            @{ environment = $_.name; models = "$($_.modelsAccount)"; agents = "$($_.agentsAccount)" } })
     return @{
         location                = $Plan.monitoring.region
         resourceGroupName       = $Plan.monitoring.resourceGroup
@@ -291,6 +294,9 @@ function Get-InsightsParameters($Plan, $State) {
         actionGroupId           = $State.monitoring.actionGroupId
         gatewaySubnetRanges     = @($gatewayRanges)
         modelsAccountIds        = $models
+        foundryAccounts         = $foundry
+        deployDashboard         = [bool]$Plan.monitoring.dashboard
+        dashboardName           = $Plan.monitoring.dashboardName
         tags                    = $Plan.tags
     }
 }

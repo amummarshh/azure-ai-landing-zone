@@ -358,6 +358,7 @@ module agentLandingZone '../core/agent-landing-zone.bicep' = {
   ]
   params: {
     namePrefix: replace(names.aiRg, 'rg-', '')
+    accountNameOverride: names.agentsAccount
     compactPrefix: replace(replace(names.aiRg, 'rg-', ''), '-', '')
     uniqueSuffix: suffix
     location: location

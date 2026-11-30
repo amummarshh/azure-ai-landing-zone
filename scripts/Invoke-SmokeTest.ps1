@@ -55,8 +55,7 @@ $env:AILZ_OTHER_ALIASES = if ($plan.gateway.shared) {
 
 # Is the caller also granted on another environment (an operator listed in several)? Then the live isolation call is
 # skipped; the role assignment test still runs.
-$account = Invoke-AzCli account show
-$callerId = if ($account.user.type -eq 'user') { Invoke-AzCli ad signed-in-user show --query id } else { Invoke-AzCli ad sp show --id $account.user.name --query id }
+$callerId = (Get-DeployerIdentity).id   # falls back to the sign-in token when Microsoft Graph refuses a cached token
 $inOthers = @($plan.environments | Where-Object name -ne $Environment | ForEach-Object { $_.runtimePrincipals } |
         Where-Object { $_ -and "$($_.objectId)" -eq $callerId }).Count -gt 0
 $env:AILZ_CALLER_IN_OTHER_ENVS = if ($inOthers) { 'true' } else { 'false' }
@@ -72,7 +71,12 @@ $pester.Output.Verbosity = 'Detailed'
 $pester.TestResult.Enabled = $true
 $pester.TestResult.OutputFormat = 'JUnitXml'
 $pester.TestResult.OutputPath = Join-Path $ResultsDirectory "smoke-$Environment.xml"
-$result = Invoke-Pester -Configuration $pester
+# The tests call the Azure CLI without --subscription: run them in this environment's subscription, then put the
+# caller's default subscription back.
+$previousSubscription = & az account show --query id -o tsv 2>$null
+& az account set --subscription $e.subscriptionId
+try { $result = Invoke-Pester -Configuration $pester }
+finally { if ($previousSubscription) { & az account set --subscription $previousSubscription } }
 
 if (-not $NoReport) {
     Write-Step 'Test report'

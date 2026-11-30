@@ -334,7 +334,7 @@ For each enabled environment, answer the following.
 ```yaml
     foundry:
       modelsAccountName: auto     # → aif-ailz-dev-eus2-models-xxxxx
-      agentsAccountName: auto     # → aif-ailz-dev-eus2-agents-xxxxx
+      agentsAccountName: auto     # → aif-ailz-dev-eus2-ai-agents-xxxxx
       projectName: agents
       models:
         primary:    { deploymentName: gpt-5-mini,             modelName: gpt-5-mini,             modelVersion: "2025-08-07", skuName: GlobalStandard,   capacity: 50 }

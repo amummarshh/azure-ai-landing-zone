@@ -57,7 +57,10 @@ param projectUserGroupIds string[] = []
 @description('Turn on Key Vault purge protection. Keep true in production; dev uses false so teardown can purge.')
 param keyVaultPurgeProtection bool = true
 
-var accountName = 'aif-${namePrefix}-agents-${uniqueSuffix}'
+@description('Name of the agents Foundry account (foundry.agentsAccountName). Empty: aif-<namePrefix>-agents-<suffix>.')
+param accountNameOverride string = ''
+
+var accountName = empty(accountNameOverride) ? 'aif-${namePrefix}-agents-${uniqueSuffix}' : accountNameOverride
 
 // ---------------------------------------------------------------------------------------------------------------
 // Shared platform resources

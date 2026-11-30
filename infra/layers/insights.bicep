@@ -20,6 +20,14 @@ param gatewaySubnetRanges string[] = []
 @description('Resource IDs of every environment\'s models Foundry account.')
 param modelsAccountIds string[] = []
 
+@description('Foundry accounts per environment, for the dashboard: [{ environment, models, agents }].')
+param foundryAccounts array = []
+
+@description('Deploy the Azure portal dashboard "AI Landing Zone - Monitoring" (monitoring.dashboard.enabled).')
+param deployDashboard bool = true
+
+param dashboardName string = 'dash-ailz'
+
 param tags object = {}
 
 resource rg 'Microsoft.Resources/resourceGroups@2024-03-01' existing = {
@@ -40,4 +48,18 @@ module content '../observability/insights.bicep' = {
   }
 }
 
+module dashboard '../observability/dashboard.bicep' = if (deployDashboard) {
+  name: 'insights-dashboard'
+  scope: rg
+  params: {
+    location: location
+    dashboardName: dashboardName
+    logAnalyticsWorkspaceId: logAnalyticsWorkspaceId
+    foundryAccounts: foundryAccounts
+    gatewaySubnetRanges: gatewaySubnetRanges
+    tags: tags
+  }
+}
+
 output workbookIds array = content.outputs.workbookIds
+output dashboardId string = deployDashboard ? dashboard!.outputs.dashboardId : ''
