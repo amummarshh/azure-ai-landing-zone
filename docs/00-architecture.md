@@ -56,7 +56,76 @@ One gateway serves every environment. Each environment adds to it:
 | Who may call them | Dev's runtime principals and dev's agents project, **on dev aliases only** | Prod's principals and project, **on prod aliases only** |
 
 The AI Gateway has a single workspace, so environments are separated by aliases and by role assignments scoped to each
-alias. The smoke tests prove it: a dev caller gets `403` on `chat-prod`.
+alias. The smoke tests prove it: each environment's agents project and workload identity hold roles only on that
+environment's aliases.
+
+### Placement 1: network architecture
+
+```mermaid
+flowchart TB
+  subgraph CONN["Connectivity subscription"]
+    subgraph HUBV["Hub VNet 10.0.0.0/22"]
+      subgraph S_FW["AzureFirewallSubnet 10.0.0.0/26"]
+        FW["Azure Firewall<br/>10.0.0.4"]
+      end
+      subgraph S_BAS["AzureBastionSubnet 10.0.0.128/26"]
+        BAS["Azure Bastion"]
+      end
+      subgraph S_GW["snet-aigw 10.0.1.0/24<br/>delegated, private routing"]
+        GW["AI Gateway (shared)<br/>chat-dev / chat-prod"]
+      end
+    end
+    DNS[("Private DNS zones<br/>privatelink.*")]
+  end
+
+  subgraph LZ["Landing zone subscription"]
+    subgraph DEVV["Dev spoke VNet 10.10.0.0/21"]
+      subgraph D_AG["snet-agent 10.10.0.0/24"]
+        D_AS["Agent Service<br/>network injection"]
+      end
+      subgraph D_PE["snet-pe 10.10.2.0/24"]
+        D_PEM["PE Foundry models dev"]
+        D_PEA["PE Foundry agents dev"]
+        D_PED["PE Cosmos DB, AI Search,<br/>Storage, Key Vault"]
+      end
+      subgraph D_JB["snet-jumpbox 10.10.4.192/27"]
+        JB["Jumpbox"]
+      end
+    end
+    subgraph PRODV["Prod spoke VNet 10.11.0.0/21"]
+      subgraph P_AG["snet-agent 10.11.0.0/24"]
+        P_AS["Agent Service<br/>network injection"]
+      end
+      subgraph P_PE["snet-pe 10.11.2.0/24"]
+        P_PEM["PE Foundry models prod"]
+        P_PEA["PE Foundry agents prod"]
+        P_PED["PE Cosmos DB, AI Search,<br/>Storage, Key Vault"]
+      end
+    end
+  end
+
+  HUBV <-->|peering| DEVV
+  HUBV <-->|peering| PRODV
+  DNS -.-|linked to hub and spokes| HUBV
+
+  D_AS -- "1 chat-dev, Entra token" --> FW
+  P_AS -- "1 chat-prod, Entra token" --> FW
+  FW -- "1" --> GW
+  GW -- "2 private routing" --> D_PEM
+  GW -- "2 private routing" --> P_PEM
+  GW -- "3 token counters TCP 6380,<br/>MCP backends" --> FW
+  D_AS -- "4 threads, vectors, files" --> D_PED
+  BAS -- "5 RDP" --> JB
+  JB -- "5 Foundry portal data" --> D_PEA
+```
+
+| # | Flow | Path |
+|---|---|---|
+| 1 | Agent or app calls a model | Agent Service (`snet-agent`) → hub firewall → AI Gateway endpoint, with the project's Entra token and the environment's alias |
+| 2 | Gateway calls the environment's model | `snet-aigw` → peering → private endpoint of that environment's **models** Foundry. Dev aliases reach only dev's account, prod aliases only prod's |
+| 3 | Gateway egress | `snet-aigw` → hub firewall: token-limit counters (TCP 6380), identity, MCP backends such as Microsoft Learn |
+| 4 | Agent state | Agent Service → private endpoints of Cosmos DB, AI Search and Storage in the same spoke |
+| 5 | Engineers | Bastion (hub) → jumpbox → private endpoints; the jumpbox's portal traffic goes out through the firewall |
 
 ## Placement 2: dedicated AI Gateway
 
@@ -65,10 +134,137 @@ hub. Its traffic to each environment's private endpoints goes through the hub fi
 `aigw-to-spoke-private-endpoints`). Choose it when an AI platform team should own the gateway separately from the
 network team.
 
+```mermaid
+flowchart TB
+  subgraph CONN["Connectivity subscription"]
+    subgraph HUBV["Hub VNet 10.0.0.0/22"]
+      subgraph S_FW["AzureFirewallSubnet 10.0.0.0/26"]
+        FW["Azure Firewall<br/>10.0.0.4"]
+      end
+      subgraph S_BAS["AzureBastionSubnet 10.0.0.128/26"]
+        BAS["Azure Bastion"]
+      end
+    end
+    DNS[("Private DNS zones<br/>privatelink.*")]
+  end
+
+  subgraph AIP["AI platform subscription"]
+    subgraph GWV["AI Gateway VNet 10.5.0.0/23"]
+      subgraph G_GW["snet-aigw 10.5.0.0/24<br/>delegated, private routing"]
+        GW["AI Gateway (shared)<br/>chat-dev / chat-prod"]
+      end
+      subgraph G_PE["snet-pe 10.5.1.0/24"]
+        G_PEG["PE AI Gateway inbound<br/>(optional, preview)"]
+      end
+    end
+  end
+
+  subgraph LZ["Landing zone subscription"]
+    subgraph DEVV["Dev spoke VNet 10.10.0.0/21"]
+      subgraph D_AG["snet-agent 10.10.0.0/24"]
+        D_AS["Agent Service"]
+      end
+      subgraph D_PE["snet-pe 10.10.2.0/24"]
+        D_PEM["PE Foundry models dev"]
+        D_PED["PE agents, Cosmos DB,<br/>AI Search, Storage, Key Vault"]
+      end
+    end
+    subgraph PRODV["Prod spoke VNet 10.11.0.0/21"]
+      subgraph P_AG["snet-agent 10.11.0.0/24"]
+        P_AS["Agent Service"]
+      end
+      subgraph P_PE["snet-pe 10.11.2.0/24"]
+        P_PEM["PE Foundry models prod"]
+        P_PED["PE agents, Cosmos DB,<br/>AI Search, Storage, Key Vault"]
+      end
+    end
+  end
+
+  HUBV <-->|peering| GWV
+  HUBV <-->|peering| DEVV
+  HUBV <-->|peering| PRODV
+  DNS -.-|linked to hub, gateway VNet and spokes| HUBV
+
+  D_AS -- "1 chat-dev" --> FW
+  P_AS -- "1 chat-prod" --> FW
+  FW -- "1" --> GW
+  GW -- "2 via hub firewall" --> FW
+  FW -- "2 aigw-to-spoke-private-endpoints" --> D_PEM
+  FW -- "2" --> P_PEM
+  D_AS -- "3 agent state" --> D_PED
+```
+
+| # | Flow | Path |
+|---|---|---|
+| 1 | Agent or app calls a model | Spoke → hub firewall → AI Gateway endpoint |
+| 2 | Gateway calls the environment's model | `snet-aigw` (route 0.0.0.0/0 to the firewall) → hub firewall → peering → models private endpoint in the spoke. The gateway VNet and the spokes are not peered to each other; the firewall is the only path |
+| 3 | Agent state | Agent Service → private endpoints in the same spoke |
+
 ## Placement 3: AI Gateway per environment
 
 Each spoke has its own gateway in `snet-aigw`, with plain aliases `chat` and `embeddings`. Strongest isolation, at the
 cost of one gateway, set of policies and telemetry per environment.
+
+```mermaid
+flowchart TB
+  subgraph CONN["Connectivity subscription"]
+    subgraph HUBV["Hub VNet 10.0.0.0/22"]
+      subgraph S_FW["AzureFirewallSubnet 10.0.0.0/26"]
+        FW["Azure Firewall<br/>10.0.0.4"]
+      end
+      subgraph S_BAS["AzureBastionSubnet 10.0.0.128/26"]
+        BAS["Azure Bastion"]
+      end
+    end
+    DNS[("Private DNS zones<br/>privatelink.*")]
+  end
+
+  subgraph LZ["Landing zone subscription"]
+    subgraph DEVV["Dev spoke VNet 10.10.0.0/21"]
+      subgraph D_AG["snet-agent 10.10.0.0/24"]
+        D_AS["Agent Service"]
+      end
+      subgraph D_GW["snet-aigw 10.10.1.0/24<br/>delegated, private routing"]
+        D_GWN["AI Gateway dev<br/>chat / embeddings"]
+      end
+      subgraph D_PE["snet-pe 10.10.2.0/24"]
+        D_PEM["PE Foundry models dev"]
+        D_PED["PE agents, Cosmos DB,<br/>AI Search, Storage, Key Vault"]
+      end
+    end
+    subgraph PRODV["Prod spoke VNet 10.11.0.0/21"]
+      subgraph P_AG["snet-agent 10.11.0.0/24"]
+        P_AS["Agent Service"]
+      end
+      subgraph P_GW["snet-aigw 10.11.1.0/24<br/>delegated, private routing"]
+        P_GWN["AI Gateway prod<br/>chat / embeddings"]
+      end
+      subgraph P_PE["snet-pe 10.11.2.0/24"]
+        P_PEM["PE Foundry models prod"]
+        P_PED["PE agents, Cosmos DB,<br/>AI Search, Storage, Key Vault"]
+      end
+    end
+  end
+
+  HUBV <-->|peering| DEVV
+  HUBV <-->|peering| PRODV
+  DNS -.-|linked to hub and spokes| HUBV
+
+  D_AS -- "1 chat" --> FW
+  FW -- "1" --> D_GWN
+  D_GWN -- "2 inside the spoke" --> D_PEM
+  P_AS -- "1 chat" --> FW
+  FW -- "1" --> P_GWN
+  P_GWN -- "2 inside the spoke" --> P_PEM
+  D_GWN -- "3 egress" --> FW
+  P_GWN -- "3 egress" --> FW
+```
+
+| # | Flow | Path |
+|---|---|---|
+| 1 | Agent or app calls a model | Spoke → hub firewall → that environment's own AI Gateway endpoint (alias `chat`) |
+| 2 | Gateway calls the model | Spoke `snet-aigw` → models private endpoint in the **same** spoke; never leaves the VNet |
+| 3 | Gateway egress | `snet-aigw` → hub firewall: token counters (TCP 6380), identity, MCP backends |
 
 ## Network layout
 
