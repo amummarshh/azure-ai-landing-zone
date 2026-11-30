@@ -92,6 +92,24 @@ environment's aliases.
 
 Arrows show the direction in which each connection starts; responses return the same way. The AI Gateway's inbound endpoint is public and protected by Microsoft Entra ID (its inbound private endpoint needs Microsoft's approval); its subnet `snet-aigw` carries only the gateway's outbound calls.
 
+**Animated: one request from start to end.** A dev prompt agent asks the `chat-dev` alias a question. The dot moves
+hop by hop (teal: request, blue: response, orange: the gateway's side traffic), the active component is outlined, and
+the panel at the bottom explains each hop. About 80 seconds, then it repeats.
+
+![Placement 1: a request from the agent to Foundry and back, hop by hop](media/placement1-request-flow.svg)
+
+| Hop | What happens |
+|---|---|
+| 1 | Agent (`snet-agent`) → hub firewall, by the route `0.0.0.0/0 → 10.0.0.4` over the peering |
+| 2 | Firewall → AI Gateway public endpoint (rule `*.ai.gateway.azure.com`, source becomes the firewall's public IP) |
+| 3 | Gateway checks: Entra token, role on `chat-dev`, token, request and cost limits |
+| 3b | The gateway's own side traffic (token counters on TCP 6380, identity, MCP) leaves `snet-aigw` through the firewall |
+| 4 | Gateway outbound from `snet-aigw` in the hub |
+| 5 | Straight over the hub–dev peering (more specific than `0.0.0.0/0`), **not** through the firewall, to the private endpoint |
+| 6 | Private Link to Foundry for models (dev); the answer then returns the same way (7–9) |
+
+The same network, as a static diagram:
+
 ```mermaid
 flowchart TB
   GWE["AI Gateway endpoint<br/>*.ai.gateway.azure.com<br/>public, Microsoft Entra ID"]

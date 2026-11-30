@@ -1,0 +1,207 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 770" width="1200" height="770" font-family="Segoe UI, IBM Plex Sans, system-ui, sans-serif">
+<title>Placement 1: a dev agent's request through the landing zone, hop by hop</title>
+<style>
+  :root { --bg:#fbfcfe; --fg:#17202e; --fg2:#46536a; --muted:#6b778c; --line:#c9d1de; --surface:#ffffff;
+    --hub:#4453c4; --hub-bg:#e9ebfb; --gw:#0b8f80; --gw-bg:#ddf3f0; --dev:#2373b8; --dev-bg:#e2eef9; --prod:#b5620f; --prod-bg:#faeedd;
+    --side:#c46a1b; --ret:#2373b8; --cap:#f1f4f9; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#141b27; --fg:#e8edf5; --fg2:#b4bfd0; --muted:#8592a8; --line:#334055; --surface:#1b2433;
+    --hub:#8e9bff; --hub-bg:#1f2547; --gw:#3fcfbd; --gw-bg:#133a37; --dev:#6cb2f0; --dev-bg:#15304a; --prod:#f0a55a; --prod-bg:#3d2a14;
+    --side:#f0a55a; --ret:#6cb2f0; --cap:#1b2433; } }
+  .bg { fill: var(--bg); }
+  text { fill: var(--fg); font-size: 15px; }
+  .h { font-size: 17px; font-weight: 600; }
+  .s { font-size: 13px; fill: var(--muted); }
+  .m { font-family: Consolas, "IBM Plex Mono", monospace; font-size: 13px; fill: var(--fg2); }
+  .node { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+  .hubz { fill: var(--hub-bg); stroke: var(--hub); stroke-width: 1.5; }
+  .devz { fill: var(--dev-bg); stroke: var(--dev); stroke-width: 1.5; }
+  .prodz { fill: var(--prod-bg); stroke: var(--prod); stroke-width: 1.5; }
+  .gwz { fill: var(--gw-bg); stroke: var(--gw); stroke-width: 2; }
+  .msz { fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 6 5; }
+  .peer { stroke: var(--hub); stroke-width: 2; stroke-dasharray: 7 6; fill: none; }
+  .route { stroke: var(--gw); stroke-width: 2.5; fill: none; opacity: .35; }
+  .route.ret { stroke: var(--ret); }
+  .route.side { stroke: var(--side); stroke-dasharray: 5 5; }
+  .badge { fill: var(--gw); } .badge.r { fill: var(--ret); } .badge.sd { fill: var(--side); }
+  .badge-t { fill: #fff; font-size: 12px; font-weight: 700; }
+  .t-hub { fill: var(--hub); } .t-dev { fill: var(--dev); } .t-prod { fill: var(--prod); } .t-gw { fill: var(--gw); }
+  .pk { fill: var(--gw); stroke: var(--bg); stroke-width: 3; }
+  .pk.ret { fill: var(--ret); } .pk.side { fill: var(--side); }
+  .hl { fill: none; stroke: var(--gw); stroke-width: 4; }
+  .cap { fill: var(--cap); stroke: var(--line); }
+  .ct { font-size: 20px; font-weight: 700; }
+  .cb { font-size: 16px; fill: var(--fg2); }
+  .faded { opacity: .55; }
+</style>
+<rect class="bg" width="1200" height="770"/>
+
+<!-- ===== Static diagram ===== -->
+<!-- Azure services (side traffic destination) -->
+<rect class="node" x="20" y="28" width="210" height="76" rx="10"/>
+<text class="h" x="125" y="60" text-anchor="middle">Azure services</text>
+<text class="s" x="125" y="84" text-anchor="middle">token counters · identity · MCP</text>
+
+<!-- Microsoft network: gateway inbound endpoint -->
+<rect class="msz" x="640" y="8" width="545" height="118" rx="12"/>
+<text class="s" x="655" y="28">Microsoft network</text>
+<rect class="gwz" x="700" y="34" width="330" height="80" rx="10"/>
+<text class="h t-gw" x="865" y="64" text-anchor="middle">AI Gateway endpoint (inbound)</text>
+<text class="m" x="865" y="88" text-anchor="middle">*.ai.gateway.azure.com · public · Entra ID</text>
+
+<!-- Hub VNet -->
+<rect class="hubz" x="160" y="150" width="900" height="190" rx="14"/>
+<text class="h t-hub" x="180" y="176">Hub VNet 10.0.0.0/22 · connectivity subscription</text>
+<rect class="node" x="200" y="192" width="200" height="110" rx="10"/>
+<text class="h" x="300" y="232" text-anchor="middle">Azure Firewall</text>
+<text class="m" x="300" y="256" text-anchor="middle">10.0.0.4</text>
+<text class="s" x="300" y="278" text-anchor="middle">AzureFirewallSubnet</text>
+<rect class="node" x="430" y="192" width="150" height="110" rx="10"/>
+<text x="505" y="242" text-anchor="middle">Azure Bastion</text>
+<rect class="node" x="610" y="192" width="160" height="110" rx="10"/>
+<text x="690" y="236" text-anchor="middle">Private DNS</text><text x="690" y="258" text-anchor="middle">zones</text>
+<rect class="gwz" x="800" y="192" width="230" height="110" rx="10"/>
+<text class="h t-gw" x="915" y="230" text-anchor="middle">AI Gateway outbound</text>
+<text class="m" x="915" y="254" text-anchor="middle">snet-aigw 10.0.1.0/24</text>
+<text class="s" x="915" y="276" text-anchor="middle">route 0.0.0.0/0 → 10.0.0.4</text>
+<line x1="915" y1="114" x2="915" y2="192" style="stroke:var(--gw)" stroke-width="1.5" stroke-dasharray="3 4"/>
+<text class="s" x="925" y="160">same gateway</text>
+
+<!-- Dev spoke -->
+<rect class="devz" x="30" y="420" width="580" height="225" rx="14"/>
+<text class="h t-dev" x="50" y="448">Dev spoke 10.10.0.0/21 · landing zone subscription</text>
+<rect class="node" x="50" y="470" width="190" height="110" rx="10"/>
+<text class="h" x="145" y="508" text-anchor="middle">Prompt agent</text>
+<text class="s" x="145" y="532" text-anchor="middle">Agent Service</text>
+<text class="m" x="145" y="556" text-anchor="middle">snet-agent 10.10.0.0/24</text>
+<rect class="node" x="260" y="470" width="160" height="110" rx="10"/>
+<text class="h" x="340" y="508" text-anchor="middle">Private</text><text class="h" x="340" y="530" text-anchor="middle">endpoint</text>
+<text class="m" x="340" y="556" text-anchor="middle">snet-pe 10.10.2.x</text>
+<rect class="node" x="440" y="470" width="150" height="110" rx="10" stroke-dasharray="5 4"/>
+<text class="h" x="515" y="508" text-anchor="middle">Foundry</text><text class="h" x="515" y="530" text-anchor="middle">models (dev)</text>
+<text class="s" x="515" y="556" text-anchor="middle">Private Link</text>
+<text class="s" x="50" y="625">route table: 0.0.0.0/0 → 10.0.0.4 (hub firewall)</text>
+
+<!-- Prod spoke (same pattern) -->
+<g class="faded">
+<rect class="prodz" x="640" y="420" width="540" height="225" rx="14"/>
+<text class="h t-prod" x="660" y="448">Prod spoke 10.11.0.0/21 · landing zone subscription</text>
+<rect class="node" x="660" y="470" width="160" height="110" rx="10"/><text x="740" y="520" text-anchor="middle">Prompt agent</text><text class="m" x="740" y="546" text-anchor="middle">snet-agent</text>
+<rect class="node" x="840" y="470" width="150" height="110" rx="10"/><text x="915" y="520" text-anchor="middle">Private endpoint</text><text class="m" x="915" y="546" text-anchor="middle">snet-pe</text>
+<rect class="node" x="1010" y="470" width="150" height="110" rx="10" stroke-dasharray="5 4"/><text x="1085" y="520" text-anchor="middle">Foundry</text><text x="1085" y="542" text-anchor="middle">models (prod)</text>
+<text class="s" x="660" y="625">Same path with chat-prod to prod's own Foundry</text>
+</g>
+
+<!-- Peerings -->
+<path class="peer" d="M200,420 L240,340"/><text class="s" x="232" y="384">peering</text>
+<path class="peer" d="M1000,420 L980,340"/><text class="s" x="1000" y="388">peering</text>
+
+<!-- Faint route lines with hop numbers -->
+<path class="route" d="M145,470 L145,400 L300,302"/>
+<path class="route" d="M300,192 L700,80"/>
+<path class="route" d="M915,302 L915,360 L340,440 L340,470"/>
+<path class="route" d="M420,525 L440,525"/>
+<path class="route side" d="M800,316 L300,316 L300,302 M200,230 L125,104"/>
+<g>
+  <circle class="badge" cx="195" cy="390" r="12"/><text class="badge-t" x="195" y="394" text-anchor="middle">1</text>
+  <circle class="badge" cx="500" cy="128" r="12"/><text class="badge-t" x="500" y="132" text-anchor="middle">2</text>
+  <circle class="badge" cx="1050" cy="74" r="12"/><text class="badge-t" x="1050" y="78" text-anchor="middle">3</text>
+  <circle class="badge sd" cx="140" cy="150" r="12"/><text class="badge-t" x="140" y="154" text-anchor="middle">3b</text>
+  <circle class="badge" cx="945" cy="180" r="12"/><text class="badge-t" x="945" y="184" text-anchor="middle">4</text>
+  <circle class="badge" cx="640" cy="388" r="12"/><text class="badge-t" x="640" y="392" text-anchor="middle">5</text>
+  <circle class="badge" cx="430" cy="600" r="12"/><text class="badge-t" x="430" y="604" text-anchor="middle">6</text>
+</g>
+
+<!-- ===== Animated highlights ===== -->
+<rect class="hl" x="46" y="466" width="198" height="118" rx="12" opacity="0"><set attributeName="opacity" to="1" begin="intro.begin" end="s1.begin"/><set attributeName="opacity" to="1" begin="s9.begin" end="intro.begin"/></rect>
+<rect class="hl" x="196" y="188" width="208" height="118" rx="12" opacity="0"><set attributeName="opacity" to="1" begin="s1.begin" end="s2.begin"/><set attributeName="opacity" to="1" begin="s8.begin" end="s9.begin"/></rect>
+<rect class="hl" x="696" y="30" width="338" height="88" rx="12" opacity="0"><set attributeName="opacity" to="1" begin="s2.begin" end="s3b.begin"/><set attributeName="opacity" to="1" begin="s7.begin" end="s8.begin"/></rect>
+<rect class="hl" x="16" y="24" width="218" height="84" rx="12" opacity="0" style="stroke:var(--side)"><set attributeName="opacity" to="1" begin="s3b.begin" end="s4.begin"/></rect>
+<rect class="hl" x="796" y="188" width="238" height="118" rx="12" opacity="0"><set attributeName="opacity" to="1" begin="s4.begin" end="s5.begin"/></rect>
+<rect class="hl" x="256" y="466" width="168" height="118" rx="12" opacity="0"><set attributeName="opacity" to="1" begin="s5.begin" end="s6.begin"/></rect>
+<rect class="hl" x="436" y="466" width="158" height="118" rx="12" opacity="0"><set attributeName="opacity" to="1" begin="s6.begin" end="s7.begin"/></rect>
+
+<!-- ===== Packets: one per hop ===== -->
+<circle class="pk" r="10" opacity="0"><set attributeName="opacity" to="1" begin="s1.begin" end="s2.begin"/>
+  <animateMotion id="s1" begin="intro.end" dur="2.2s" fill="freeze" path="M145,525 L145,400 L300,302 L300,247"/></circle>
+<circle class="pk" r="10" opacity="0"><set attributeName="opacity" to="1" begin="s2.begin" end="s3.begin"/>
+  <animateMotion id="s2" begin="s1.end+5s" dur="2.2s" fill="freeze" path="M300,247 L300,192 L700,80 L760,74"/></circle>
+<circle class="pk" r="10" opacity="0"><set attributeName="opacity" to="1" begin="s3.begin" end="s4.begin"/>
+  <animateMotion id="s3" begin="s2.end+5s" dur="1s" fill="freeze" path="M760,74 L865,74"/></circle>
+<circle class="pk side" r="8" opacity="0"><set attributeName="opacity" to="1" begin="s3b.begin" end="s4.begin"/>
+  <animateMotion id="s3b" begin="s3.end+5.5s" dur="2.4s" fill="freeze" path="M915,302 L915,316 L300,316 L300,247 L200,230 L125,104"/></circle>
+<circle class="pk" r="10" opacity="0"><set attributeName="opacity" to="1" begin="s4.begin" end="s5.begin"/>
+  <animateMotion id="s4" begin="s3b.end+5s" dur="1.8s" fill="freeze" path="M865,74 L915,114 L915,247"/></circle>
+<circle class="pk" r="10" opacity="0"><set attributeName="opacity" to="1" begin="s5.begin" end="s6.begin"/>
+  <animateMotion id="s5" begin="s4.end+5s" dur="2.4s" fill="freeze" path="M915,247 L915,360 L340,440 L340,525"/></circle>
+<circle class="pk" r="10" opacity="0"><set attributeName="opacity" to="1" begin="s6.begin" end="s7.begin"/>
+  <animateMotion id="s6" begin="s5.end+5s" dur="1.4s" fill="freeze" path="M340,525 L515,525"/></circle>
+<circle class="pk ret" r="10" opacity="0"><set attributeName="opacity" to="1" begin="s7.begin" end="s8.begin"/>
+  <animateMotion id="s7" begin="s6.end+5s" dur="3s" fill="freeze" path="M515,525 L340,525 L340,440 L915,360 L915,114 L865,74"/></circle>
+<circle class="pk ret" r="10" opacity="0"><set attributeName="opacity" to="1" begin="s8.begin" end="s9.begin"/>
+  <animateMotion id="s8" begin="s7.end+5s" dur="2.2s" fill="freeze" path="M865,74 L700,80 L300,192 L300,247"/></circle>
+<circle class="pk ret" r="10" opacity="0"><set attributeName="opacity" to="1" begin="s9.begin" end="intro.begin"/>
+  <animateMotion id="s9" begin="s8.end+5s" dur="2.2s" fill="freeze" path="M300,247 L300,302 L145,400 L145,525"/></circle>
+
+<!-- ===== Caption panel ===== -->
+<rect class="cap" x="20" y="662" width="1160" height="96" rx="12"/>
+<!-- Shown when animation is not running -->
+<g opacity="1">
+  <set attributeName="opacity" to="0" begin="intro.begin"/>
+  <text class="ct" x="40" y="696">A dev prompt agent asks the chat-dev alias a question</text>
+  <text class="cb" x="40" y="726">Follow the numbered hops 1 to 6; the answer returns the same way. Animated in browsers that play SVG animation.</text>
+</g>
+<g opacity="0"><set id="intro" attributeName="opacity" to="1" begin="0.5s; s9.end+6s" dur="3.5s"/>
+  <text class="ct" x="40" y="696">A dev prompt agent asks the chat-dev alias a question</text>
+  <text class="cb" x="40" y="726">Watch the request travel hop by hop, then the answer come back. Teal = request, blue = response, orange = side traffic.</text>
+</g>
+<g opacity="0"><set attributeName="opacity" to="1" begin="s1.begin" end="s2.begin"/>
+  <text class="ct" x="40" y="696">1 · Agent → hub firewall</text>
+  <text class="cb" x="40" y="722">The agent in snet-agent (10.10.0.0/24) calls the gateway host name. The subnet's route table sends 0.0.0.0/0</text>
+  <text class="cb" x="40" y="744">to the firewall 10.0.0.4, so the call crosses the spoke–hub peering to the firewall.</text>
+</g>
+<g opacity="0"><set attributeName="opacity" to="1" begin="s2.begin" end="s3.begin"/>
+  <text class="ct" x="40" y="696">2 · Firewall → AI Gateway endpoint</text>
+  <text class="cb" x="40" y="722">Firewall rule *.ai.gateway.azure.com allows it. The firewall swaps the source to its own public IP, and the</text>
+  <text class="cb" x="40" y="744">call leaves the landing zone for the gateway's public endpoint over the Microsoft backbone.</text>
+</g>
+<g opacity="0"><set attributeName="opacity" to="1" begin="s3.begin" end="s3b.begin"/>
+  <text class="ct" x="40" y="696">3 · The gateway checks the call</text>
+  <text class="cb" x="40" y="722">Valid Microsoft Entra token? The project's identity holds AI Gateway Models User on chat-dev? Token, request</text>
+  <text class="cb" x="40" y="744">and cost limits OK? Any failure stops here (401, 403 or 429). This runs inside the Microsoft service.</text>
+</g>
+<g opacity="0"><set attributeName="opacity" to="1" begin="s3b.begin" end="s4.begin"/>
+  <text class="ct" x="40" y="696">3b · Side traffic: the gateway's own calls go through the firewall</text>
+  <text class="cb" x="40" y="722">To count tokens, the gateway reaches its counter store on TCP 6380 (rule aigw-managed-redis), plus identity</text>
+  <text class="cb" x="40" y="744">endpoints and MCP servers: from snet-aigw, following 0.0.0.0/0 → firewall. Without that rule, token limits don't work.</text>
+</g>
+<g opacity="0"><set attributeName="opacity" to="1" begin="s4.begin" end="s5.begin"/>
+  <text class="ct" x="40" y="696">4 · Gateway outbound, in the hub</text>
+  <text class="cb" x="40" y="722">The alias chat-dev picks the dev Foundry backend. The gateway sends that call from its own delegated subnet</text>
+  <text class="cb" x="40" y="744">snet-aigw (10.0.1.0/24) inside the hub VNet, with the gateway's managed identity.</text>
+</g>
+<g opacity="0"><set attributeName="opacity" to="1" begin="s5.begin" end="s6.begin"/>
+  <text class="ct" x="40" y="696">5 · Over the peering, not through the firewall</text>
+  <text class="cb" x="40" y="722">The peered dev range 10.10.0.0/21 is more specific than 0.0.0.0/0, so the call goes straight over the hub–dev</text>
+  <text class="cb" x="40" y="744">peering to the models account's private endpoint in snet-pe (10.10.2.x). Private DNS resolves its name.</text>
+</g>
+<g opacity="0"><set attributeName="opacity" to="1" begin="s6.begin" end="s7.begin"/>
+  <text class="ct" x="40" y="696">6 · Private Link to Foundry models (dev)</text>
+  <text class="cb" x="40" y="722">The models account has public access and keys disabled: only the gateway's identity can call it. The content</text>
+  <text class="cb" x="40" y="744">filter checks the prompt, and gpt-5-mini answers.</text>
+</g>
+<g opacity="0"><set attributeName="opacity" to="1" begin="s7.begin" end="s8.begin"/>
+  <text class="ct" x="40" y="696">7 · The answer returns to the gateway</text>
+  <text class="cb" x="40" y="722">Same connections backwards: private endpoint → peering → snet-aigw → gateway. The gateway records caller, alias,</text>
+  <text class="cb" x="40" y="744">tokens and status, and sends the trace to Application Insights.</text>
+</g>
+<g opacity="0"><set attributeName="opacity" to="1" begin="s8.begin" end="s9.begin"/>
+  <text class="ct" x="40" y="696">8 · Gateway → firewall's public IP</text>
+  <text class="cb" x="40" y="722">The gateway answers the address it saw in step 2: the firewall's public IP. The response comes back into the</text>
+  <text class="cb" x="40" y="744">landing zone at the hub firewall.</text>
+</g>
+<g opacity="0"><set attributeName="opacity" to="1" begin="s9.begin" end="intro.begin"/>
+  <text class="ct" x="40" y="696">9 · Firewall → agent: done</text>
+  <text class="cb" x="40" y="722">The firewall matches the response to the open connection and returns it over the peering to the agent.</text>
+  <text class="cb" x="40" y="744">The whole round trip takes about a second. Prod follows the same path with chat-prod and its own Foundry.</text>
+</g>
+</svg>

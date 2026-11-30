@@ -575,22 +575,22 @@ select { max-width: 260px; }
   <h2>Step 3: private routing to the model</h2>
   <div class="cols">
     <ul class="pts">
-      <li class="b" style="--d:0">The gateway reaches out from its delegated subnet <code>snet-aigw</code> in the hub.</li>
-      <li class="b" style="--d:1">The firewall allows it to the spoke's private endpoints only.</li>
-      <li class="b" style="--d:2">The call crosses the peering to the private endpoint of Foundry for models.</li>
+      <li class="b" style="--d:0">The gateway sends its backend call from its own subnet <code>snet-aigw</code> in the hub.</li>
+      <li class="b" style="--d:1">The peered dev range <code>10.10.0.0/21</code> is more specific than the default route, so the call goes <b>straight over the peering</b>, not through the firewall.</li>
+      <li class="b" style="--d:2">It reaches the private endpoint of Foundry for models in the dev spoke.</li>
       <li class="b" style="--d:3">The answer returns the same way to the agent.</li>
     </ul>
     <svg class="d" viewBox="0 0 640 420">
       <rect class="hubz" x="10" y="20" width="620" height="150" rx="12"/><text class="h t-hub" x="30" y="50">Hub</text>
-      <rect class="gwz" x="30" y="70" width="170" height="80" rx="10"/><text x="115" y="106" text-anchor="middle">AI Gateway</text><text class="m" x="115" y="130" text-anchor="middle">snet-aigw</text>
-      <rect class="node" x="260" y="70" width="140" height="80" rx="8"/><text x="330" y="115" text-anchor="middle">Firewall</text>
-      <rect class="devz" x="230" y="250" width="400" height="150" rx="12"/><text class="h t-dev" x="250" y="280">Dev spoke</text>
-      <rect class="node" x="260" y="300" width="140" height="70" rx="8"/><text x="330" y="331" text-anchor="middle">Private</text><text x="330" y="353" text-anchor="middle">endpoint</text>
-      <rect class="okz" x="440" y="300" width="170" height="70" rx="8"/><text x="525" y="331" text-anchor="middle">Foundry</text><text x="525" y="353" text-anchor="middle">models</text>
-      <path class="ln b" style="--d:0" d="M200,110 L258,110"/><path class="ln b" style="--d:1" d="M330,150 L330,298"/><path class="ln b" style="--d:2" d="M400,335 L438,335"/>
-      <text class="s b" style="--d:2" x="345" y="225">peering</text>
-      <circle class="pk" r="8"><animateMotion data-dur="3.2" data-at="1" repeatCount="indefinite" path="M115,110 L200,110 L330,110 L330,335 L440,335 L525,335"/></circle>
-      <circle class="pk ret" r="7"><animateMotion data-dur="3.2" data-at="2.6" repeatCount="indefinite" path="M525,335 L440,335 L330,335 L330,110 L200,110 L115,110"/></circle>
+      <rect class="gwz" x="30" y="70" width="190" height="80" rx="10"/><text x="125" y="106" text-anchor="middle">AI Gateway</text><text class="m" x="125" y="130" text-anchor="middle">snet-aigw</text>
+      <g opacity=".5"><rect class="node" x="420" y="70" width="190" height="80" rx="8"/><text x="515" y="106" text-anchor="middle">Firewall</text><text class="s" x="515" y="130" text-anchor="middle">not on this path</text></g>
+      <rect class="devz" x="10" y="250" width="620" height="150" rx="12"/><text class="h t-dev" x="30" y="280">Dev spoke</text>
+      <rect class="node" x="200" y="300" width="160" height="70" rx="8"/><text x="280" y="331" text-anchor="middle">Private</text><text x="280" y="353" text-anchor="middle">endpoint</text>
+      <rect class="okz" x="420" y="300" width="190" height="70" rx="8"/><text x="515" y="331" text-anchor="middle">Foundry</text><text x="515" y="353" text-anchor="middle">models</text>
+      <path class="ln b" style="--d:0" d="M125,150 L125,210 L270,298"/><path class="ln b" style="--d:2" d="M360,335 L418,335"/>
+      <text class="s b" style="--d:1" x="60" y="200">peering</text>
+      <circle class="pk" r="8"><animateMotion data-dur="3" data-at="1" repeatCount="indefinite" path="M125,110 L125,210 L280,300 L280,335 L515,335"/></circle>
+      <circle class="pk ret" r="7"><animateMotion data-dur="3" data-at="2.6" repeatCount="indefinite" path="M515,335 L280,335 L280,300 L125,210 L125,110"/></circle>
     </svg>
   </div>
 </section>
@@ -600,7 +600,7 @@ select { max-width: 260px; }
   <h2>The network path today, and next</h2>
   <div class="cols even">
     <div class="card ok b" style="--d:0;padding:24px;gap:14px"><h3 style="font-size:26px">Today</h3>
-      <ul class="pts"><li><b>Into the gateway</b>: its public endpoint, reached through the hub firewall. Only Entra tokens with the right role get in.</li><li><b>Out of the gateway</b>: fully private, to private endpoints only.</li><li>Models: no public access at all.</li></ul></div>
+      <ul class="pts"><li><b>Into the gateway</b>: its public endpoint, reached through the hub firewall. Only Entra tokens with the right role get in.</li><li><b>Gateway to models</b>: private, straight over the peering. Its own calls (token counters, MCP servers) go out through the firewall.</li><li>Models: no public access at all.</li></ul></div>
     <div class="card gw b" style="--d:2;padding:24px;gap:14px"><h3 style="font-size:26px">Next</h3>
       <ul class="pts"><li><b>Into the gateway</b> through a private endpoint, still inspected by the hub firewall.</li><li>Needs Microsoft to enable the gateway's private endpoint feature on the subscription.</li><li>Planned as a setting in this design.</li></ul></div>
   </div>
@@ -643,7 +643,7 @@ select { max-width: 260px; }
     <div class="grid" style="gap:10px">
       <div class="card ok b" style="--d:3"><p><b>Azure services on 443</b>: Microsoft Entra ID, Azure management, monitoring</p></div>
       <div class="card ok b" style="--d:4"><p><b>Gateway token counters</b>: TCP 6380, needed for token limits to work</p></div>
-      <div class="card ok b" style="--d:5"><p><b>Gateway → spoke private endpoints</b>: east-west, through the firewall</p></div>
+      <div class="card ok b" style="--d:5"><p><b>Gateway in its own VNet</b> (dedicated or per environment placement): to the spoke private endpoints, through the firewall</p></div>
       <div class="card ok b" style="--d:6"><p><b>Jumpbox → Foundry portal</b>: from the jumpbox subnet only</p></div>
       <div class="card bad b" style="--d:7"><p><b>Everything else</b>: denied, logged, and alerted on</p></div>
     </div>
