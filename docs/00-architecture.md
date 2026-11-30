@@ -92,9 +92,9 @@ environment's aliases.
 
 Arrows show the direction in which each connection starts; responses return the same way. The AI Gateway's inbound endpoint is public and protected by Microsoft Entra ID (its inbound private endpoint needs Microsoft's approval); its subnet `snet-aigw` carries only the gateway's outbound calls.
 
-**Animated: one request from start to end.** A dev prompt agent asks the `chat-dev` alias a question. The dot moves
+**Animated: one request from start to end.** The animation is the network diagram below (same boxes, labels and numbered flows), with a dev prompt agent asking the `chat-dev` alias a question. The dot moves
 hop by hop (teal: request, blue: response, orange: the gateway's side traffic), the active component is outlined, and
-the panel at the bottom explains each hop. About 75 seconds, then it repeats.
+the panel at the bottom explains each hop. Captions name the diagram's flow at each step. About 75 seconds, then it repeats.
 
 ![Placement 1: a request from the agent to Foundry and back, hop by hop](media/placement1-request-flow.svg)
 
@@ -108,7 +108,7 @@ the panel at the bottom explains each hop. About 75 seconds, then it repeats.
 | 5 | Straight over the hub–dev peering (more specific than `0.0.0.0/0`), **not** through the firewall, to the private endpoint |
 | 6 | Private Link to Foundry for models (dev); the answer then returns the same way (7–9) |
 
-The same network, as a static diagram:
+The same diagram, static (Mermaid source):
 
 ```mermaid
 flowchart TB
