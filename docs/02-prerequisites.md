@@ -80,6 +80,10 @@ How it works:
 ./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml
 ```
 
+![Running the prerequisites script: tools, sign-in, resource providers, then a second run](media/prerequisites.svg)
+
+The animation shows a first run (one provider still to register) and a second run (nothing left to do). IDs are fictitious.
+
 It checks the tools, confirms you're signed in to the tenant in the configuration, and registers these resource
 providers in **every subscription the configuration names**:
 
