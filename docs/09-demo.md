@@ -9,7 +9,13 @@ MCP tools → observability → automated proof**.
 Names below use the dev defaults (`ailz-dev-eus2`). Resource names that end in a unique suffix (`-xxxxx`) are listed
 by the commands in step 0.
 
+Each step below starts with an animation of it, recorded against this landing zone (IDs, names and the user are
+fictitious). Step 6 happens in the Foundry portal, so it's a drawn walkthrough; all the others replay real commands
+and their real output.
+
 ## 0. Prepare (15 minutes, before the demo)
+
+![Step 0: sign-in check, names and endpoints loaded, jumpbox state](media/demo-0-prepare.svg)
 
 1. **Start the jumpbox.** It shuts down every day at 19:00. Azure portal › `vmailzdeveus2jb` › **Start**.
 2. **Sign in on your machine** (PowerShell 7, in the repository folder):
@@ -31,7 +37,7 @@ by the commands in step 0.
    $o.AI_GATEWAY_NAME; $o.FOUNDRY_MODELS_ACCOUNT; $o.FOUNDRY_AGENTS_ACCOUNT; $o.FOUNDRY_GATEWAY_CONNECTION
    ```
 
-4. **Dry run** the automated tests (step 9). Expect 16 passed.
+4. **Dry run** the automated tests (step 9). Expect 17 passed, 2 skipped.
 5. **Open tabs:** the four resource groups in the Azure portal, the [AI Gateway portal](https://ai.gateway.azure.com)
    with the gateway selected, this repository, and a Bastion session to the jumpbox.
 
@@ -40,15 +46,20 @@ by the commands in step 0.
 
 ## 1. Architecture and code (5 minutes)
 
+![Step 1: the configuration file, the layers, the two Foundry accounts and their deployments](media/demo-1-architecture.svg)
+
 | Do | You should see |
 |---|---|
-| Open the README diagram and `infra/main.bicep` | One subscription-scope template composing network, Foundry, gateway, governance and observability modules |
-| Open `params/dev.bicepparam` | Models, limits, budgets and feature flags in one file, with no IDs or secrets |
+| Open the README diagram and `config/landing-zone.yaml` | One file describes the hub, the AI Gateway placement, monitoring and every environment, with no IDs or secrets (they're in `config/landing-zone.env`) |
+| Open `infra/layers/` | One Bicep template per layer: monitoring, connectivity, AI platform, environment, insights |
+| `az cognitiveservices account list -g rg-ailz-dev-eus2-ai` | Two Foundry accounts, both with public access disabled and keys disabled; only the models account has deployments |
 
 **Key message:** two Foundry resources by design. The **models** account is called only by the gateway; the
 **agents** account has projects and no models of its own. So every model call goes through the gateway.
 
 ## 2. Network isolation (5 minutes)
+
+![Step 2: private endpoints, public access disabled, public vs private DNS resolution](media/demo-2-network.svg)
 
 | Do | You should see |
 |---|---|
@@ -61,6 +72,8 @@ by the commands in step 0.
 through the hub firewall. The Foundry portal website itself is public; only your resources are private.
 
 ## 3. Identity, no keys (3 minutes)
+
+![Step 3: 401 without a token, an answer with an Entra token](media/demo-3-identity.svg)
 
 ```powershell
 $body = '{"model":"chat-dev","messages":[{"role":"user","content":"Hello"}]}'
@@ -83,6 +96,8 @@ Invoke-WebRequest -Method Post -Uri "$ep/chat/completions" -ContentType 'applica
 granted to a group. Apps send the alias `chat-dev` and never see deployment names.
 
 ## 4. Governance: limits, budgets, safety (7 minutes)
+
+![Step 4: token limit 429, cost limit 403, jailbreak 400, the gateway policies](media/demo-4-governance.svg)
 
 **Token limit.** The `test-token-limit-dev` alias allows 50 tokens per minute per caller:
 
@@ -129,6 +144,8 @@ it affects others or the bill. Gateway-wide policies cover every model and MCP t
 
 ## 5. Resilience: failover (3 minutes)
 
+![Step 5: chat-dev routing and failure rules, eight 200s on a throttled primary](media/demo-5-resilience.svg)
+
 | Do | You should see |
 |---|---|
 | AI Gateway portal › **Models** › **Aliases** › `chat-dev` | `gpt-5-mini` at priority 0 and `gpt-5-mini-dz` at priority 1, with failure rules on 429 and 5xx |
@@ -146,6 +163,8 @@ Expected: eight `200`s, although the alias's primary deployment has only 1K toke
 pool (DataZoneStandard). The app never sees the error.
 
 ## 6. Agents through the gateway (7 minutes)
+
+![Step 6: the Foundry portal steps on the jumpbox and the real gateway connection](media/demo-6-agents.svg)
 
 On the **jumpbox**:
 
@@ -165,6 +184,8 @@ touching any agent.
 
 ## 7. MCP tools under governance (3 minutes)
 
+![Step 7: the tool server, its tools, a blocked tool refused, an allowed tool](media/demo-7-mcp.svg)
+
 | Do | You should see |
 |---|---|
 | AI Gateway portal › **MCP servers** › `learn` | Endpoint `…/default/toolservers/learn/mcp`, allow list `*`, block list `*code_sample*`, rate limit |
@@ -173,6 +194,8 @@ touching any agent.
 **Key message:** MCP tools go through the same gateway, with allow and block lists and per-caller limits.
 
 ## 8. Observability (3 minutes, do it last)
+
+![Step 8: every call of the demo, by caller, alias and outcome](media/demo-8-observability.svg)
 
 | Do | You should see |
 |---|---|
@@ -183,11 +206,13 @@ touching any agent.
 
 ## 9. Automated proof and the test report (2 minutes)
 
+![Step 9: the smoke tests and the report](media/test-and-report.svg)
+
 ```powershell
 ./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment dev
 ```
 
-Expected for dev: `Tests Passed: 17, Failed: 0, Skipped: 1` (the embeddings test is skipped by design), followed by:
+Expected for dev: `Tests Passed: 17, Failed: 0, Skipped: 2`. Skipped by design: the embeddings test (embeddings off) and the live isolation call when your identity is also allowed in prod. Then:
 
 ```
 ==> Test report
@@ -201,7 +226,9 @@ request, with tokens redacted), the HTTP status and the raw response. Give the P
 customer as the acceptance record. No PDF is produced when neither Microsoft Edge nor Google Chrome is installed; open
 the HTML file and print it instead.
 
-### What the 17 tests prove
+### What the tests prove
+
+Numbered as in the report:
 
 | # | Area | Test | Expected result |
 |---|---|---|---|
@@ -212,16 +239,18 @@ the HTML file and print it instead.
 | 5 | Resources | Telemetry export | OpenTelemetry exporter `appinsights` |
 | 6 | Resources | Foundry project connection | Category `ApiManagement` |
 | 7 | Model access | No token | `401` |
-| 8 | Model access | `chat` with an Entra token | `200` with an answer |
+| 8 | Model access | `chat-dev` with an Entra token | `200` with an answer |
 | 9 | Model access | Embeddings | Skipped by design |
 | 10 | Model access | Jailbreak prompt | `400` content filter |
-| 11 | Governance | Token limit | `429` with `Retry-After` |
-| 12 | Governance | Cost budget | `403` |
-| 13 | Governance | Failover | All `200` while the primary throttles |
-| 14 | MCP | Session | `200` to `initialize` |
-| 15 | MCP | Tool names | All `learn_*` |
-| 16 | MCP | Blocked tool | `isError: true` |
-| 17 | MCP | Allowed tool | `200` with results |
+| 11 | Isolation | Roles only on this environment's aliases | No role on another environment's aliases |
+| 12 | Isolation | Call another environment's alias | `403`; skipped when your identity is allowed in both |
+| 13 | Governance | Token limit | `429` with `Retry-After` |
+| 14 | Governance | Cost budget | `403` |
+| 15 | Governance | Failover | All `200` while the primary throttles |
+| 16 | MCP | Session | `200` to `initialize` |
+| 17 | MCP | Tool names | All `learn_*` |
+| 18 | MCP | Blocked tool | `isError: true` |
+| 19 | MCP | Allowed tool | `200` with results |
 
 ## Optional: private network and agent checks on the jumpbox
 
@@ -239,6 +268,6 @@ az login
 | `401` on your own calls | Your token expired: run `az login` and reload `$tok` |
 | No `429` in the token limit step | A counter from an earlier run is still active, or the policy just changed. Wait a minute and run it again |
 | Jumpbox doesn't connect | The VM is stopped: **Start** it and wait 2 minutes |
-| Foundry portal doesn't load on the jumpbox | The firewall rule `jumpbox-portal-browsing` is missing; redeploy the hub (`02-Deploy-Hub.ps1`) |
-| The agent doesn't answer | Its model must be `aigw-ailz-eus2-model-gateway/chat`, not `model-router` |
+| Foundry portal doesn't load on the jumpbox | The firewall rule `jumpbox-portal-browsing` is missing; redeploy the hub: `Deploy-LandingZone.ps1 -Layer connectivity` |
+| The agent doesn't answer | Its model must be `aigw-ailz-eus2-model-gateway/chat-dev`, not `model-router` |
 | Gateway Monitoring is empty | Data takes 2 to 5 minutes; show it last |
