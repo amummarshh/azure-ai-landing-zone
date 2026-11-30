@@ -60,7 +60,7 @@ Copy-Item config/landing-zone.env.example config/landing-zone.env               
 
 | # | Guide | You learn |
 |---|---|---|
-| 0 | [Architecture](docs/00-architecture.md) | Building blocks, the three gateway placements, network layout, deployment layers, security |
+| 0 | [Architecture](docs/00-architecture.md) | A 34-slide animated presentation, building blocks, the three gateway placements, network layout, deployment layers, security |
 | 1 | [Configure](docs/01-configure.md) | The wizard, the YAML file section by section, ready-made examples |
 | 2 | [Prerequisites](docs/02-prerequisites.md) | Subscriptions, roles, tools, resource providers |
 | 3 | [Pre-check](docs/03-precheck.md) | What is validated before deploying; firewall rules for an existing hub |

@@ -9,6 +9,32 @@ The landing zone has four building blocks. You choose how each one is deployed i
 | **Environments** | dev, test, prod. Each has its own spoke, its own Foundry for **models**, its own Foundry for **agents**, and its own data services | Per environment: subscription, region, `new` or `existing` spoke, names, models, limits, features |
 | **Monitoring** | One Log Analytics workspace, Application Insights for the gateway and each environment, workbooks, alerts | New or existing workspace, alert emails |
 
+## Watch: the AI Landing Zone in 34 slides
+
+An animated presentation of this landing zone: what a landing zone is, what an AI landing zone adds, this
+architecture, how a request flows, security and governance, and how to operate it. About 8.5 minutes at normal
+speed (15 seconds per slide).
+
+[![Azure AI Landing Zone slideshow preview](media/ai-landing-zone-slides-preview.svg)](slides/ai-landing-zone-explained.html)
+
+**▶ Open the full slideshow, with speed control:**
+
+- **From the repository:** download [`docs/slides/ai-landing-zone-explained.html`](slides/ai-landing-zone-explained.html)
+  and open it in Edge or Chrome. It is one file and works offline. (GitHub shows the file's code, not the slideshow.)
+
+Controls: **Play / Pause** (space), **Prev / Next** (← →), **speed 0.5× to 2×** (− and +), a **chapter** menu,
+**full screen** (F). The bar under each slide shows the time left. `#slide-12` in the address opens a given slide.
+
+| Chapter | Slides | Covers |
+|---|---|---|
+| 1. What is a landing zone? | 1–5 | The problem, Azure landing zones, platform vs workload landing zones, CAF guidance for AI |
+| 2. What an AI landing zone adds | 6–9 | AI-specific needs, Agent and AI Gateway landing zones, why a gateway, the Azure AI Gateway resource |
+| 3. Our architecture | 10–17 | Big picture, hub, spoke, two Foundry accounts, agent data, dev/prod isolation, the three placements, deployment layers |
+| 4. How a request flows | 18–21 | Agent to gateway, the gateway's checks, private routing to the model, network today and next |
+| 5. Security and governance | 22–27 | Keyless identity, zero trust network, content safety, limits, failover, MCP tools |
+| 6. Operate | 28–32 | Observability, alerts and budgets, the configuration file, the five commands, the smoke tests |
+| 7. Wrap-up | 33–34 | Clean removal, what you get |
+
 ## Two Foundry accounts per environment
 
 | Account | Holds | Who can call it |
