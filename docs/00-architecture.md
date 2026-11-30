@@ -190,12 +190,19 @@ It's documented in the AI Gateway labs, and confirmed by our own deployment.
 So in Placement 1 as deployed today, agent → firewall → gateway uses the gateway's public endpoint because no private
 endpoint exists. The firewall isn't choosing that path; it's the only address there is.
 
-#### Can the customer use the gateway's private endpoint instead?
+#### Can the traffic use the gateway's private endpoint, still through the firewall?
 
-In Azure, **yes, as a preview**. In this landing zone's templates, **not yet for Placement 1** (see the status table
-below).
+Yes. This is the standard Azure pattern for inspecting private endpoint traffic with Azure Firewall in a hub and spoke:
+the firewall stays the inspection point for every call, and the gateway is reached only at its **private IP**, never
+at its public endpoint. The gateway's inbound private endpoint itself is a **preview** in Azure (see the steps below).
 
-How it works in Azure (from lab 18):
+```
+Request:   Agent (snet-agent, spoke) → peering → Azure Firewall (hub) → Gateway private endpoint (private IP, hub)
+           → Gateway → snet-aigw → peering → Foundry private endpoint → Foundry
+Response:  the same way back, through the firewall
+```
+
+How the gateway's private endpoint works in Azure (from lab 18):
 
 1. The customer opens a support request: **Service** *Azure AI Gateway*, **Summary** *Enable private endpoints for
    Azure AI Gateway*. Microsoft then approves `AllowPrivateEndpoints` for the subscription.
@@ -203,40 +210,61 @@ How it works in Azure (from lab 18):
 3. A private DNS zone named after the gateway's host, for example **`privatelink.eastus2-01.ai.gateway.azure.com`**,
    gets the endpoint's record. The lab warns that the zone named in the product docs (`privatelink.azure-api.net`) never
    receives the record, so use the zone the gateway itself reports.
-4. Once every caller resolves the private IP, the gateway's **public network access can be set to Disabled**. The
-   public endpoint then returns 403, and only private-endpoint callers get through.
+4. Once every caller uses the private path, the gateway's **public network access can be set to Disabled**: the public
+   endpoint then returns 403.
 
-Placement 1 with the private endpoint would look like this:
+What the firewall-inspected design needs:
 
-```
-Agent (snet-agent) → peering → Gateway private endpoint (private IP) → Gateway
-                  → snet-aigw → peering → Foundry private endpoint → Foundry
-```
+| # | Requirement | Why |
+|---|---|---|
+| 1 | **Microsoft approval** of `AllowPrivateEndpoints` | There is no gateway private endpoint without it |
+| 2 | The **gateway private endpoint in the hub**, in its own subnet (for example `snet-pe-hub`), not in each spoke | It must sit on the far side of the firewall. In a spoke, the agent would reach it locally and never touch the firewall |
+| 3 | A **specific route on each spoke subnet** (agent, apps, jumpbox): the hub private endpoint subnet → next hop **firewall** | The spoke's default route (`0.0.0.0/0 → firewall`) doesn't catch this traffic: the hub's own range is a more specific route learned from the peering, so without this route the traffic goes straight over the peering and **skips the firewall** |
+| 4 | **Private endpoint network policies for route tables** on the hub endpoint subnet (`privateEndpointNetworkPolicies: RouteTableEnabled`) | Private endpoints add a /32 route that would otherwise override the route in row 3 |
+| 5 | A **firewall application rule** (FQDN-based) allowing the gateway's host name on 443 from the spokes | Application rules always translate the source address (SNAT), so the answer returns to the firewall instead of going straight back to the agent, which the firewall would drop as asymmetric |
+| 6 | The **firewall resolves the gateway's host name to the private IP**: the gateway's private DNS zone linked to the hub, and **DNS proxy** on the firewall | The firewall evaluates FQDN rules with its own DNS lookup |
+| 7 | Optional: **public network access off** on the gateway | Once everything uses the private path, the public endpoint is closed to everyone |
 
-No firewall on the path and no public address; the firewall would only carry the gateway's own side traffic (token
-counters, identity, MCP).
+Compared with today:
+
+| | Today | With the gateway private endpoint through the firewall |
+|---|---|---|
+| Agent → gateway | Agent → firewall → **gateway public endpoint** | Agent → firewall → **gateway private endpoint** |
+| Firewall inspection | ✅ | ✅ (kept) |
+| Traffic leaves the private network | Yes, between the firewall and the gateway | **No** |
+| Gateway → Foundry | Private (`snet-aigw` → peering → Foundry private endpoint) | Same |
+| Gateway side traffic (token counters, identity, MCP) | Through the firewall | Same |
+
+Trade-offs:
+
+- **The firewall is part of every model call.** Size it for that: Standard or Premium in production, not Basic.
+  Firewall cost grows with the traffic it processes.
+- **One more hop of latency**, small compared with a model's response time.
+- **Testable only after Microsoft approves private endpoints** for the subscription.
 
 #### Status in this landing zone's templates
 
 | Piece | Status |
 |---|---|
 | The gateway module can create the inbound private endpoint and its DNS zone | ✅ Written (`infra/modules/gateway-private-endpoint.bicep`) |
-| Config switch `aiGateway.inboundPrivateEndpoint` | ✅ Exists |
+| Config switch `aiGateway.inboundPrivateEndpoint` | ✅ Exists (on/off) |
 | **Wired into the deployment layers** | ❌ **Not yet.** The AI platform layer and the per-environment gateway don't pass the switch through, so setting it has no effect. For hub placement the pre-check warns that it is ignored |
+| Hub private endpoint subnet, spoke routes, network policies, firewall application rule and DNS proxy (rows 2 to 6 above) | ❌ Not yet |
 | Tested end to end | ❌ Not possible until Microsoft approves the feature for the subscription |
 
 #### Planned for Placement 1
 
-- Put a gateway private endpoint in each environment's `snet-pe`, so each spoke reaches the gateway locally.
-  Alternatively, one endpoint in a new private-endpoint subnet in the hub.
-- Create the gateway's private DNS zone in the hub, linked to the hub and every spoke.
-- Drop the firewall rule for `*.ai.gateway.azure.com` from the spokes; it's no longer needed.
-- Add an optional `publicNetworkAccess: Disabled` once the private path is verified.
-- Make the pre-check verify that `AllowPrivateEndpoints` is **Registered** before the switch is allowed.
+- A config value for the inbound path, for example `aiGateway.inboundPrivateEndpoint: hubViaFirewall`, that builds
+  rows 2 to 7 above: the hub private endpoint subnet and the gateway private endpoint in it, the gateway's private DNS
+  zone linked to the hub and every spoke, the route on each spoke subnet to the firewall, route table network policies
+  on the endpoint subnet, the firewall application rule and DNS proxy, and optionally public network access off.
+- The pre-check verifies that `AllowPrivateEndpoints` is **Registered** before the value is allowed, and warns when the
+  firewall SKU is Basic.
+- Smoke tests confirm that the gateway host name resolves to the private IP from the spokes and that calls still pass
+  the firewall (firewall logs).
 
-One caution: also confirm that **Agent Service with network injection uses the private DNS zones linked to its
+One caution: also confirm that **Agent Service with network injection uses the private DNS zones and routes of its
 spoke** when it calls the gateway. That's expected, but only testable after approval.
-
 ## Placement 2: dedicated AI Gateway
 
 Same as placement 1, but the gateway lives in its own subscription and VNet (`snet-aigw` and `snet-pe`), peered to the
@@ -424,8 +452,8 @@ Two separate facts combine:
    firewall lets it out because `*.ai.gateway.azure.com` is on its allow list.
 
 The firewall doesn't send traffic to the gateway on its own: it is the exit door on the agent's way out. With the
-inbound private endpoint, step 1 goes straight over the peering to the gateway's private IP, and steps 2, 7 and 8
-disappear.
+gateway's inbound private endpoint in the hub, the agent's traffic still goes through the firewall, but the firewall
+reaches the gateway at its private IP instead of its public endpoint (see the Placement 1 [Architecture note](#architecture-note)).
 
 ### Why it is designed this way
 
@@ -437,9 +465,11 @@ disappear.
 
 ### When the inbound private endpoint is approved
 
-Set `aiGateway.inboundPrivateEndpoint: true`. The gateway then gets a **private IP** in a private endpoint subnet, and
-a private DNS zone for its host name. Agents call that private IP over the peering, with no firewall and no internet.
-Every arrow becomes private, and you can turn off the gateway's public network access.
+The gateway gets a **private IP** in a private endpoint subnet in the hub, and a private DNS zone for its host name.
+Agents still go through the hub firewall, which now reaches the gateway at that private IP: the firewall keeps
+inspecting every call, nothing leaves the private network, and you can turn off the gateway's public network access.
+The requirements (hub endpoint subnet, spoke routes, network policies, firewall application rule and DNS proxy) are
+in the Placement 1 [Architecture note](#architecture-note).
 
 ### Hardening available today
 
