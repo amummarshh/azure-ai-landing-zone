@@ -61,11 +61,14 @@ environment's aliases.
 
 ### Placement 1: network architecture
 
+Arrows show the direction in which each connection starts; responses return the same way. The AI Gateway's inbound endpoint is public and protected by Microsoft Entra ID (its inbound private endpoint needs Microsoft's approval); its subnet `snet-aigw` carries only the gateway's outbound calls.
+
 ```mermaid
 flowchart TB
+  GWE["AI Gateway endpoint<br/>*.ai.gateway.azure.com<br/>public, Microsoft Entra ID"]
   subgraph HUBV["Hub VNet 10.0.0.0/22 · connectivity subscription"]
     FW["Azure Firewall 10.0.0.4<br/>AzureFirewallSubnet 10.0.0.0/26"]
-    GW["AI Gateway, shared<br/>snet-aigw 10.0.1.0/24"]
+    GW["AI Gateway outbound, shared<br/>snet-aigw 10.0.1.0/24"]
     BAS["Azure Bastion<br/>AzureBastionSubnet 10.0.0.128/26"]
     DNS[("Private DNS zones<br/>privatelink.*")]
   end
@@ -86,8 +89,10 @@ flowchart TB
 
   HUBV <-->|peering| DEVV
   HUBV <-->|peering| PRODV
-  GW <-->|"1 chat-dev"| D_AS
-  GW <-->|"1 chat-prod"| P_AS
+  GWE -.-|same gateway| GW
+  D_AS -->|"1 chat-dev"| FW
+  P_AS -->|"1 chat-prod"| FW
+  FW -->|"1 Entra token"| GWE
   GW -->|"2 private routing"| D_PEM
   GW -->|"2 private routing"| P_PEM
   GW -->|"3 egress: TCP 6380, MCP"| FW
@@ -130,7 +135,7 @@ flowchart TB
   subgraph AIP["AI platform subscription"]
     subgraph GWV["AI Gateway VNet 10.5.0.0/23"]
       subgraph G_GW["snet-aigw 10.5.0.0/24<br/>delegated, private routing"]
-        GW["AI Gateway (shared)<br/>chat-dev / chat-prod"]
+        GW["AI Gateway outbound, shared<br/>chat-dev / chat-prod"]
       end
       subgraph G_PE["snet-pe 10.5.1.0/24"]
         G_PEG["PE AI Gateway inbound<br/>(optional, preview)"]
@@ -164,9 +169,11 @@ flowchart TB
   HUBV <-->|peering| PRODV
   DNS -.-|linked to hub, gateway VNet and spokes| HUBV
 
+  GWE["AI Gateway endpoint<br/>*.ai.gateway.azure.com<br/>public, Microsoft Entra ID"]
+  GWE -.-|same gateway| GW
   D_AS -- "1 chat-dev" --> FW
   P_AS -- "1 chat-prod" --> FW
-  FW -- "1" --> GW
+  FW -- "1 Entra token" --> GWE
   GW -- "2 via hub firewall" --> FW
   FW -- "2 aigw-to-spoke-private-endpoints" --> D_PEM
   FW -- "2" --> P_PEM
@@ -175,7 +182,7 @@ flowchart TB
 
 | # | Flow | Path |
 |---|---|---|
-| 1 | Agent or app calls a model | Spoke → hub firewall → AI Gateway endpoint |
+| 1 | Agent or app calls a model | Spoke → hub firewall → AI Gateway public endpoint (Entra ID) |
 | 2 | Gateway calls the environment's model | `snet-aigw` (route 0.0.0.0/0 to the firewall) → hub firewall → peering → models private endpoint in the spoke. The gateway VNet and the spokes are not peered to each other; the firewall is the only path |
 | 3 | Agent state | Agent Service → private endpoints in the same spoke |
 
@@ -204,7 +211,7 @@ flowchart TB
         D_AS["Agent Service"]
       end
       subgraph D_GW["snet-aigw 10.10.1.0/24<br/>delegated, private routing"]
-        D_GWN["AI Gateway dev<br/>chat / embeddings"]
+        D_GWN["AI Gateway dev, outbound<br/>chat / embeddings"]
       end
       subgraph D_PE["snet-pe 10.10.2.0/24"]
         D_PEM["PE Foundry models dev"]
@@ -216,7 +223,7 @@ flowchart TB
         P_AS["Agent Service"]
       end
       subgraph P_GW["snet-aigw 10.11.1.0/24<br/>delegated, private routing"]
-        P_GWN["AI Gateway prod<br/>chat / embeddings"]
+        P_GWN["AI Gateway prod, outbound<br/>chat / embeddings"]
       end
       subgraph P_PE["snet-pe 10.11.2.0/24"]
         P_PEM["PE Foundry models prod"]
@@ -229,11 +236,15 @@ flowchart TB
   HUBV <-->|peering| PRODV
   DNS -.-|linked to hub and spokes| HUBV
 
+  D_GWE["AI Gateway dev endpoint<br/>public, Microsoft Entra ID"]
+  P_GWE["AI Gateway prod endpoint<br/>public, Microsoft Entra ID"]
+  D_GWE -.-|same gateway| D_GWN
+  P_GWE -.-|same gateway| P_GWN
   D_AS -- "1 chat" --> FW
-  FW -- "1" --> D_GWN
+  FW -- "1" --> D_GWE
   D_GWN -- "2 inside the spoke" --> D_PEM
   P_AS -- "1 chat" --> FW
-  FW -- "1" --> P_GWN
+  FW -- "1" --> P_GWE
   P_GWN -- "2 inside the spoke" --> P_PEM
   D_GWN -- "3 egress" --> FW
   P_GWN -- "3 egress" --> FW
@@ -241,7 +252,7 @@ flowchart TB
 
 | # | Flow | Path |
 |---|---|---|
-| 1 | Agent or app calls a model | Spoke → hub firewall → that environment's own AI Gateway endpoint (alias `chat`) |
+| 1 | Agent or app calls a model | Spoke → hub firewall → that environment's own AI Gateway public endpoint (alias `chat`) |
 | 2 | Gateway calls the model | Spoke `snet-aigw` → models private endpoint in the **same** spoke; never leaves the VNet |
 | 3 | Gateway egress | `snet-aigw` → hub firewall: token counters (TCP 6380), identity, MCP backends |
 
