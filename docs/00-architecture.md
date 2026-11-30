@@ -63,63 +63,39 @@ environment's aliases.
 
 ```mermaid
 flowchart TB
-  subgraph CONN["Connectivity subscription"]
-    subgraph HUBV["Hub VNet 10.0.0.0/22"]
-      subgraph S_FW["AzureFirewallSubnet 10.0.0.0/26"]
-        FW["Azure Firewall<br/>10.0.0.4"]
-      end
-      subgraph S_BAS["AzureBastionSubnet 10.0.0.128/26"]
-        BAS["Azure Bastion"]
-      end
-      subgraph S_GW["snet-aigw 10.0.1.0/24<br/>delegated, private routing"]
-        GW["AI Gateway (shared)<br/>chat-dev / chat-prod"]
-      end
-    end
+  subgraph HUBV["Hub VNet 10.0.0.0/22 · connectivity subscription"]
+    FW["Azure Firewall 10.0.0.4<br/>AzureFirewallSubnet 10.0.0.0/26"]
+    GW["AI Gateway, shared<br/>snet-aigw 10.0.1.0/24"]
+    BAS["Azure Bastion<br/>AzureBastionSubnet 10.0.0.128/26"]
     DNS[("Private DNS zones<br/>privatelink.*")]
   end
 
-  subgraph LZ["Landing zone subscription"]
-    subgraph DEVV["Dev spoke VNet 10.10.0.0/21"]
-      subgraph D_AG["snet-agent 10.10.0.0/24"]
-        D_AS["Agent Service<br/>network injection"]
-      end
-      subgraph D_PE["snet-pe 10.10.2.0/24"]
-        D_PEM["PE Foundry models dev"]
-        D_PEA["PE Foundry agents dev"]
-        D_PED["PE Cosmos DB, AI Search,<br/>Storage, Key Vault"]
-      end
-      subgraph D_JB["snet-jumpbox 10.10.4.192/27"]
-        JB["Jumpbox"]
-      end
-    end
-    subgraph PRODV["Prod spoke VNet 10.11.0.0/21"]
-      subgraph P_AG["snet-agent 10.11.0.0/24"]
-        P_AS["Agent Service<br/>network injection"]
-      end
-      subgraph P_PE["snet-pe 10.11.2.0/24"]
-        P_PEM["PE Foundry models prod"]
-        P_PEA["PE Foundry agents prod"]
-        P_PED["PE Cosmos DB, AI Search,<br/>Storage, Key Vault"]
-      end
-      P_NOJB["No jumpbox in prod<br/>features.jumpbox: false"]
-    end
+  subgraph DEVV["Dev spoke VNet 10.10.0.0/21 · landing zone subscription"]
+    D_AS["Agent Service<br/>snet-agent 10.10.0.0/24"]
+    D_PEM["PE Foundry models dev<br/>snet-pe 10.10.2.0/24"]
+    D_PE["PE Foundry agents, Cosmos DB,<br/>AI Search, Storage, Key Vault<br/>snet-pe 10.10.2.0/24"]
+    JB["Jumpbox<br/>snet-jumpbox 10.10.4.192/27"]
+  end
+
+  subgraph PRODV["Prod spoke VNet 10.11.0.0/21 · landing zone subscription"]
+    P_AS["Agent Service<br/>snet-agent 10.11.0.0/24"]
+    P_PEM["PE Foundry models prod<br/>snet-pe 10.11.2.0/24"]
+    P_PE["PE Foundry agents, Cosmos DB,<br/>AI Search, Storage, Key Vault<br/>snet-pe 10.11.2.0/24"]
+    P_NOJB["No jumpbox<br/>features.jumpbox: false"]
   end
 
   HUBV <-->|peering| DEVV
   HUBV <-->|peering| PRODV
-  DNS -.-|linked to hub and spokes| HUBV
-
-  D_AS -- "1 chat-dev, Entra token" --> FW
-  P_AS -- "1 chat-prod, Entra token" --> FW
-  FW -- "1" --> GW
-  GW -- "2 private routing" --> D_PEM
-  GW -- "2 private routing" --> P_PEM
-  GW -- "3 token counters TCP 6380,<br/>MCP backends" --> FW
-  D_AS -- "4 threads, vectors, files" --> D_PED
-  P_AS -- "4 threads, vectors, files" --> P_PED
-  BAS -- "5 RDP" --> JB
-  JB -- "5 Foundry portal data" --> D_PEA
-  JB -- "5 via hub firewall,<br/>rule jumpbox-to-spokes" --> P_PEA
+  GW <-->|"1 chat-dev"| D_AS
+  GW <-->|"1 chat-prod"| P_AS
+  GW -->|"2 private routing"| D_PEM
+  GW -->|"2 private routing"| P_PEM
+  GW -->|"3 egress: TCP 6380, MCP"| FW
+  D_AS -->|"4 agent state"| D_PE
+  P_AS -->|"4 agent state"| P_PE
+  BAS -->|"5 RDP"| JB
+  JB -->|"5"| D_PE
+  JB -->|"5 via hub firewall"| P_PE
 ```
 
 | # | Flow | Path |
