@@ -1,0 +1,77 @@
+[
+  {
+    "comment": "Get the endpoints from your environment's deployment",
+    "command": "$o = az deployment sub show -n ailz-env-dev --subscription $sub --query properties.outputs -o json | ConvertFrom-Json",
+    "output": ""
+  },
+  {
+    "comment": "",
+    "command": "$endpoint = $o.AI_GATEWAY_MODELS_ENDPOINT.value; $alias = $o.AI_GATEWAY_CHAT_ALIAS.value; $endpoint; $alias",
+    "output": "https://aigw-ailz-k3p9x2a7bq4mz.eastus2-01.ai.gateway.azure.com/default/models/openai/v1\r\nchat-dev"
+  },
+  {
+    "comment": "A Microsoft Entra token for the AI Gateway: no API keys",
+    "command": "$token = az account get-access-token --scope https://ai.gateway.azure.com/.default --query accessToken -o tsv",
+    "output": ""
+  },
+  {
+    "comment": "Call the model by its alias (OpenAI-compatible API; any OpenAI SDK works with base URL = $endpoint)",
+    "command": "$body = @{ model = $alias; messages = @(@{ role = 'user'; content = 'In one sentence: what does an AI gateway do for my app?' }) } | ConvertTo-Json -Depth 5",
+    "output": ""
+  },
+  {
+    "comment": "",
+    "command": "$r = Invoke-RestMethod -Method Post -Uri \"$endpoint/chat/completions\" -Headers @{ Authorization = \"Bearer $token\" } -ContentType application/json -Body $body",
+    "output": ""
+  },
+  {
+    "comment": "",
+    "command": "$r.choices[0].message.content",
+    "output": "An AI gateway is centralized middleware that securely routes and optimizes requests between your app and AI models/APIs—handling authentication, model selection, prompt/response transformations, caching, rate limiting, monitoring/logging, and failover to improve performance, cost, and reliability."
+  },
+  {
+    "comment": "",
+    "command": "$r.usage | Format-List prompt_tokens, completion_tokens, total_tokens",
+    "output": "\r\nprompt_tokens     : 20\r\ncompletion_tokens : 255\r\ntotal_tokens      : 275"
+  },
+  {
+    "comment": "MCP tools: same gateway, same token",
+    "command": "$mcp = $o.AI_GATEWAY_MCP_ENDPOINTS.value.learn; $mcp",
+    "output": "https://aigw-ailz-k3p9x2a7bq4mz.eastus2-01.ai.gateway.azure.com/default/toolservers/learn/mcp"
+  },
+  {
+    "comment": "",
+    "command": "(Invoke-RestMethod -Method Post -Uri $mcp -Headers @{ Authorization = \"Bearer $token\" } -ContentType application/json -Body '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}').result.tools.name",
+    "output": "learn_microsoft_docs_search\r\nlearn_microsoft_code_sample_search\r\nlearn_microsoft_docs_fetch"
+  },
+  {
+    "comment": "",
+    "command": "$call = '{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"learn_microsoft_docs_search\",\"arguments\":{\"query\":\"Azure AI Gateway\"}}}'",
+    "output": ""
+  },
+  {
+    "comment": "",
+    "command": "$res = Invoke-RestMethod -Method Post -Uri $mcp -Headers @{ Authorization = \"Bearer $token\" } -ContentType application/json -Body $call",
+    "output": ""
+  },
+  {
+    "comment": "",
+    "command": "($res.result.content[0].text | ConvertFrom-Json).results | Select-Object -First 3 -ExpandProperty title",
+    "output": "What is AI Gateway?\r\nAI Gateway concepts\r\nAzure skill for Azure AI Gateway"
+  },
+  {
+    "comment": "A blocked tool is listed, but refused when called (blockedTools: *code_sample*)",
+    "command": "$blocked = '{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"learn_microsoft_code_sample_search\",\"arguments\":{\"query\":\"Azure AI Gateway\"}}}'",
+    "output": ""
+  },
+  {
+    "comment": "",
+    "command": "(Invoke-RestMethod -Method Post -Uri $mcp -Headers @{ Authorization = \"Bearer $token\" } -ContentType application/json -Body $blocked).result | Format-List isError, @{ n = 'message'; e = { $_.content[0].text } }",
+    "output": "\r\nisError : True\r\nmessage : Tool 'learn_microsoft_code_sample_search' is blocked by the gateway. Do not retry this tool."
+  },
+  {
+    "comment": "Prompt agents (Foundry portal, from the jumpbox) use the project's gateway connection: model = <connection>/chat-dev",
+    "command": "$o.FOUNDRY_GATEWAY_CONNECTION.value",
+    "output": "aigw-ailz-eus2-model-gateway"
+  }
+]

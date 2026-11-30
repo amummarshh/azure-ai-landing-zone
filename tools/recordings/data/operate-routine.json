@@ -1,0 +1,52 @@
+[
+  {
+    "comment": "After every change: the smoke tests (2 minutes, writes the evidence report)",
+    "command": "./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment dev",
+    "output": "  ...\nTests Passed: 17,  Failed: 0,  Skipped: 2,  Inconclusive: 0,  NotRun: 0\n\n==> Test report\n    OK  Text (Markdown): C:\\azure-ai-landing-zone\\test-results\\smoke-report-20261130-112535.md\n    OK  HTML:            C:\\azure-ai-landing-zone\\test-results\\smoke-report-20261130-112535.html\n    OK  PDF:             C:\\azure-ai-landing-zone\\test-results\\smoke-report-20261130-112535.pdf"
+  },
+  {
+    "comment": "Weekly: the AI Gateway, from the landing zone workspace",
+    "command": "$ws = az monitor log-analytics workspace show -g rg-ailz-monitor-eus2 -n log-ailz-eus2 --subscription $hub --query customerId -o tsv",
+    "output": ""
+  },
+  {
+    "comment": "Top consumers (chargeback, noisy callers)",
+    "command": "$q = \"OTelSpans | where Kind == 'Server' and Name startswith 'POST /default/' | extend Caller = tostring(Attributes['azure.ai_gateway.identity.claims.oid']), Status = toint(Attributes['http.response.status_code']) | where isnotempty(Caller) | summarize Calls = count(), Rejected = countif(Status in (401, 403, 429)) by Caller | top 5 by Calls\"",
+    "output": ""
+  },
+  {
+    "comment": "",
+    "command": "az monitor log-analytics query -w $ws --analytics-query $q --timespan P7D -o table",
+    "output": "Caller                                Calls    Rejected    TableName\r\n------------------------------------  -------  ----------  -------------\r\n3c5e7a91-0000-4000-8000-1b3d5f7a9c1f  143      11          PrimaryResult"
+  },
+  {
+    "comment": "429 and 403 per day (limits and budgets being hit)",
+    "command": "$q = \"OTelSpans | where Kind == 'Server' and Name startswith 'POST /default/' | extend Status = toint(Attributes['http.response.status_code']) | where Status in (403, 429) | summarize Calls = count() by Day = format_datetime(bin(TimeGenerated, 1d), 'yyyy-MM-dd'), Status | order by Day asc\"",
+    "output": ""
+  },
+  {
+    "comment": "",
+    "command": "az monitor log-analytics query -w $ws --analytics-query $q --timespan P7D -o table",
+    "output": "Calls    Day         Status    TableName\r\n-------  ----------  --------  -------------\r\n4        2026-11-29  403       PrimaryResult\r\n3        2026-11-29  429       PrimaryResult\r\n2        2026-11-30  429       PrimaryResult\r\n2        2026-11-30  403       PrimaryResult"
+  },
+  {
+    "comment": "Failovers: calls the gateway retried on another backend",
+    "command": "$q = \"OTelSpans | where Kind == 'Client' and Attributes has 'azure.ai_gateway.routing.backend' | extend Backend = tostring(Attributes['azure.ai_gateway.routing.backend']), Attempt = toint(Attributes['azure.ai_gateway.routing.attempt']) | summarize Calls = count(), Retries = countif(Attempt > 1) by Backend\"",
+    "output": ""
+  },
+  {
+    "comment": "",
+    "command": "az monitor log-analytics query -w $ws --analytics-query $q --timespan P7D -o table",
+    "output": "Backend                      Calls    Retries    TableName\r\n---------------------------  -------  ---------  -------------\r\nfoundry-dev/gpt-5-mini       68       30         PrimaryResult\r\nfoundry-dev/gpt-5-mini-tiny  40       0          PrimaryResult\r\nfoundry-prod/gpt-5-mini      11       0          PrimaryResult"
+  },
+  {
+    "comment": "Monthly: model quota headroom in the region (per subscription)",
+    "command": "az cognitiveservices usage list -l eastus2 --subscription $sub --query \"[?contains(name.value, 'gpt-5-mini')].{Quota:name.value, Used:currentValue, Limit:limit}\" -o table",
+    "output": "Quota                               Used    Limit\r\n----------------------------------  ------  -------\r\nOpenAI.GlobalStandard.gpt-5-mini    101.0   2000.0\r\nOpenAI.DataZoneStandard.gpt-5-mini  100.0   670.0"
+  },
+  {
+    "comment": "Monthly: the landing zone's budgets (one per environment, created when monitoring.alertEmails is set)",
+    "command": "az consumption budget list --subscription $sub --query \"[?starts_with(name, 'budget-ailz')].{Name:name, Amount:amount, Spent:currentSpend.amount}\" -o table",
+    "output": ""
+  }
+]
