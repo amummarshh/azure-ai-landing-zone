@@ -1,0 +1,31 @@
+
+==> Configuration config/landing-zone.yaml
+    OK  Hub: new | AI Gateway: hub | Environments: dev, prod
+    OK  Deploying as User engineer@contoso.com
+
+==> Deploying layer: monitoring (ailz-monitoring in 7f3b2a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b)
+    OK  Layer monitoring deployed
+
+==> Deploying layer: connectivity (ailz-connectivity in 7f3b2a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b)
+    OK  Layer connectivity deployed
+
+==> Deploying layer: platform (ailz-platform in 7f3b2a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b)
+    OK  Layer platform deployed
+
+==> Deploying layer: env-dev (ailz-env-dev in 4a6c8e00-2b3d-4f5a-9c1e-3d5f7a9b1c3e)
+    OK  Layer env-dev deployed
+
+==> Deploying layer: env-prod (ailz-env-prod in 4a6c8e00-2b3d-4f5a-9c1e-3d5f7a9b1c3e)
+    OK  Layer env-prod deployed
+
+==> Deploying layer: insights (ailz-insights in 7f3b2a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b)
+    OK  Layer insights deployed
+
+==> Gateway baseline on aigw-ailz-eus2
+    OK  Gateway scope policies: tokenLimit, requestRateLimit, costLimit, contentSafety
+
+==> OpenTelemetry export to appi-ailz-aigw-eus2
+    OK  Monitoring Metrics Publisher for aigw-ailz-eus2 on managed-appi-ailz-aigw-eus2-dcr
+    OK  aigw-ailz-eus2 sends metrics, logs and traces to Application Insights
+
+Deployment complete. Next: ./scripts/Invoke-SmokeTest.ps1 -Config <file> -Environment <env>

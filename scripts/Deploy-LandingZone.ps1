@@ -44,6 +44,15 @@ if ((& $run 'environments') -and ($envs | Where-Object { [bool](Get-Value $_.fea
 }
 
 $state = Get-LayerState -Plan $plan
+function Stop-PreviewIfNew([string]$LayerName, $Outputs) {
+    # In a preview, later layers are previewed with the outputs of this layer's existing deployment. On a first
+    # deployment there are none yet, so the preview ends here.
+    if ($WhatIf -and -not $Outputs) {
+        Write-Warn "Layer $LayerName isn't deployed yet, so the layers after it can't be previewed (they need its outputs). Deploy it, then preview again."
+        Write-Host "`nWhat-if complete. Nothing was changed." -ForegroundColor Green
+        exit 0
+    }
+}
 
 # ---- 1. Monitoring --------------------------------------------------------------------------------------------
 if (& $run 'monitoring') {
@@ -59,18 +68,21 @@ if (& $run 'monitoring') {
         retentionInDays                 = $plan.monitoring.retentionInDays
         tags                            = $plan.tags
     }
+    Stop-PreviewIfNew 'monitoring' $state.monitoring
 }
 
 # ---- 2. Connectivity ------------------------------------------------------------------------------------------
 if ((& $run 'connectivity') -and $plan.hub.mode -eq 'new') {
     $state.connectivity = Invoke-Layer -Plan $plan -Name 'connectivity' -SubscriptionId $plan.hub.subscriptionId -Location $plan.hub.region `
         -Template "$root/infra/layers/connectivity.bicep" -WhatIf:$WhatIf -Parameters (Get-ConnectivityParameters -Plan $plan -State $state)
+    Stop-PreviewIfNew 'connectivity' $state.connectivity
 }
 
 # ---- 3. Platform ----------------------------------------------------------------------------------------------
 if ((& $run 'platform') -and $plan.gateway.shared) {
     $state.platform = Invoke-Layer -Plan $plan -Name 'platform' -SubscriptionId $plan.gateway.subscriptionId -Location $plan.gateway.region `
         -Template "$root/infra/layers/ai-platform.bicep" -WhatIf:$WhatIf -Parameters (Get-PlatformParameters -Plan $plan -State $state)
+    Stop-PreviewIfNew 'platform' $state.platform
 }
 
 # ---- 4. Environments ------------------------------------------------------------------------------------------
@@ -79,6 +91,7 @@ if (& $run 'environments') {
         $state.environments[$e.name] = Invoke-Layer -Plan $plan -Name "env-$($e.name)" -SubscriptionId $e.subscriptionId -Location $e.region `
             -Template "$root/infra/layers/environment.bicep" -WhatIf:$WhatIf -Secrets $secrets `
             -Parameters (Get-EnvironmentParameters -Plan $plan -Environment $e -State $state -Deployer $deployer)
+        Stop-PreviewIfNew "env-$($e.name)" $state.environments[$e.name]
     }
 }
 

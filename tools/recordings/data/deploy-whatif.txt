@@ -1,0 +1,50 @@
+==> Configuration config/landing-zone.yaml
+    OK  Hub: new | AI Gateway: hub | Environments: dev, prod
+    OK  Deploying as User engineer@contoso.com
+
+==> What-if: monitoring (ailz-monitoring in 7f3b2a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b)
+  ! resourceGroups/rg-ailz-monitor-eus2
+  ! Microsoft.Insights/actionGroups/ag-ailz-eus2
+  ! Microsoft.Insights/components/appi-ailz-aigw-eus2
+  ! Microsoft.OperationalInsights/workspaces/log-ailz-eus2
+Resource changes: 4 to deploy, 13 to ignore.
+
+==> What-if: connectivity (ailz-connectivity in 7f3b2a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b)
+  ! resourceGroups/rg-hub-eus2
+  ! Microsoft.Network/azureFirewalls/afw-hub-eus2
+  ! Microsoft.Network/azureFirewalls/afw-hub-eus2/providers/Microsoft.Insights/diagnosticSettings/to-log-analytics
+  ! Microsoft.Network/bastionHosts/bas-hub-eus2
+  ... 26 more
+Resource changes: 30 to deploy, 54 to ignore.
+
+==> What-if: platform (ailz-platform in 7f3b2a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b)
+  ! resourceGroups/rg-ailz-aigw-eus2
+  ! Microsoft.ApiManagement/aigateways/aigw-ailz-eus2
+  ! Microsoft.ApiManagement/aigateways/aigw-ailz-eus2/workspaces/default/toolServers/learn
+  ! Microsoft.ManagedIdentity/userAssignedIdentities/id-aigw-ailz-eus2-aigw-backend
+  ... 1 more
+Resource changes: 5 to deploy.
+
+==> What-if: env-dev (ailz-env-dev in 4a6c8e00-2b3d-4f5a-9c1e-3d5f7a9b1c3e)
+  + Microsoft.Consumption/budgets/budget-ailz-dev-eus2-ai
+  ! Microsoft.ApiManagement/aigateways/aigw-ailz-eus2/workspaces/default/aliases/chat-dev
+  ! Microsoft.ApiManagement/aigateways/aigw-ailz-eus2/workspaces/default/aliases/embeddings-dev
+  ... 87 more
+Resource changes: 1 to create, 89 to deploy, 12 unsupported, 85 to ignore.
+
+==> What-if: env-prod (ailz-env-prod in 4a6c8e00-2b3d-4f5a-9c1e-3d5f7a9b1c3e)
+  + Microsoft.Consumption/budgets/budget-ailz-prod-eus2-ai
+  ! Microsoft.ApiManagement/aigateways/aigw-ailz-eus2/workspaces/default/aliases/chat-prod
+  ! Microsoft.ApiManagement/aigateways/aigw-ailz-eus2/workspaces/default/aliases/embeddings-prod
+  ... 75 more
+Resource changes: 1 to create, 77 to deploy, 6 unsupported, 83 to ignore.
+
+==> What-if: insights (ailz-insights in 7f3b2a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b)
+  ! Microsoft.Insights/metricAlerts/ailz-foundry-availability-aif-ailz-dev-eus2-models-7kq2d
+  ! Microsoft.Insights/metricAlerts/ailz-foundry-availability-aif-ailz-prod-eus2-models-m4xpe
+  ! Microsoft.Insights/metricAlerts/ailz-foundry-server-errors-aif-ailz-dev-eus2-models-7kq2d
+  ! Microsoft.Insights/metricAlerts/ailz-foundry-server-errors-aif-ailz-prod-eus2-models-m4xpe
+  ... 4 more
+Resource changes: 11 to deploy, 6 to ignore.
+
+What-if complete. Nothing was changed.

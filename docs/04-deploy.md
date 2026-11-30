@@ -14,6 +14,22 @@ If any environment has `features.jumpbox: true`, you're asked for the jumpbox pa
 `$env:AILZ_JUMPBOX_PASSWORD` first). It's passed to Azure through a temporary file that is deleted right after, and is
 never written to `.generated/` or Git.
 
+![Deploying: the -WhatIf preview of every layer, then the deployment](media/deploy.svg)
+
+The animation replays real runs against this landing zone (IDs are fictitious): the `-WhatIf` preview, layer by layer,
+with a few resources and the summary line of each, then the deployment (about an hour in reality, shortened here).
+
+How to read the preview:
+
+| Symbol | Meaning |
+|---|---|
+| `+` create | A new resource will be created. Here: a budget per environment, because an alert email was added |
+| `!` deploy | The resource is in the templates and will be deployed (created or updated). Re-runs show most resources this way |
+| `*` ignore | Exists in Azure but isn't in the templates (for example alerts added by Azure or by policy). Left as is |
+| `x` unsupported | What-if can't predict this resource type (for example the AI Gateway's newest sub-resources). It's still deployed |
+
+On a first deployment, the preview stops after the first layer that doesn't exist yet: the later layers need its
+outputs (for example the Log Analytics workspace ID), which only a real deployment creates.
 ## What happens
 
 | # | Layer | Deployment name | Typical time | Creates |

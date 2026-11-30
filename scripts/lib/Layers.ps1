@@ -11,7 +11,18 @@ function Get-DeployerIdentity {
         $id = Invoke-AzCli ad sp show --id $account.user.name --query id
         return [pscustomobject]@{ id = $id; type = 'ServicePrincipal'; name = $account.user.name }
     }
-    $id = Invoke-AzCli ad signed-in-user show --query id
+    $id = & az ad signed-in-user show --query id -o tsv 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $id) {
+        # Microsoft Graph can refuse a cached token (for example continuous access evaluation:
+        # TokenCreatedWithOutdatedPolicies). The Azure Resource Manager token carries the same object ID (oid).
+        $token = & az account get-access-token --query accessToken -o tsv 2>$null
+        if ($token) {
+            $payload = $token.Split('.')[1].Replace('-', '+').Replace('_', '/'); $payload += '=' * ((4 - $payload.Length % 4) % 4)
+            $id = ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($payload)) | ConvertFrom-Json).oid
+        }
+        if (-not $id) { throw 'Could not read your object ID. Sign in again: az logout; az login --tenant <tenant-id>' }
+        Write-Warn 'Microsoft Graph refused the cached sign-in; using the object ID from your Azure sign-in token. To clear it: az logout; az login.'
+    }
     return [pscustomobject]@{ id = $id; type = 'User'; name = $account.user.name }
 }
 
@@ -78,14 +89,18 @@ function Invoke-Layer {
     try {
         if ($WhatIf) {
             Write-Step "What-if: $Name ($deployment in $SubscriptionId)"
-            & az deployment sub what-if @common --result-format ResourceIdOnly --only-show-errors
+            # Write-Host: show the preview (and let callers capture it) without making it part of this function's return
+            # value, which must be the layer outputs only.
+            & az deployment sub what-if @common --result-format ResourceIdOnly --only-show-errors 2>&1 | ForEach-Object { Write-Host "$_" }
             if ($LASTEXITCODE -ne 0) {
                 Write-Warn 'What-if failed (it can for preview resource types); running preflight validation instead.'
                 & az deployment sub validate @common --only-show-errors -o none
                 if ($LASTEXITCODE -ne 0) { throw "Validation of layer $Name failed." }
                 Write-Ok 'Preflight validation succeeded'
             }
-            return $null
+            # Later layers need this layer's outputs. A preview can't create them, so use the outputs of the existing
+            # deployment when there is one (null on a first deployment: the caller stops the preview there).
+            return Get-LayerOutputs $Plan $Name $SubscriptionId
         }
         Write-Step "Deploying layer: $Name ($deployment in $SubscriptionId)"
         for ($attempt = 1; ; $attempt++) {
