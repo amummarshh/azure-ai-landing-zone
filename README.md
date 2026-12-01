@@ -46,6 +46,8 @@ flowchart LR
 New to it? Start with the **[deployment workflow and decision tree](docs/deployment-workflow.md)**: every decision,
 what must be in place before each step, and an interactive navigator that walks you from design to removal.
 
+[![The deployment decision tree, from design to removal](docs/media/deployment-decision-tree.svg)](docs/deployment-workflow.md)
+
 ```powershell
 git clone https://github.com/<you>/azure-ai-landing-zone.git
 cd azure-ai-landing-zone
