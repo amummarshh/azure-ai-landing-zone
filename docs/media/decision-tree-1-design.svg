@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 610" width="1200" height="610" font-family="Segoe UI, IBM Plex Sans, system-ui, sans-serif">
+<title>Decision tree, part 1: design</title>
+<style>
+.t{font:600 18px 'Segoe UI',sans-serif;fill:#17202e}.tc{font:600 17px Consolas,'Cascadia Mono',monospace;fill:#17202e}
+.s{font:14.5px 'Segoe UI',sans-serif;fill:#46536a}.sc{font:14px Consolas,'Cascadia Mono',monospace;fill:#46536a}
+.tag{font:700 12px 'Segoe UI',sans-serif;letter-spacing:1px}
+.lo{font:italic 15px 'Segoe UI',sans-serif;fill:#a65a0c}.lr{font:600 15px 'Segoe UI',sans-serif;fill:#b3261e}.ly{font:600 15px 'Segoe UI',sans-serif;fill:#2e7d32}
+</style>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6b778c"/></marker>
+<marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#b3261e"/></marker>
+<marker id="o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#b5620f"/></marker>
+</defs>
+<rect width="1200" height="610" fill="#ffffff"/>
+<rect x="370" y="16" width="460" height="54" rx="10" fill="#eceefb" stroke="#4453c4" stroke-width="2.5"/>
+<text x="600" y="49" text-anchor="middle" class="t">Do you already have a hub network?</text>
+<path d="M600 70 L600 92 L200 92 L200 112" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<path d="M600 70 L600 112" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<path d="M600 92 L1000 92 L1000 112" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<rect x="25" y="112" width="350" height="84" rx="12" fill="#ffffff" stroke="#8c95dc" stroke-width="2"/>
+<text x="200" y="140" text-anchor="middle" class="t">new</text>
+<text x="200" y="162" text-anchor="middle" class="s">we deploy hub VNet, firewall,</text>
+<text x="200" y="182" text-anchor="middle" class="s">Bastion and private DNS</text>
+<rect x="425" y="112" width="350" height="84" rx="12" fill="#ffffff" stroke="#8c95dc" stroke-width="2"/>
+<text x="600" y="140" text-anchor="middle" class="t">existing</text>
+<text x="600" y="162" text-anchor="middle" class="s">your hub: we add peerings and</text>
+<text x="600" y="182" text-anchor="middle" class="s">DNS links, never your firewall</text>
+<rect x="825" y="112" width="350" height="84" rx="12" fill="#ffffff" stroke="#8c95dc" stroke-width="2"/>
+<text x="1000" y="140" text-anchor="middle" class="t">none</text>
+<text x="1000" y="162" text-anchor="middle" class="s">each spoke gets its own</text>
+<text x="1000" y="182" text-anchor="middle" class="s">firewall, Bastion and DNS</text>
+<path d="M200 196 L200 218 L600 218 L600 240" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<path d="M600 196 L600 240" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<rect x="370" y="240" width="460" height="54" rx="10" fill="#eceefb" stroke="#4453c4" stroke-width="2.5"/>
+<text x="600" y="273" text-anchor="middle" class="t">Where does the AI Gateway run?</text>
+<path d="M1000 196 L1000 344" fill="none" stroke="#b5620f" stroke-width="2.2" stroke-dasharray="7 5" marker-end="url(#o)"/>
+<text x="1012" y="262" text-anchor="start" class="lo">only option</text>
+<text x="1012" y="282" text-anchor="start" class="lo">without a hub</text>
+<path d="M600 294 L600 318 L200 318 L200 344" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<path d="M600 294 L600 344" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<path d="M600 318 L975 318 L975 344" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<rect x="25" y="344" width="350" height="84" rx="12" fill="#ffffff" stroke="#8c95dc" stroke-width="2"/>
+<text x="200" y="372" text-anchor="middle" class="t">hub (default)</text>
+<text x="200" y="394" text-anchor="middle" class="s">one shared gateway in the hub</text>
+<text x="200" y="414" text-anchor="middle" class="s">aliases chat-dev, chat-prod</text>
+<rect x="425" y="344" width="350" height="84" rx="12" fill="#ffffff" stroke="#8c95dc" stroke-width="2"/>
+<text x="600" y="372" text-anchor="middle" class="t">dedicated</text>
+<text x="600" y="394" text-anchor="middle" class="s">shared, own VNet and subscription</text>
+<text x="600" y="414" text-anchor="middle" class="s">peered to the hub</text>
+<rect x="825" y="344" width="350" height="84" rx="12" fill="#ffffff" stroke="#8c95dc" stroke-width="2"/>
+<text x="1000" y="372" text-anchor="middle" class="t">perEnvironment</text>
+<text x="1000" y="394" text-anchor="middle" class="s">one gateway in each spoke</text>
+<text x="1000" y="414" text-anchor="middle" class="s">aliases chat, embeddings</text>
+<path d="M200 428 L200 470" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<path d="M600 428 L600 470" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<path d="M1000 428 L1000 470" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<rect x="25" y="470" width="1150" height="120" rx="10" fill="#eceefb" stroke="#4453c4" stroke-width="2.5"/>
+<text x="600" y="506" text-anchor="middle" class="t">For each environment: dev · test · prod</text>
+<text x="600" y="528" text-anchor="middle" class="s">spoke: new /21 or your existing VNet  ·  Log Analytics: new or your own workspace</text>
+<text x="600" y="548" text-anchor="middle" class="s">optional: jumpbox · gateway connection · test aliases (dev only) · container registry · Container Apps</text>
+<text x="600" y="568" text-anchor="middle" class="s">then: configure (next slide)</text>
+</svg>

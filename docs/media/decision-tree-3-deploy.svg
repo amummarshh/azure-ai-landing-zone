@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 650" width="1200" height="650" font-family="Segoe UI, IBM Plex Sans, system-ui, sans-serif">
+<title>Decision tree, part 3: deploy, validate and run</title>
+<style>
+.t{font:600 18px 'Segoe UI',sans-serif;fill:#17202e}.tc{font:600 17px Consolas,'Cascadia Mono',monospace;fill:#17202e}
+.s{font:14.5px 'Segoe UI',sans-serif;fill:#46536a}.sc{font:14px Consolas,'Cascadia Mono',monospace;fill:#46536a}
+.tag{font:700 12px 'Segoe UI',sans-serif;letter-spacing:1px}
+.lo{font:italic 15px 'Segoe UI',sans-serif;fill:#a65a0c}.lr{font:600 15px 'Segoe UI',sans-serif;fill:#b3261e}.ly{font:600 15px 'Segoe UI',sans-serif;fill:#2e7d32}
+</style>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6b778c"/></marker>
+<marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#b3261e"/></marker>
+<marker id="o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#b5620f"/></marker>
+</defs>
+<rect width="1200" height="650" fill="#ffffff"/>
+<rect x="25" y="40" width="290" height="90" rx="10" fill="#e2f3f0" stroke="#0b7f72" stroke-width="2.5"/>
+<text x="170" y="71" text-anchor="middle" class="tc">Deploy-LandingZone.ps1</text>
+<text x="170" y="93" text-anchor="middle" class="s">-WhatIf</text>
+<text x="170" y="113" text-anchor="middle" class="s">preview, changes nothing</text>
+<path d="M315 85 L355 85" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<rect x="360" y="40" width="400" height="90" rx="10" fill="#e2f3f0" stroke="#0b7f72" stroke-width="2.5"/>
+<text x="560" y="71" text-anchor="middle" class="tc">Deploy-LandingZone.ps1</text>
+<text x="560" y="93" text-anchor="middle" class="s">monitoring → connectivity → AI platform</text>
+<text x="560" y="113" text-anchor="middle" class="s">→ environments → insights → post-deploy</text>
+<path d="M760 85 L810 85" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<polygon points="950,33 1090,85 950,137 810,85" fill="#e7f0fa" stroke="#2373b8" stroke-width="2.5"/>
+<text x="950" y="91" text-anchor="middle" class="t">Every layer Succeeded?</text>
+<path d="M950 33 L950 14 L560 14 L560 38" fill="none" stroke="#b3261e" stroke-width="2.2"  marker-end="url(#r)"/>
+<text x="965" y="28" text-anchor="start" class="lr">no: fix, deploy again</text>
+<path d="M1090 85 L1160 85 L1160 180 L170 180 L170 210" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<text x="1100" y="72" text-anchor="start" class="ly">yes</text>
+<rect x="25" y="210" width="290" height="96" rx="10" fill="#fbf1e3" stroke="#a65a0c" stroke-width="2.5"/>
+<text x="39" y="230" class="tag" fill="#a65a0c">MUST BE IN PLACE</text>
+<text x="170" y="249" text-anchor="middle" class="t">After deploying</text>
+<text x="170" y="271" text-anchor="middle" class="s">jumpbox password changed</text>
+<text x="170" y="291" text-anchor="middle" class="s">app teams in runtimePrincipals</text>
+<path d="M315 258 L355 258" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<rect x="360" y="213" width="400" height="90" rx="10" fill="#e2f3f0" stroke="#0b7f72" stroke-width="2.5"/>
+<text x="560" y="244" text-anchor="middle" class="tc">Invoke-SmokeTest.ps1</text>
+<text x="560" y="266" text-anchor="middle" class="s">-Environment &lt;env&gt;</text>
+<text x="560" y="286" text-anchor="middle" class="s">identity · isolation · limits · failover · MCP</text>
+<path d="M760 258 L810 258" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<polygon points="950,206 1080,258 950,310 820,258" fill="#e7f0fa" stroke="#2373b8" stroke-width="2.5"/>
+<text x="950" y="264" text-anchor="middle" class="t">Tests passed?</text>
+<path d="M950 310 L950 336 L560 336 L560 305" fill="none" stroke="#b3261e" stroke-width="2.2"  marker-end="url(#r)"/>
+<text x="735" y="356" text-anchor="middle" class="lr">no: fix, run again</text>
+<path d="M1080 258 L1160 258 L1160 398 L880 398" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<text x="1095" y="245" text-anchor="start" class="ly">yes</text>
+<rect x="320" y="370" width="560" height="70" rx="10" fill="#e7f0fa" stroke="#2373b8" stroke-width="2.5"/>
+<text x="600" y="401" text-anchor="middle" class="t">Evidence report: PDF · HTML · Markdown</text>
+<text x="600" y="423" text-anchor="middle" class="s">keep it as the acceptance record</text>
+<path d="M600 440 L600 478 L200 478 L200 500" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<path d="M600 478 L600 500" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<path d="M600 478 L1000 478 L1000 500" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<rect x="25" y="500" width="350" height="110" rx="10" fill="#e2f3f0" stroke="#0b7f72" stroke-width="2.5"/>
+<text x="200" y="541" text-anchor="middle" class="t">Monitor</text>
+<text x="200" y="563" text-anchor="middle" class="s">dashboard · 3 workbooks · 8 alerts</text>
+<text x="200" y="583" text-anchor="middle" class="sc">Deploy-LandingZone.ps1 -Layer insights</text>
+<rect x="425" y="500" width="350" height="110" rx="10" fill="#e2f3f0" stroke="#0b7f72" stroke-width="2.5"/>
+<text x="600" y="541" text-anchor="middle" class="t">Operate (day 2)</text>
+<text x="600" y="563" text-anchor="middle" class="s">edit → pre-check → -WhatIf → deploy</text>
+<text x="600" y="583" text-anchor="middle" class="s">then run the smoke tests again</text>
+<rect x="825" y="500" width="350" height="110" rx="10" fill="#e2f3f0" stroke="#0b7f72" stroke-width="2.5"/>
+<text x="1000" y="541" text-anchor="middle" class="t">Delete</text>
+<text x="1000" y="563" text-anchor="middle" class="sc">Remove-LandingZone.ps1</text>
+<text x="1000" y="583" text-anchor="middle" class="s">-WhatIf · -Environment · -All</text>
+<text x="600" y="638" text-anchor="middle" class="lo">↺ every day 2 change goes back through the configuration</text>
+</svg>

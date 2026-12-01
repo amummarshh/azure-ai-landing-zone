@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 640" width="1200" height="640" font-family="Segoe UI, IBM Plex Sans, system-ui, sans-serif">
+<title>Decision tree, part 2: configure and check</title>
+<style>
+.t{font:600 18px 'Segoe UI',sans-serif;fill:#17202e}.tc{font:600 17px Consolas,'Cascadia Mono',monospace;fill:#17202e}
+.s{font:14.5px 'Segoe UI',sans-serif;fill:#46536a}.sc{font:14px Consolas,'Cascadia Mono',monospace;fill:#46536a}
+.tag{font:700 12px 'Segoe UI',sans-serif;letter-spacing:1px}
+.lo{font:italic 15px 'Segoe UI',sans-serif;fill:#a65a0c}.lr{font:600 15px 'Segoe UI',sans-serif;fill:#b3261e}.ly{font:600 15px 'Segoe UI',sans-serif;fill:#2e7d32}
+</style>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6b778c"/></marker>
+<marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#b3261e"/></marker>
+<marker id="o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#b5620f"/></marker>
+</defs>
+<rect width="1200" height="640" fill="#ffffff"/>
+<rect x="370" y="16" width="460" height="54" rx="10" fill="#eceefb" stroke="#4453c4" stroke-width="2.5"/>
+<text x="600" y="49" text-anchor="middle" class="t">How do you write the configuration?</text>
+<path d="M600 70 L600 92 L200 92 L200 112" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<path d="M600 70 L600 112" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<path d="M600 92 L1000 92 L1000 112" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<rect x="25" y="112" width="350" height="84" rx="12" fill="#ffffff" stroke="#8c95dc" stroke-width="2"/>
+<text x="200" y="140" text-anchor="middle" class="t">wizard</text>
+<text x="200" y="162" text-anchor="middle" class="sc">New-LandingZoneConfig.ps1</text>
+<text x="200" y="182" text-anchor="middle" class="s">answers questions, writes the file</text>
+<rect x="425" y="112" width="350" height="84" rx="12" fill="#ffffff" stroke="#8c95dc" stroke-width="2"/>
+<text x="600" y="140" text-anchor="middle" class="t">full template</text>
+<text x="600" y="162" text-anchor="middle" class="sc">landing-zone.example.yaml</text>
+<text x="600" y="182" text-anchor="middle" class="s">every setting, commented</text>
+<rect x="825" y="112" width="350" height="84" rx="12" fill="#ffffff" stroke="#8c95dc" stroke-width="2"/>
+<text x="1000" y="140" text-anchor="middle" class="t">example</text>
+<text x="1000" y="162" text-anchor="middle" class="s">existing-hub · existing-spoke</text>
+<text x="1000" y="182" text-anchor="middle" class="s">dedicated · per-environment</text>
+<path d="M200 196 L200 214 L1000 214 L1000 196" fill="none" stroke="#6b778c" stroke-width="2.2"  />
+<path d="M600 196 L600 232" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<rect x="280" y="232" width="640" height="54" rx="10" fill="#ffffff" stroke="#46536a" stroke-width="2.5"/>
+<text x="600" y="265" text-anchor="middle" class="tc">config/landing-zone.yaml + config/landing-zone.env</text>
+<path d="M600 286 L600 306 L215 306 L215 330" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<rect x="10" y="330" width="410" height="170" rx="10" fill="#fbf1e3" stroke="#a65a0c" stroke-width="2.5"/>
+<text x="24" y="350" class="tag" fill="#a65a0c">MUST BE IN PLACE</text>
+<text x="215" y="376" text-anchor="middle" class="t">Prerequisites</text>
+<text x="215" y="398" text-anchor="middle" class="s">Owner, or Contributor + RBAC Administrator,</text>
+<text x="215" y="418" text-anchor="middle" class="s">in every subscription</text>
+<text x="215" y="438" text-anchor="middle" class="s">model quota · tools · .env filled in</text>
+<text x="215" y="458" text-anchor="middle" class="s">existing hub: 9 DNS zones, firewall</text>
+<text x="215" y="478" text-anchor="middle" class="s">rules incl. TCP 6380, a free /24</text>
+<path d="M420 382 L470 382" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<rect x="470" y="340" width="340" height="84" rx="10" fill="#e2f3f0" stroke="#0b7f72" stroke-width="2.5"/>
+<text x="640" y="368" text-anchor="middle" class="tc">Initialize-Prerequisites.ps1</text>
+<text x="640" y="390" text-anchor="middle" class="s">tools, sign-in, resource providers</text>
+<text x="640" y="410" text-anchor="middle" class="s">→ "Prerequisites are ready."</text>
+<path d="M640 424 L640 470" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<rect x="470" y="470" width="340" height="84" rx="10" fill="#e2f3f0" stroke="#0b7f72" stroke-width="2.5"/>
+<text x="640" y="498" text-anchor="middle" class="tc">Test-LandingZoneConfig.ps1</text>
+<text x="640" y="520" text-anchor="middle" class="s">the pre-check: validates the file</text>
+<text x="640" y="540" text-anchor="middle" class="s">and Azure, changes nothing</text>
+<path d="M810 512 L880 512" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<polygon points="1015,457 1150,512 1015,567 880,512" fill="#e7f0fa" stroke="#2373b8" stroke-width="2.5"/>
+<text x="1015" y="518" text-anchor="middle" class="t">Pre-check PASSED?</text>
+<path d="M1015 457 L1015 300 L1110 300 L1110 259 L920 259" fill="none" stroke="#b3261e" stroke-width="2.2"  marker-end="url(#r)"/>
+<text x="1027" y="340" text-anchor="start" class="lr">no (XX errors):</text>
+<text x="1027" y="360" text-anchor="start" class="lr">fix the file</text>
+<path d="M1015 567 L1015 610" fill="none" stroke="#6b778c" stroke-width="2.2"  marker-end="url(#a)"/>
+<text x="1030" y="600" text-anchor="start" class="ly">yes: deploy (next slide)</text>
+</svg>
