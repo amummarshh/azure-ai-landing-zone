@@ -43,6 +43,9 @@ flowchart LR
 
 ## Quick start
 
+New to it? Start with the **[deployment workflow and decision tree](docs/deployment-workflow.md)**: every decision,
+what must be in place before each step, and an interactive navigator that walks you from design to removal.
+
 ```powershell
 git clone https://github.com/<you>/azure-ai-landing-zone.git
 cd azure-ai-landing-zone
@@ -60,6 +63,7 @@ Copy-Item config/landing-zone.env.example config/landing-zone.env               
 
 | # | Guide | You learn |
 |---|---|---|
+| | [Deployment workflow](docs/deployment-workflow.md) | The decision tree for the whole deployment, the gate before each step, and the interactive navigator |
 | 0 | [Architecture](docs/00-architecture.md) | A 34-slide animated presentation, building blocks, the three gateway placements, network layout, deployment layers, security |
 | 1 | [Configure](docs/01-configure.md) | The wizard, the YAML file section by section, ready-made examples |
 | 2 | [Prerequisites](docs/02-prerequisites.md) | Subscriptions, roles, tools, resource providers |

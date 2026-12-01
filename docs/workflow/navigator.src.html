@@ -1,0 +1,552 @@
+<title>AI Landing Zone Navigator</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: a stage rail across the top, the current step on the left, "your path" and the generated configuration on the right; a map view of the whole tree */
+:root {
+  --bg: #f5f7fa; --surface: #ffffff; --sunk: #eef1f6; --line: #d6dde8; --fg: #17202e; --fg2: #46536a; --muted: #6b778c;
+  --hub: #4453c4; --hub-bg: #eceefb; --gw: #0b7f72; --gw-bg: #e2f3f0; --dev: #2373b8; --dev-bg: #e7f0fa; --amber: #a65a0c; --amber-bg: #fbf1e3;
+  --ok: #2e7d32; --ok-bg: #e5f3e6; --bad: #b3261e; --bad-bg: #fbe9e7; --code: #1c2330; --code-fg: #dfe6f1;
+  --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; --mono: "IBM Plex Mono", Consolas, "Cascadia Mono", monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #10151e; --surface: #18202c; --sunk: #1f2836; --line: #2f3a4b; --fg: #e7ecf3; --fg2: #b6c1d2; --muted: #8b97aa;
+  --hub: #8d97f0; --hub-bg: #262c52; --gw: #4fc7b6; --gw-bg: #173a36; --dev: #6fb0ec; --dev-bg: #1b3149; --amber: #e6a25c; --amber-bg: #3b2a17;
+  --ok: #74c47a; --ok-bg: #1d3420; --bad: #f08a80; --bad-bg: #3d1f1c; --code: #0b0f15; --code-fg: #dfe6f1; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #10151e; --surface: #18202c; --sunk: #1f2836; --line: #2f3a4b; --fg: #e7ecf3; --fg2: #b6c1d2; --muted: #8b97aa;
+  --hub: #8d97f0; --hub-bg: #262c52; --gw: #4fc7b6; --gw-bg: #173a36; --dev: #6fb0ec; --dev-bg: #1b3149; --amber: #e6a25c; --amber-bg: #3b2a17;
+  --ok: #74c47a; --ok-bg: #1d3420; --bad: #f08a80; --bad-bg: #3d1f1c; --code: #0b0f15; --code-fg: #dfe6f1; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--fg); font: 15px/1.55 var(--sans); margin: 0; padding-block: 20px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)) }
+.wrap { max-width: 1280px; margin: 0 auto; display: grid; gap: 18px }
+h1, h2, h3 { margin: 0; text-wrap: balance; letter-spacing: -0.01em }
+h1 { font-size: 1.55rem; font-weight: 700 }
+h2 { font-size: 1.3rem; font-weight: 650 }
+h3 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600 }
+p { margin: 0 }
+code, .mono { font-family: var(--mono); font-size: 0.88em }
+a { color: var(--dev) }
+button { font: inherit; color: inherit; cursor: pointer }
+button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--dev); outline-offset: 2px }
+
+header.top { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: end; justify-content: space-between }
+header.top .sub { color: var(--fg2); max-width: 70ch; margin-top: 4px }
+.tools { display: flex; gap: 8px; flex-wrap: wrap }
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 7px 13px; font-weight: 500 }
+.btn:hover { border-color: var(--dev) }
+.btn.primary { background: var(--dev); border-color: var(--dev); color: #fff }
+.btn.primary:disabled { opacity: .45; cursor: not-allowed }
+.btn.ghost { background: transparent }
+.btn[aria-pressed="true"] { background: var(--dev-bg); border-color: var(--dev); color: var(--dev) }
+
+/* stage rail */
+.rail { display: grid; grid-template-columns: repeat(9, minmax(104px, 1fr)); gap: 4px; overflow-x: auto; padding-bottom: 2px }
+.stage { position: relative; border: 0; background: var(--sunk); padding: 9px 10px 8px; text-align: left; min-width: 96px; border-radius: 6px }
+.stage .n { font: 500 .72rem var(--mono); color: var(--muted) }
+.stage .t { display: block; font-weight: 600; font-size: .88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.stage .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 0 0 6px 6px; background: transparent }
+.stage.done .bar { background: var(--ok) } .stage.done .n::after { content: "  ✓"; color: var(--ok) }
+.stage.cur { background: var(--dev-bg) } .stage.cur .bar { background: var(--dev) } .stage.cur .t { color: var(--dev) }
+.stage.locked { opacity: .55 }
+
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 18px; align-items: start }
+@media (max-width: 980px) { .main { grid-template-columns: minmax(0, 1fr) } }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 22px 24px; min-width: 0 }
+.step-head { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 6px }
+.kind { font: 600 .7rem var(--sans); text-transform: uppercase; letter-spacing: .08em; padding: 3px 8px; border-radius: 999px }
+.kind.decision { background: var(--hub-bg); color: var(--hub) } .kind.gate { background: var(--amber-bg); color: var(--amber) }
+.kind.action { background: var(--gw-bg); color: var(--gw) } .kind.outcome { background: var(--dev-bg); color: var(--dev) }
+.pos { color: var(--muted); font: .8rem var(--mono) }
+.intro { color: var(--fg2); margin: 8px 0 16px; max-width: 72ch }
+.section { display: grid; gap: 10px; margin-top: 18px }
+
+.opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px }
+.opt { text-align: left; border: 1.5px solid var(--line); background: var(--surface); border-radius: 10px; padding: 13px 14px; display: grid; gap: 6px; align-content: start }
+.opt:hover:not(:disabled) { border-color: var(--dev) }
+.opt .ol { display: flex; gap: 8px; align-items: center; font-weight: 650 }
+.opt .tick { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--line); flex: none; display: grid; place-items: center; font-size: 11px }
+.opt.multi .tick { border-radius: 4px }
+.opt[aria-pressed="true"] { border-color: var(--dev); background: var(--dev-bg) }
+.opt[aria-pressed="true"] .tick { background: var(--dev); border-color: var(--dev); color: #fff }
+.opt[aria-pressed="true"] .tick::after { content: "✓" }
+.opt .when { color: var(--fg2); font-size: .87rem }
+.opt .meta { font-size: .8rem; color: var(--muted) }
+.opt .meta b { color: var(--fg2); font-weight: 600 }
+.opt:disabled { opacity: .5; cursor: not-allowed }
+.opt .why { font-size: .8rem; color: var(--bad) }
+.tag { display: inline-block; font: 600 .68rem var(--sans); letter-spacing: .05em; text-transform: uppercase; padding: 2px 6px; border-radius: 4px; background: var(--gw-bg); color: var(--gw) }
+
+.checks { display: grid; gap: 6px }
+.check { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; align-items: start; padding: 9px 12px; border-radius: 8px; background: var(--sunk); cursor: pointer }
+.check input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--ok) }
+.check .ct { font-weight: 500 } .check .cd { color: var(--fg2); font-size: .86rem }
+.check.on { background: var(--ok-bg) }
+
+.cmd { position: relative; background: var(--code); color: var(--code-fg); border-radius: 8px; padding: 12px 14px; padding-right: 76px; font: .84rem/1.6 var(--mono); white-space: pre; overflow-x: auto }
+.cmd .copy { position: absolute; top: 8px; right: 8px; background: rgba(255,255,255,.1); border: 0; color: var(--code-fg); border-radius: 6px; padding: 3px 9px; font: .75rem var(--sans) }
+.cmd .c { color: #8fa0b8 }
+
+.note { border-radius: 8px; padding: 10px 13px; font-size: .9rem; display: grid; gap: 4px }
+.note.info { background: var(--dev-bg) } .note.warn { background: var(--amber-bg) } .note.bad { background: var(--bad-bg) } .note.good { background: var(--ok-bg) }
+.note b { font-weight: 600 }
+table { border-collapse: collapse; width: 100%; font-size: .88rem }
+.tbl { overflow-x: auto }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top }
+th { font-weight: 600; color: var(--fg2); background: var(--sunk) }
+td.num { font-variant-numeric: tabular-nums; white-space: nowrap }
+
+.nav { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line) }
+.gatemsg { color: var(--amber); font-size: .86rem }
+.doc { font-size: .85rem; color: var(--muted) }
+
+aside { display: grid; gap: 14px; min-width: 0 }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; display: grid; gap: 10px; min-width: 0 }
+.path { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none }
+.path li { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px; font-size: .86rem; padding: 3px 0; border-bottom: 1px dashed var(--line) }
+.path li span:first-child { color: var(--muted) }
+.path li span:last-child { font-weight: 600 }
+.path li.todo span:last-child { color: var(--muted); font-weight: 400; font-style: italic }
+.yaml { background: var(--code); color: var(--code-fg); border-radius: 8px; padding: 12px; font: .76rem/1.5 var(--mono); white-space: pre; overflow: auto; max-height: 420px }
+.yaml .k { color: #9fc3ff } .yaml .c { color: #7f8ea6 } .yaml .v { color: #c9e7b2 }
+.layers { display: grid; gap: 4px; font-size: .86rem }
+.layer { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 4px 0 }
+.layer.off { color: var(--muted); text-decoration: line-through }
+.layer span:last-child { font-variant-numeric: tabular-nums; color: var(--fg2) }
+.total { font-weight: 650; border-top: 1px solid var(--line); padding-top: 6px; display: flex; justify-content: space-between }
+
+/* map */
+.map { display: grid; grid-template-columns: repeat(9, minmax(150px, 1fr)); gap: 10px; overflow-x: auto; padding-bottom: 6px }
+.mcol { display: grid; gap: 6px; align-content: start }
+.mcol h3 { padding: 4px 2px 6px; border-bottom: 2px solid var(--line) }
+.mnode { text-align: left; border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 8px 9px; font-size: .82rem; display: grid; gap: 3px }
+.mnode .mk { font: 600 .62rem var(--sans); text-transform: uppercase; letter-spacing: .06em; color: var(--muted) }
+.mnode .mv { color: var(--fg2); font-size: .76rem }
+.mnode.done { border-color: var(--ok) } .mnode.done .mk::after { content: " ✓"; color: var(--ok) }
+.mnode.cur { border-color: var(--dev); box-shadow: 0 0 0 2px var(--dev-bg) }
+.mnode.skip { opacity: .45; border-style: dashed }
+.mnode:disabled { cursor: not-allowed }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: .82rem; color: var(--fg2) }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px }
+@media (prefers-reduced-motion: no-preference) { .card, .opt, .check, .mnode { transition: border-color .15s, background .15s } }
+</style>
+
+<div class="wrap" id="app">
+  <header class="top">
+    <div>
+      <h1>AI Landing Zone deployment navigator</h1>
+      <p class="sub">Walk the deployment from the first design decision to removal. Each step shows your options, what must be in place before you move on, and the exact command to run. Your answers build a starting configuration on the right.</p>
+    </div>
+    <div class="tools">
+      <button class="btn" id="bMap" aria-pressed="false" type="button">Map of all steps</button>
+      <button class="btn ghost" id="bReset" type="button">Start over</button>
+    </div>
+  </header>
+  <nav class="rail" id="rail" aria-label="Stages"></nav>
+  <section id="mapView" class="card" hidden>
+    <div style="display:grid;gap:12px">
+      <div class="legend"><span><i style="background:var(--hub)"></i>Decision</span><span><i style="background:var(--amber)"></i>Must be in place</span><span><i style="background:var(--gw)"></i>Run</span><span><i style="background:var(--dev)"></i>Check the result</span><span>Dashed: not needed for your choices</span></div>
+      <div class="map" id="map"></div>
+    </div>
+  </section>
+  <div class="main" id="stepView">
+    <article class="card" id="step" aria-live="polite"></article>
+    <aside>
+      <div class="panel"><h3>Your path</h3><ul class="path" id="path"></ul></div>
+      <div class="panel"><h3>Deployment layers for your choices</h3><div class="layers" id="layers"></div></div>
+      <div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3>Starting configuration</h3><button class="btn" id="bCopyYaml" type="button" style="padding:3px 10px;font-size:.8rem">Copy</button></div>
+        <pre class="yaml" id="yaml"></pre>
+        <p class="doc">A skeleton for <code>config/landing-zone.yaml</code>. Replace the values in angle brackets; IDs come from <code>config/landing-zone.env</code>.</p></div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(() => {
+const DOC_BASE = document.documentElement.dataset.docbase || '';   // set to "../" in the repository copy
+const KEY = 'ailz-navigator-v1';
+const CFG = 'config/landing-zone.yaml';
+const S = { ans: {}, checks: {}, cur: 'hub', seen: ['hub'] };
+try { const saved = JSON.parse(localStorage.getItem(KEY) || 'null'); if (saved && saved.ans) Object.assign(S, saved); } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+const A = S.ans;
+const has = (k, v) => Array.isArray(A[k]) && A[k].includes(v);
+const envs = () => (A.envs && A.envs.length ? A.envs : []);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+const STAGES = [['design', 'Design'], ['configure', 'Configure'], ['prereq', 'Prerequisites'], ['precheck', 'Pre-check'], ['deploy', 'Deploy'], ['validate', 'Validate'], ['monitor', 'Monitor'], ['operate', 'Operate'], ['delete', 'Delete']];
+
+const doc = (path, label) => DOC_BASE ? `<a href="${DOC_BASE}${path}">${esc(label || path)}</a>` : `<code>docs/${esc(path)}</code>`;
+
+// ---------------------------------------------------------------- steps
+const STEPS = [
+ { id: 'hub', stage: 'design', kind: 'decision', key: 'hub', title: 'Do you already have a hub network?',
+   intro: 'The hub holds connectivity: the VNet, Azure Firewall for egress control, Azure Bastion, and the privatelink.* DNS zones that every private endpoint uses.',
+   options: [
+     { v: 'new', label: 'New: deploy a hub for me', when: 'You have no hub yet, or want a dedicated hub for AI.', meta: ['<b>Deploys</b> hub VNet, firewall with all rules, Bastion, 9 DNS zones, gateway subnet', '<b>You enter</b> connectivity subscription, region, a /22 that overlaps nothing, firewall SKU'] },
+     { v: 'existing', label: 'Existing: use my hub', when: 'Your network team already runs a hub with a firewall and the privatelink.* zones.', meta: ['<b>Deploys</b> only peerings, DNS zone links, and the gateway subnet in your hub. Your firewall is never changed', '<b>You enter</b> hub VNet ID, region, address space, firewall private IP, DNS zones resource group'] },
+     { v: 'none', label: 'None: no hub', when: 'A proof of concept or an isolated environment.', meta: ['<b>Deploys</b> a firewall, Bastion and DNS zones inside each environment\'s spoke', '<b>Limits</b> the gateway placement to one gateway per environment'] } ],
+   doc: ['01-configure.md', 'Configure: 1. Hub'] },
+
+ { id: 'placement', stage: 'design', kind: 'decision', key: 'placement', title: 'Where should the AI Gateway run?',
+   intro: 'The AI Gateway is the single entry point for every model and MCP tool: identity, token, request and cost limits, routing, failover, content safety and telemetry.',
+   options: [
+     { v: 'hub', label: 'Hub (default)', when: 'One shared gateway for every environment, managed with the hub.', meta: ['<b>Isolation</b> by aliases (chat-dev, chat-prod) and roles scoped to each alias', '<b>Needs</b> a hub (new or existing); with an existing hub, a free /24 in it'], off: () => A.hub === 'none' && 'Needs a hub. You chose no hub.' },
+     { v: 'dedicated', label: 'Dedicated', when: 'An AI platform team owns the gateway separately from the network team.', meta: ['<b>Runs</b> in its own VNet and subscription, peered to the hub', '<b>Needs</b> a hub, a subscription and a /23 (or an existing VNet with a free subnet)'], off: () => A.hub === 'none' && 'Needs a hub. You chose no hub.' },
+     { v: 'perEnvironment', label: 'Per environment', when: 'The strongest separation between environments, or no hub.', meta: ['<b>Runs</b> one gateway in each spoke, with plain aliases chat and embeddings', '<b>Cost</b> one gateway, policy set and telemetry per environment'] } ],
+   doc: ['00-architecture.md', 'Architecture: the three placements'] },
+
+ { id: 'envs', stage: 'design', kind: 'decision', key: 'envs', multi: true, title: 'Which environments do you need?',
+   intro: 'Each environment gets its own spoke, its own Foundry for models (only the gateway can call it), its own Foundry for agents, and its own data services. Dev and prod never share a Foundry account.',
+   options: [
+     { v: 'dev', label: 'dev', when: 'Where app teams build and the governance tests run.', meta: ['<b>Default spoke</b> 10.10.0.0/21'] },
+     { v: 'test', label: 'test', when: 'A pre-production stage between dev and prod.', meta: ['<b>Spoke</b> any free /21, for example 10.12.0.0/21'] },
+     { v: 'prod', label: 'prod', when: 'Production workloads. Test aliases stay off here.', meta: ['<b>Default spoke</b> 10.11.0.0/21'] } ],
+   min: 1, note: () => envs().length > 1 ? { cls: 'info', t: '<b>Quota is shared.</b> Environments in the same subscription and region share model quota; the pre-check adds them up.' } : null,
+   doc: ['01-configure.md', 'Configure: 4. Environments'] },
+
+ { id: 'spoke', stage: 'design', kind: 'decision', key: 'spoke', title: 'Do the environments get new networks, or use VNets you already have?',
+   intro: 'You can mix per environment in the file; pick the main pattern here.',
+   options: [
+     { v: 'new', label: 'New spoke per environment', when: 'Each environment gets a fresh network.', meta: ['<b>You enter</b> one /21 per environment; subnets are carved for you (agent, gateway, private endpoints, apps, jumpbox)'] },
+     { v: 'existing', label: 'Existing VNet', when: 'Environments must live in VNets you already have.', meta: ['<b>We add</b> only the subnets you ask for, and optionally the peering and DNS links', '<b>You need</b> an agent subnet (/24, delegated to Microsoft.App/environments) and a private endpoint subnet (/26+)'] } ],
+   doc: ['01-configure.md', 'Configure: the spoke network'] },
+
+ { id: 'monitoring', stage: 'design', kind: 'decision', key: 'monitoring', title: 'Do you already have a Log Analytics workspace?',
+   intro: 'Everything the landing zone emits goes to one workspace: gateway telemetry, Foundry, data services and firewall logs. The dashboard, workbooks and alerts sit on top of it.',
+   options: [
+     { v: 'new', label: 'Create one (default)', when: 'No central workspace yet, or you want a dedicated one.', meta: ['<b>Deploys</b> Log Analytics, Application Insights for the gateway, an alert action group'] },
+     { v: 'existing', label: 'Use my workspace', when: 'Your platform team runs a central workspace.', meta: ['<b>You enter</b> its resource ID. It is never deleted by the landing zone'] } ],
+   note: () => ({ cls: 'warn', t: '<b>Alert emails matter.</b> Without at least one address in monitoring.alertEmails, no Azure budgets are created.' }),
+   doc: ['06-monitor.md', 'Monitor'] },
+
+ { id: 'features', stage: 'design', kind: 'decision', key: 'features', multi: true, title: 'Which optional features do you want?',
+   intro: 'Turn each one on or off per environment. Nothing here is required to deploy.',
+   options: [
+     { v: 'jumpbox', label: 'Jumpbox', when: 'A Windows VM in the spoke, reached through Bastion, to use private resources and the Foundry portal.', meta: ['<b>Asks</b> for a password at deployment; never stored in the file'] },
+     { v: 'gatewayConnection', label: 'Gateway connection for agents', when: 'Connects the Foundry project to the gateway, so prompt agents use gateway models.', meta: ['<b>Status</b> an Emerging feature'] },
+     { v: 'testAliases', label: 'Test aliases (dev only)', when: 'Tiny-limit aliases the smoke tests use to prove token limits, budgets and failover.', meta: ['<b>Never</b> in production; the pre-check refuses them in prod'] },
+     { v: 'containerRegistry', label: 'Container registry', when: 'A private registry for workload images.', meta: [] },
+     { v: 'containerApps', label: 'Container Apps environment', when: 'A private environment to run workloads.', meta: [] } ],
+   min: 0, doc: ['01-configure.md', 'Configure: optional features'] },
+
+ { id: 'method', stage: 'configure', kind: 'decision', key: 'method', title: 'How do you want to create the configuration file?',
+   intro: () => `Every script reads <code>${CFG}</code>. Create it the way that suits you.` + (exampleFor() ? ` For your choices, the closest example is <code>${exampleFor()}</code>.` : ''),
+   options: [
+     { v: 'wizard', label: 'The wizard', when: 'Answer questions section by section; defaults in brackets.', meta: ['<b>Run</b> ./scripts/New-LandingZoneConfig.ps1'] },
+     { v: 'template', label: 'The full template', when: 'See every setting with a comment and decide each one.', meta: ['<b>Copy</b> config/landing-zone.example.yaml'] },
+     { v: 'example', label: 'An example', when: 'Start from the scenario closest to yours, with fewer lines.', meta: [], metaFn: () => [exampleFor() ? `<b>Use</b> ${exampleFor()}` : '<b>Note</b> no example matches new hub + hub placement + new spokes; use the template'] } ],
+   doc: ['01-configure.md', 'Configure'] },
+
+ { id: 'write', stage: 'configure', kind: 'gate', title: 'Fill in the configuration',
+   intro: 'Write the file, then confirm each value your choices need. The schema gives you autocomplete and red underlines in VS Code (YAML extension).',
+   cmd: () => A.method === 'wizard' ? 'az login --tenant <tenant-id>\n./scripts/New-LandingZoneConfig.ps1' : A.method === 'example' && exampleFor() ? `Copy-Item config/examples/${exampleFor()} ${CFG}\ncode ${CFG}` : `Copy-Item config/landing-zone.example.yaml ${CFG}\ncode ${CFG}`,
+   checks: () => requiredValues(), doc: ['01-configure.md', 'Configure: section by section'] },
+
+ { id: 'env', stage: 'prereq', kind: 'gate', title: 'Accounts, roles and tools',
+   intro: 'These must be true before any script can succeed.',
+   checks: () => [
+     { t: 'Subscriptions exist', d: subscriptionsText() },
+     { t: 'You have Owner, or Contributor + Role Based Access Control Administrator, in every one of them', d: 'The landing zone creates role assignments; Contributor alone is not enough.' },
+     { t: 'Model quota is available', d: 'Enough for the models of every environment in the same subscription and region (they share quota).' },
+     { t: 'You know the Microsoft Entra object IDs of the groups or users who get access', d: 'access.runtimePrincipals per environment. Prefer groups.' },
+     { t: 'PowerShell 7.4+, Azure CLI 2.70+ and Git are installed', d: 'winget install Microsoft.PowerShell · Microsoft.AzureCLI · Git.Git' },
+     { t: 'config/landing-zone.env is filled in', d: 'Tenant and subscription IDs, your object ID and the alert email. Git ignores this file; every script loads it.' },
+     ...(A.hub === 'existing' ? [
+       { t: 'Your hub has all 9 privatelink.* DNS zones', d: 'In the resource group you give as privateDnsZonesResourceGroupId.' },
+       { t: 'Your firewall allows the landing zone\'s egress', d: 'From every spoke and the gateway subnet: Azure service tags on 443, TCP 6380 to AzureCloud (gateway token counters), the FQDN list, NTP, jumpbox rules (the table above).' }] : []),
+     ...(A.hub === 'existing' && A.placement === 'hub' ? [{ t: 'A free /24 (at least /27) in your hub for the gateway subnet', d: 'aiGateway.hub.subnetAddressPrefix' }] : []),
+     ...(A.spoke === 'existing' ? [{ t: 'Your VNets have room for the subnets the landing zone adds', d: 'Agent /24 delegated to Microsoft.App/environments; private endpoints /26 or larger; jumpbox and gateway subnets if used.' }] : []) ],
+   extra: () => A.hub === 'existing' ? fwTable() : '', doc: ['02-prerequisites.md', 'Prerequisites'] },
+
+ { id: 'prereq', stage: 'prereq', kind: 'action', title: 'Run the prerequisites script',
+   intro: 'It checks the tools, confirms you are signed in to the tenant in the configuration, installs Bicep, the aigateway CLI extension and the PowerShell modules, and registers 17 resource providers in every subscription the configuration names. It is safe to run again.',
+   cmd: () => `git clone https://github.com/<you>/azure-ai-landing-zone.git\ncd azure-ai-landing-zone\naz login --tenant <tenant-id>\n./scripts/Initialize-Prerequisites.ps1 -Config ${CFG}`,
+   checks: () => [{ t: 'The script ends with "Prerequisites are ready."' }], doc: ['02-prerequisites.md', 'Prerequisites: step 3'] },
+
+ { id: 'precheck', stage: 'precheck', kind: 'outcome', key: 'precheck', title: 'Run the pre-check',
+   intro: 'The pre-check validates the file and your Azure environment before anything is created. It changes nothing. Run it after every change to the configuration.',
+   cmd: () => `./scripts/Test-LandingZoneConfig.ps1 -Config ${CFG}\n<c># file only, offline or in a pull request:</c>\n./scripts/Test-LandingZoneConfig.ps1 -Config ${CFG} -SkipAzureChecks`,
+   options: [
+     { v: 'passed', label: 'Pre-check PASSED', when: 'No XX errors. Warnings (!!) reviewed.', meta: ['<b>Next</b> preview the deployment'] },
+     { v: 'errors', label: 'It reports errors (XX)', when: 'Fix them in the file and run it again.', meta: ['<b>Next</b> the fixes for the common errors'] } ],
+   extra: () => A.precheck === 'errors' ? `<div class="tbl"><table><tr><th>Error</th><th>Fix</th></tr>
+     <tr><td>Address overlap</td><td>Change the addressSpace of one of the ranges</td></tr>
+     <tr><td>needs N, only M free</td><td>Lower capacity in foundry.models, or request quota in the Foundry portal</td></tr>
+     <tr><td>VM size ... is restricted</td><td>Set jumpbox.vmSize to another size, or use another region</td></tr>
+     <tr><td>you need Owner, or Contributor plus ...</td><td>Ask for the role on that subscription</td></tr>
+     <tr><td>Private DNS zones missing</td><td>Create the listed zones in your hub's DNS resource group</td></tr>
+     <tr><td>hub none needs perEnvironment</td><td>Set aiGateway.placement: perEnvironment</td></tr></table></div>` : '',
+   next: () => A.precheck === 'errors' ? 'write' : 'preview', nextLabel: () => A.precheck === 'errors' ? 'Back to the configuration' : null,
+   doc: ['03-precheck.md', 'Pre-check'] },
+
+ { id: 'preview', stage: 'deploy', kind: 'action', title: 'Preview the deployment',
+   intro: 'The -WhatIf preview shows what each layer would create or change. It changes nothing. On a first deployment it stops after the first layer that doesn\'t exist yet, because later layers need its outputs.',
+   cmd: () => `./scripts/Deploy-LandingZone.ps1 -Config ${CFG} -WhatIf`,
+   extra: () => `<div class="tbl"><table><tr><th>Symbol</th><th>Meaning</th></tr><tr><td><code>+</code> create</td><td>A new resource will be created</td></tr><tr><td><code>!</code> deploy</td><td>In the templates; created or updated</td></tr><tr><td><code>*</code> ignore</td><td>Exists in Azure but not in the templates; left as is</td></tr><tr><td><code>x</code> unsupported</td><td>What-if can't predict it (newest AI Gateway types); still deployed</td></tr></table></div>`,
+   checks: () => [{ t: 'I reviewed the preview and the changes are what I expect' }], doc: ['04-deploy.md', 'Deploy: preview'] },
+
+ { id: 'deploy', stage: 'deploy', kind: 'outcome', key: 'deploy', title: 'Deploy',
+   intro: () => `One command deploys every layer your configuration needs, in order. For your choices that is ${layerPlan().filter(l => l.on).length} layers, about ${timeRange()}.` + (has('features', 'jumpbox') ? ' You are asked for the jumpbox password; it is passed through a temporary file and never written to disk or Git.' : ''),
+   cmd: () => `./scripts/Deploy-LandingZone.ps1 -Config ${CFG}\n<c># later, one environment or some layers only:</c>\n./scripts/Deploy-LandingZone.ps1 -Config ${CFG} -Environment ${envs()[0] || 'dev'} -Layer environments,postdeploy`,
+   options: [
+     { v: 'ok', label: 'Every layer Succeeded', when: 'az deployment sub list shows Succeeded for each layer.', meta: ['<b>Next</b> after-deployment tasks'] },
+     { v: 'failed', label: 'A layer failed', when: 'Find the cause, fix it, deploy again. Every layer is idempotent.', meta: ['<b>Next</b> the common causes'] } ],
+   extra: () => A.deploy === 'failed' ? `<div class="note bad"><b>Find the error</b><span>az deployment operation sub list -n &lt;deployment&gt; --subscription &lt;sub&gt; --query "[?properties.provisioningState=='Failed'].properties.statusMessage"</span></div>
+     <div class="tbl"><table><tr><th>Symptom</th><th>Fix</th></tr>
+     <tr><td>SkuNotAvailable for the jumpbox</td><td>Another jumpbox.vmSize or region</td></tr>
+     <tr><td>InsufficientResourcesAvailable on AI Search</td><td>Set data.searchLocation to a nearby region</td></tr>
+     <tr><td>InsufficientQuota on a model</td><td>Lower capacity, or request quota</td></tr>
+     <tr><td>What-if InternalServerError</td><td>Nothing to do: the script falls back to preflight validation</td></tr>
+     <tr><td>Telemetry step times out</td><td>Run -Layer postdeploy again a few minutes later</td></tr>
+     <tr><td>A new role assignment not applied yet</td><td>The script retries the layer once after two minutes; run it again if needed</td></tr></table></div>` : '',
+   next: () => A.deploy === 'failed' ? 'deploy' : 'after', nextLabel: () => A.deploy === 'failed' ? 'I fixed it: deploy again' : null, resetOnNext: () => A.deploy === 'failed' ? 'deploy' : null,
+   doc: ['04-deploy.md', 'Deploy'] },
+
+ { id: 'after', stage: 'deploy', kind: 'gate', title: 'After the first deployment',
+   intro: 'Three housekeeping tasks before handing the environment to anyone.',
+   checks: () => [
+     ...(has('features', 'jumpbox') ? [{ t: 'Changed the jumpbox password', d: 'Azure portal › the VM › Reset password' }] : []),
+     { t: 'App teams\' groups are in access.runtimePrincipals', d: 'Then deploy that environment again: -Environment <env> -Layer environments' },
+     { t: 'Deployment outputs are noted', d: 'az deployment sub show -n <workload>-env-<env> --query properties.outputs' } ],
+   doc: ['04-deploy.md', 'Deploy: after the first deployment'] },
+
+ { id: 'tests', stage: 'validate', kind: 'outcome', key: 'tests', title: 'Run the smoke tests',
+   intro: () => `Run them for each environment (${envs().join(', ') || 'dev'}) as a user listed in that environment's access.runtimePrincipals. They call the gateway with your Entra token and read Azure Resource Manager, so they work from your own machine.` + (has('features', 'testAliases') ? ' Governance tests (token limit 429, cost budget 403, failover) run where test aliases are on.' : ' Test aliases are off, so the governance tests are skipped and the report says so.'),
+   cmd: () => envs().map(e => `./scripts/Invoke-SmokeTest.ps1 -Config ${CFG} -Environment ${e}`).join('\n') || `./scripts/Invoke-SmokeTest.ps1 -Config ${CFG} -Environment dev`,
+   options: [
+     { v: 'pass', label: 'All passed (skips are by design)', when: 'For dev with test aliases: 17 passed, 0 failed, 2 skipped.', meta: ['<b>Next</b> the evidence report'] },
+     { v: 'fail', label: 'Some tests failed', when: 'The report shows the exact request and the raw response for each step.', meta: ['<b>Next</b> the common causes'] } ],
+   extra: () => A.tests === 'fail' ? `<div class="tbl"><table><tr><th>Symptom</th><th>Fix</th></tr>
+     <tr><td>Token limits never return 429 (cost limits work)</td><td>Allow TCP 6380 to AzureCloud from the gateway subnet</td></tr>
+     <tr><td>403 on your own calls</td><td>Add yourself to runtimePrincipals; check the alias; az login again</td></tr>
+     <tr><td>Unauthorized ... missing Data.All scope</td><td>Request a token for https://ai.gateway.azure.com/.default</td></tr>
+     <tr><td>Project "No access" in the portal</td><td>Wait 5–10 minutes after the role is granted, sign out and in</td></tr></table></div>` : '',
+   next: () => A.tests === 'fail' ? 'tests' : 'report', nextLabel: () => A.tests === 'fail' ? 'I fixed it: run the tests again' : null, resetOnNext: () => A.tests === 'fail' ? 'tests' : null,
+   doc: ['05-test-and-report.md', 'Test and report'] },
+
+ { id: 'report', stage: 'validate', kind: 'gate', title: 'Keep the evidence report',
+   intro: 'Every run writes the report to test-results/ as Markdown, HTML, PDF (when Edge or Chrome is installed) and JUnit XML. For every test: the expected result, PASS/FAIL/SKIP, and each step with the exact command or HTTP request (tokens redacted) and the raw response.',
+   checks: () => [{ t: 'The PDF (or Markdown) report is saved as the acceptance record', d: 'test-results/ is not committed to Git: it contains subscription and endpoint names.' },
+     ...(has('features', 'jumpbox') ? [{ t: 'Optional: private network and prompt agent tests ran on the jumpbox', d: 'tests/private/Test-PrivateNetwork.ps1 and Test-PromptAgent.ps1' }] : [])],
+   doc: ['05-test-and-report.md', 'The test report'] },
+
+ { id: 'monitor', stage: 'monitor', kind: 'gate', title: 'Open the dashboard and check the alerts',
+   intro: 'The insights layer deployed the AI Landing Zone - Monitoring dashboard (Foundry, AI Gateway, firewall), three workbooks and eight alerts. Run the insights layer again after adding an environment.',
+   cmd: () => `./scripts/Deploy-LandingZone.ps1 -Config ${CFG} -Layer insights`,
+   checks: () => [
+     { t: 'The dashboard opens: Azure portal › Dashboard › AI Landing Zone - Monitoring', d: 'Viewers need Reader on the monitoring resource group and Log Analytics Reader on the workspace.' },
+     { t: 'The "Denied from the AI Gateway subnet" tile is empty', d: 'A row means the gateway is missing a dependency; allow it in the firewall.' },
+     { t: 'Alert emails arrive at monitoring.alertEmails', d: 'Firewall denies, Foundry errors and throttling, availability, rejected gateway calls, budgets.' } ],
+   doc: ['06-monitor.md', 'Monitor'] },
+
+ { id: 'operate', stage: 'operate', kind: 'decision', key: 'change', title: 'Day 2: what do you want to change?',
+   intro: 'Every change follows the same loop: edit the file, pre-check, preview with -WhatIf, deploy only what changed. Pick a change to see what to edit and what to run.',
+   options: () => CHANGES().map(c =>({ v: c.v, label: c.label, when: c.edit, meta: [`<b>Run</b> ${esc(c.run)}`] })),
+   extra: () => { const c = CHANGES().find(x => x.v === A.change); return c ? `<div class="note good"><b>${esc(c.label)}</b><span>1. Edit <code>${esc(c.edit)}</code></span><span>2. ./scripts/Test-LandingZoneConfig.ps1 -Config ${CFG}</span><span>3. ./scripts/Deploy-LandingZone.ps1 -Config ${CFG} ${esc(c.run)} -WhatIf, then without -WhatIf</span><span>4. ./scripts/Invoke-SmokeTest.ps1 -Config ${CFG} -Environment &lt;env&gt;</span></div>` : ''; },
+   optional: true, doc: ['07-operate.md', 'Operate'] },
+
+ { id: 'delete', stage: 'delete', kind: 'decision', key: 'remove', title: 'Remove an environment, or everything',
+   intro: 'Remove-LandingZone.ps1 lists everything it will remove and asks for confirmation. It purges the Foundry accounts and waits for the agent subnet to be released before deleting the network: 20 to 45 minutes.',
+   options: [
+     { v: 'preview', label: 'Preview only', when: 'List what would be removed. Deletes nothing.', meta: ['<b>Add</b> -WhatIf'] },
+     { v: 'env', label: 'One environment', when: 'The shared gateway and the hub stay.', meta: ['<b>Use</b> -Environment dev'] },
+     { v: 'all', label: 'Everything', when: 'All environments, then the shared gateway, the new hub and monitoring.', meta: ['<b>Use</b> -All'] } ],
+   cmd: () => A.remove === 'all' ? `./scripts/Remove-LandingZone.ps1 -Config ${CFG} -All -WhatIf\n./scripts/Remove-LandingZone.ps1 -Config ${CFG} -All` : A.remove === 'env' ? `./scripts/Remove-LandingZone.ps1 -Config ${CFG} -Environment ${envs()[0] || 'dev'} -WhatIf\n./scripts/Remove-LandingZone.ps1 -Config ${CFG} -Environment ${envs()[0] || 'dev'}` : `./scripts/Remove-LandingZone.ps1 -Config ${CFG} -Environment ${envs()[0] || 'dev'} -WhatIf`,
+   note: () => ({ cls: 'info', t: '<b>Never deleted:</b> ' + keptList() }), optional: true, last: true, doc: ['08-delete.md', 'Delete'] },
+];
+function CHANGES() { return [
+  { v: 'access', label: 'Give an app team access', edit: 'environments.<env>.access.runtimePrincipals', run: '-Environment <env> -Layer environments' },
+  { v: 'limits', label: 'Change limits or budgets', edit: 'environments.<env>.governance or aiGateway.baseline', run: '-Environment <env> -Layer environments (or -Layer platform,postdeploy)' },
+  { v: 'capacity', label: 'Add model capacity', edit: 'environments.<env>.foundry.models.<model>.capacity', run: '-Environment <env> -Layer environments' },
+  { v: 'model', label: 'Change the model behind chat', edit: 'environments.<env>.foundry.models.primary', run: '-Environment <env> -Layer environments' },
+  { v: 'mcp', label: 'Add an MCP server', edit: 'aiGateway.mcpServers', run: A.placement === 'perEnvironment' ? '-Layer environments' : '-Layer platform' },
+  { v: 'addenv', label: 'Add an environment', edit: 'environments.test.enabled: true, and its spoke range', run: '-Environment test -Layer environments,postdeploy' + (A.hub === 'new' ? ' (and -Layer connectivity)' : '') },
+  { v: 'ipfilter', label: 'Turn on the gateway IP filter', edit: 'aiGateway.baseline.allowedClientCidrs (include the hub firewall public IP)', run: '-Layer platform,postdeploy' } ]; }
+
+// ---------------------------------------------------------------- derived values
+function exampleFor() {
+  if (A.hub === 'existing' && A.spoke === 'existing') return 'existing-spoke.yaml';
+  if (A.hub === 'existing') return 'existing-hub.yaml';
+  if (A.placement === 'dedicated') return 'dedicated-gateway.yaml';
+  if (A.placement === 'perEnvironment') return 'per-environment-gateway.yaml';
+  return '';
+}
+function subscriptionsText() {
+  const s = [];
+  if (A.hub === 'new' || A.placement === 'hub') s.push('connectivity (hub' + (A.placement === 'hub' ? ' and gateway' : '') + ')');
+  if (A.placement === 'dedicated') s.push('AI platform (dedicated gateway)');
+  s.push('landing zone subscription(s) for ' + (envs().join(', ') || 'your environments'));
+  return 'The ones your configuration names: ' + s.join('; ') + '. Several can be the same subscription.';
+}
+function requiredValues() {
+  const r = [{ t: 'tenantId and workload (2 to 6 lowercase letters or digits)', d: 'The workload name is in every resource name.' }];
+  if (A.hub === 'new') r.push({ t: 'hub.new: subscriptionId, region, addressSpace (/22, no overlap), firewall.sku', d: 'Basic for dev and test; Standard or Premium for production.' });
+  if (A.hub === 'existing') r.push({ t: 'hub.existing: vnetId, region, addressSpace, firewallPrivateIp, privateDnsZonesResourceGroupId', d: 'az network vnet show -g <rg> -n <vnet> --query id -o tsv' });
+  if (A.hub === 'none') r.push({ t: 'hub.mode: none', d: 'Nothing else in this section.' });
+  if (A.placement === 'hub') r.push({ t: 'aiGateway.placement: hub' + (A.hub === 'existing' ? ', with a free /24 in hub.subnetAddressPrefix' : ', subnetAddressPrefix: auto'), d: 'Gateway name max 24 characters (auto is fine).' });
+  if (A.placement === 'dedicated') r.push({ t: 'aiGateway.dedicated: subscriptionId, region, network (new /23, or existing vnetId + free subnet)', d: 'The gateway VNet is peered to the hub.' });
+  if (A.placement === 'perEnvironment') r.push({ t: 'aiGateway.placement: perEnvironment', d: 'Each spoke hosts its gateway in snet-aigw.' });
+  r.push({ t: 'aiGateway.baseline limits', d: 'Tokens and requests per minute per caller, dollars per caller per day, content safety severity.' });
+  r.push({ t: 'monitoring.alertEmails' + (A.monitoring === 'existing' ? ' and existingLogAnalyticsWorkspaceId' : ''), d: 'Without an email no budgets are created.' });
+  for (const e of envs()) r.push({ t: `environments.${e}: subscriptionId, region, spoke (${A.spoke === 'existing' ? 'vnetId, addressSpace, subnets' : 'addressSpace /21'}), models capacity, governance, access.runtimePrincipals`, d: e === 'prod' ? 'features.testAliases must be false in prod.' : 'Model capacity is in thousands of tokens per minute and must fit your quota.' });
+  return r;
+}
+function layerPlan() {
+  const n = Math.max(1, envs().length);
+  return [
+    { name: 'Monitoring', on: true, t: [2, 2] },
+    { name: 'Connectivity (new hub)', on: A.hub === 'new', t: [10, 15] },
+    { name: 'AI platform (shared gateway)', on: A.placement === 'hub' || A.placement === 'dedicated', t: [3, 5] },
+    { name: `Environment × ${n}`, on: true, t: [25 * n, 40 * n] },
+    { name: 'Insights', on: true, t: [2, 2] },
+    { name: 'Post-deployment (per gateway)', on: true, t: [3, 10] } ];
+}
+function timeRange() { const on = layerPlan().filter(l => l.on); const a = on.reduce((s, l) => s + l.t[0], 0), b = on.reduce((s, l) => s + l.t[1], 0); return `${a}–${b} minutes`; }
+function keptList() {
+  const k = [];
+  if (A.hub === 'existing') k.push('your hub VNet and firewall, your DNS zones');
+  if (A.spoke === 'existing') k.push('your spoke VNets and their own subnets');
+  if (A.monitoring === 'existing') k.push('your Log Analytics workspace');
+  return (k.length ? k.join('; ') + '. ' : '') + 'Anything marked existing in the configuration; only what the landing zone added there is removed.';
+}
+function fwTable() {
+  return `<div class="tbl"><table><tr><th>Rule</th><th>Port</th><th>Destination</th></tr>
+  <tr><td>Azure services</td><td>TCP 443</td><td>AzureCloud, AzureActiveDirectory, AzureFrontDoor.FirstParty</td></tr>
+  <tr><td>AI Gateway token counters</td><td>TCP 6380</td><td>AzureCloud (without it, token limits never return 429)</td></tr>
+  <tr><td>FQDNs</td><td>443 / 80</td><td>learn.microsoft.com, *.ai.gateway.azure.com, mcr.microsoft.com, sign-in and management endpoints</td></tr>
+  <tr><td>NTP</td><td>UDP 123</td><td>Any</td></tr>
+  <tr><td>Jumpbox portal browsing</td><td>443 / 80</td><td>Foundry and Azure portals, from the jumpbox subnet only</td></tr>
+  <tr><td>Jumpbox to spokes</td><td>443, 3389</td><td>Every spoke range</td></tr>
+  ${A.placement === 'dedicated' ? '<tr><td>Dedicated gateway to spokes</td><td>TCP 443</td><td>Every spoke range</td></tr>' : ''}</table></div>`;
+}
+
+// ---------------------------------------------------------------- generated YAML
+function yaml() {
+  const L = [], k = (ind, key, val, cmt) => L.push(`${' '.repeat(ind)}<span class="k">${key}:</span>${val !== undefined ? ' <span class="v">' + esc(val) + '</span>' : ''}${cmt ? ' <span class="c"># ' + esc(cmt) + '</span>' : ''}`);
+  k(0, 'tenantId', '${env:AILZ_TENANT_ID}'); k(0, 'workload', 'ailz', 'your short name');
+  k(0, 'hub');
+  if (!A.hub) L.push('  <span class="c"># choose: new | existing | none</span>');
+  else { k(2, 'mode', A.hub);
+    if (A.hub === 'new') { k(2, 'new'); k(4, 'subscriptionId', '${env:AILZ_HUB_SUBSCRIPTION_ID}'); k(4, 'region', 'eastus2'); k(4, 'addressSpace', '10.0.0.0/22'); k(4, 'firewall', '{ name: auto, sku: Standard }'); k(4, 'bastion', '{ name: auto, sku: Basic }'); }
+    if (A.hub === 'existing') { k(2, 'existing'); k(4, 'vnetId', '<your hub VNet resource ID>'); k(4, 'region', '<hub region>'); k(4, 'addressSpace', '<hub range>'); k(4, 'firewallPrivateIp', '<firewall private IP>'); k(4, 'privateDnsZonesResourceGroupId', '<DNS zones resource group ID>'); } }
+  k(0, 'aiGateway');
+  if (!A.placement) L.push('  <span class="c"># choose: hub | dedicated | perEnvironment</span>');
+  else { k(2, 'placement', A.placement);
+    if (A.placement === 'hub') { k(2, 'hub'); k(4, 'subnetName', 'snet-aigw'); k(4, 'subnetAddressPrefix', A.hub === 'existing' ? '<free /24 in your hub>' : 'auto'); }
+    if (A.placement === 'dedicated') { k(2, 'dedicated'); k(4, 'subscriptionId', '${env:AILZ_AI_PLATFORM_SUBSCRIPTION_ID}'); k(4, 'region', 'eastus2'); k(4, 'network', '{ mode: new, addressSpace: 10.5.0.0/23 }'); }
+    k(2, 'baseline'); k(4, 'tokensPerMinutePerCaller', '50000'); k(4, 'requestsPerMinutePerCaller', '300'); k(4, 'costPerCallerPerDay', '"20"', 'US dollars'); k(4, 'contentSafetySeverity', 'Medium'); }
+  k(0, 'monitoring'); k(2, 'existingLogAnalyticsWorkspaceId', A.monitoring === 'existing' ? '<workspace resource ID>' : '""'); k(2, 'alertEmails', '[ ${env:AILZ_ALERT_EMAIL} ]', 'needed for budgets');
+  k(0, 'environments');
+  const ranges = { dev: '10.10.0.0/21', test: '10.12.0.0/21', prod: '10.11.0.0/21' };
+  for (const e of ['dev', 'test', 'prod']) {
+    k(2, e);
+    if (!has('envs', e)) { k(4, 'enabled', 'false'); continue; }
+    k(4, 'enabled', 'true'); k(4, 'subscriptionId', '${env:AILZ_CORP_SUBSCRIPTION_ID}'); k(4, 'region', 'eastus2');
+    k(4, 'spoke');
+    if (A.spoke === 'existing') { k(6, 'mode', 'existing'); k(6, 'existing'); k(8, 'vnetId', `<your ${e} VNet ID>`); k(8, 'addressSpace', '<its range>'); k(8, 'subnets', '{ agent: { addressPrefix: <free /24> }, privateEndpoints: { id: <subnet ID> } }'); }
+    else { k(6, 'mode', 'new'); k(6, 'addressSpace', ranges[e]); }
+    k(4, 'access'); k(6, 'runtimePrincipals', '[ { objectId: ${env:AILZ_OPERATOR_OBJECT_ID}, type: User } ]');
+    const f = A.features || [];
+    k(4, 'features', `{ jumpbox: ${f.includes('jumpbox')}, gatewayConnection: ${f.includes('gatewayConnection')}, testAliases: ${f.includes('testAliases') && e !== 'prod'}, containerRegistry: ${f.includes('containerRegistry')}, containerAppsEnvironment: ${f.includes('containerApps')} }`);
+  }
+  return L.join('\n');
+}
+
+// ---------------------------------------------------------------- state helpers
+const byId = id => STEPS.find(s => s.id === id);
+const idx = id => STEPS.findIndex(s => s.id === id);
+const val = (f, d) => typeof f === 'function' ? f() : (f === undefined ? d : f);
+function answered(st) {
+  if (st.key) {
+    const v = A[st.key];
+    if (st.multi) { if ((v || []).length < (st.min ?? 1)) return false; }
+    else if (!v && !st.optional) return false;
+  }
+  const cs = st.checks ? st.checks() : [];
+  const got = S.checks[st.id] || {};
+  return cs.every((c, i) => got[i]);
+}
+function gateMessage(st) {
+  if (st.key && !st.multi && !A[st.key] && !st.optional) return st.kind === 'outcome' ? 'Choose the result you got.' : 'Choose an option to continue.';
+  if (st.key && st.multi && (A[st.key] || []).length < (st.min ?? 1)) return 'Choose at least one.';
+  const cs = st.checks ? st.checks() : [], got = S.checks[st.id] || {};
+  const left = cs.filter((c, i) => !got[i]).length;
+  return left ? `${left} item${left > 1 ? 's' : ''} to confirm before you continue.` : '';
+}
+function nextOf(st) { const n = st.next && st.next(); if (n) return n; const i = idx(st.id); return STEPS[i + 1] ? STEPS[i + 1].id : null; }
+function stageStatus(sid) {
+  const steps = STEPS.filter(s => s.stage === sid);
+  if (steps.some(s => s.id === S.cur)) return 'cur';
+  if (steps.every(s => S.seen.includes(s.id) && answered(s)) && !steps.some(s => idx(s.id) > idx(S.cur))) return 'done';
+  if (steps.every(s => S.seen.includes(s.id) && answered(s))) return 'done';
+  return S.seen.some(id => byId(id).stage === sid) ? '' : 'locked';
+}
+function go(id) { S.cur = id; if (!S.seen.includes(id)) S.seen.push(id); save(); render(); try { history.replaceState(null, '', '#' + id); } catch (e) {} document.getElementById('step').scrollIntoView({ block: 'nearest' }); }
+function reachable(id) { return S.seen.includes(id); }
+function invalidate() {   // keep answers consistent with constraints
+  if (A.hub === 'none' && A.placement && A.placement !== 'perEnvironment') delete A.placement;
+}
+
+// ---------------------------------------------------------------- render
+const KIND = { decision: 'Decision', gate: 'Must be in place', action: 'Run', outcome: 'Check the result' };
+function render() {
+  invalidate();
+  const st = byId(S.cur) || STEPS[0];
+  // rail
+  document.getElementById('rail').innerHTML = STAGES.map(([id, name], i) => { const cls = stageStatus(id); const first = STEPS.find(s => s.stage === id);
+    return `<button class="stage ${cls}" type="button" data-go="${first.id}" ${reachable(first.id) ? '' : 'disabled'} aria-current="${cls === 'cur' ? 'step' : 'false'}"><span class="n">${String(i + 1).padStart(2, '0')}</span><span class="t">${name}</span><span class="bar"></span></button>`; }).join('');
+  // step
+  const stepsInStage = STEPS.filter(s => s.stage === st.stage), pos = stepsInStage.indexOf(st) + 1;
+  let h = `<div class="step-head"><span class="kind ${st.kind}">${KIND[st.kind]}</span><span class="pos">${STAGES.find(x => x[0] === st.stage)[1]} · step ${pos} of ${stepsInStage.length}</span></div>
+    <h2>${esc(val(st.title))}</h2><p class="intro">${val(st.intro)}</p>`;
+  if (st.options) {
+    const opts = val(st.options);
+    h += `<div class="section"><h3>${st.kind === 'outcome' ? 'What did you get?' : st.multi ? 'Choose all that apply' : 'Your options'}</h3><div class="opts">` + opts.map(o => {
+      const off = o.off && o.off(); const sel = st.multi ? has(st.key, o.v) : A[st.key] === o.v; const meta = o.metaFn ? o.metaFn() : o.meta;
+      return `<button type="button" class="opt ${st.multi ? 'multi' : ''}" data-opt="${o.v}" aria-pressed="${sel}" ${off ? 'disabled' : ''}>
+        <span class="ol"><span class="tick"></span>${esc(o.label)}</span><span class="when">${esc(o.when)}</span>${(meta || []).map(m => `<span class="meta">${m}</span>`).join('')}${off ? `<span class="why">${esc(off)}</span>` : ''}</button>`; }).join('') + '</div></div>';
+  }
+  const note = st.note && st.note(); if (note) h += `<div class="section"><div class="note ${note.cls}">${note.t}</div></div>`;
+  if (st.cmd) { const c = st.cmd(); h += `<div class="section"><h3>Run</h3><div class="cmd"><button class="copy" type="button" data-copy>Copy</button><span class="txt">${esc(c).replace(/&lt;c&gt;(.*?)&lt;\/c&gt;/g, '<span class="c">$1</span>')}</span></div></div>`; }
+  const ex = st.extra && st.extra(); if (ex) h += `<div class="section">${ex}</div>`;
+  const cs = st.checks ? st.checks() : [];
+  if (cs.length) { const got = S.checks[st.id] || {};
+    h += `<div class="section"><h3>${st.kind === 'action' ? 'Confirm the result' : 'Before you continue'}</h3><div class="checks">` + cs.map((c, i) => `<label class="check ${got[i] ? 'on' : ''}" for="ck-${st.id}-${i}"><input type="checkbox" id="ck-${st.id}-${i}" data-check="${i}" ${got[i] ? 'checked' : ''}><span><span class="ct">${esc(c.t)}</span>${c.d ? `<br><span class="cd">${esc(c.d)}</span>` : ''}</span></label>`).join('') + '</div></div>'; }
+  const ok = answered(st), nxt = nextOf(st), prevId = S.seen[S.seen.indexOf(st.id) - 1] || (STEPS[idx(st.id) - 1] || {}).id;
+  h += `<div class="nav"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" type="button" id="bBack" ${idx(st.id) === 0 ? 'disabled' : ''}>Back</button><span class="doc">Guide: ${doc(st.doc[0], st.doc[1])}</span></div>
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">${ok ? '' : `<span class="gatemsg">${gateMessage(st)}</span>`}${st.last ? `<span class="doc">End of the workflow.</span>` : `<button class="btn primary" type="button" id="bNext" ${ok ? '' : 'disabled'}>${esc((st.nextLabel && st.nextLabel()) || 'Next: ' + (byId(nxt) ? val(byId(nxt).title) : ''))}</button>`}</div></div>`;
+  const el = document.getElementById('step'); el.innerHTML = h;
+  // events
+  el.querySelectorAll('[data-opt]').forEach(b => b.onclick = () => { const v = b.dataset.opt;
+    if (st.multi) { const a = new Set(A[st.key] || []); a.has(v) ? a.delete(v) : a.add(v); A[st.key] = [...a]; } else A[st.key] = (st.optional && A[st.key] === v) ? undefined : v;
+    save(); render(); });
+  el.querySelectorAll('[data-check]').forEach(c => c.onchange = () => { (S.checks[st.id] = S.checks[st.id] || {})[c.dataset.check] = c.checked; save(); render(); });
+  const cp = el.querySelector('[data-copy]'); if (cp) cp.onclick = () => copyText(el.querySelector('.cmd .txt').textContent, cp);
+  const bn = document.getElementById('bNext'); if (bn) bn.onclick = () => { const r = st.resetOnNext && st.resetOnNext(); if (r) { delete A[byId(r).key]; } go(nxt); };
+  document.getElementById('bBack').onclick = () => { const i = S.seen.indexOf(st.id); go(i > 0 ? S.seen[i - 1] : STEPS[Math.max(0, idx(st.id) - 1)].id); };
+  // side panels
+  const P = [['Hub', A.hub], ['AI Gateway', A.placement], ['Environments', envs().join(', ')], ['Spokes', A.spoke], ['Workspace', A.monitoring], ['Features', (A.features || []).join(', ') || (S.seen.includes('features') ? 'none' : '')], ['Configure with', A.method && (A.method === 'example' ? (exampleFor() || 'template') : A.method)], ['Pre-check', A.precheck === 'passed' ? 'passed' : A.precheck === 'errors' ? 'fixing errors' : ''], ['Deployment', A.deploy === 'ok' ? 'succeeded' : ''], ['Smoke tests', A.tests === 'pass' ? 'passed' : '']];
+  document.getElementById('path').innerHTML = P.map(([k, v]) => `<li class="${v ? '' : 'todo'}"><span>${k}</span><span>${esc(v || 'not decided')}</span></li>`).join('');
+  document.getElementById('layers').innerHTML = layerPlan().map(l => `<div class="layer ${l.on ? '' : 'off'}"><span>${esc(l.name)}</span><span>${l.on ? (l.t[0] === l.t[1] ? l.t[0] : l.t[0] + '–' + l.t[1]) + ' min' : 'not deployed'}</span></div>`).join('') + `<div class="total"><span>Total</span><span>${timeRange()}</span></div>`;
+  document.getElementById('yaml').innerHTML = yaml();
+  // map
+  document.getElementById('map').innerHTML = STAGES.map(([sid, name], i) => `<div class="mcol"><h3>${String(i + 1).padStart(2, '0')} ${name}</h3>` + STEPS.filter(s => s.stage === sid).map(s => {
+    const cls = [s.id === S.cur ? 'cur' : '', S.seen.includes(s.id) && answered(s) && s.id !== S.cur ? 'done' : ''].join(' ');
+    const v = s.key ? (Array.isArray(A[s.key]) ? A[s.key].join(', ') : A[s.key]) : '';
+    return `<button type="button" class="mnode ${cls}" data-go="${s.id}" ${reachable(s.id) ? '' : 'disabled'}><span class="mk" style="color:var(--${{ decision: 'hub', gate: 'amber', action: 'gw', outcome: 'dev' }[s.kind]})">${KIND[s.kind]}</span><span>${esc(val(s.title))}</span>${v ? `<span class="mv">${esc(v)}</span>` : ''}</button>`; }).join('') + '</div>').join('');
+  document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { if (reachable(b.dataset.go)) { go(b.dataset.go); showMap(false); } });
+}
+function copyText(t, btn) { const done = () => { btn.textContent = 'Copied'; setTimeout(() => btn.textContent = 'Copy', 1500); };
+  try { navigator.clipboard.writeText(t).then(done, () => sel()); } catch (e) { sel(); }
+  function sel() { const r = document.createRange(); r.selectNodeContents(btn.parentElement); const s = getSelection(); s.removeAllRanges(); s.addRange(r); btn.textContent = 'Press Ctrl+C'; } }
+function showMap(on) { document.getElementById('mapView').hidden = !on; document.getElementById('bMap').setAttribute('aria-pressed', on); }
+document.getElementById('bMap').onclick = () => showMap(document.getElementById('mapView').hidden);
+document.getElementById('bReset').onclick = () => { for (const k of Object.keys(A)) delete A[k]; S.checks = {}; S.seen = ['hub']; S.cur = 'hub'; save(); showMap(false); render(); };
+document.getElementById('bCopyYaml').onclick = e => copyText(document.getElementById('yaml').textContent, e.currentTarget);
+const fromHash = () => { const h = location.hash.slice(1); if (h && byId(h) && reachable(h)) { S.cur = h; } };
+window.addEventListener('hashchange', () => { fromHash(); render(); });
+fromHash(); render();
+})();
+</script>
