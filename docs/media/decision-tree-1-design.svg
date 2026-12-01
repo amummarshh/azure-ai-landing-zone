@@ -58,5 +58,5 @@
 <text x="600" y="506" text-anchor="middle" class="t">For each environment: dev · test · prod</text>
 <text x="600" y="528" text-anchor="middle" class="s">spoke: new /21 or your existing VNet  ·  Log Analytics: new or your own workspace</text>
 <text x="600" y="548" text-anchor="middle" class="s">optional: jumpbox · gateway connection · test aliases (dev only) · container registry · Container Apps</text>
-<text x="600" y="568" text-anchor="middle" class="s">then: configure (next slide)</text>
+<text x="600" y="568" text-anchor="middle" class="s">then: prerequisites and configuration (next slide)</text>
 </svg>

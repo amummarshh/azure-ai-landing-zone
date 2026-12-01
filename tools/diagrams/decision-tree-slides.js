@@ -68,29 +68,29 @@ ${out.join('\n')}
   k.box(600, 344, 350, 84, 'option', 'dedicated', ['shared, own VNet and subscription', 'peered to the hub']);
   k.box(1000, 344, 350, 84, 'option', 'perEnvironment', ['one gateway in each spoke', 'aliases chat, embeddings']);
   k.line([[200, 428], [200, 470]]); k.line([[600, 428], [600, 470]]); k.line([[1000, 428], [1000, 470]]);
-  k.box(600, 470, 1150, 120, 'decision', 'For each environment: dev · test · prod', ['spoke: new /21 or your existing VNet  ·  Log Analytics: new or your own workspace', 'optional: jumpbox · gateway connection · test aliases (dev only) · container registry · Container Apps', 'then: configure (next slide)']);
+  k.box(600, 470, 1150, 120, 'decision', 'For each environment: dev · test · prod', ['spoke: new /21 or your existing VNet  ·  Log Analytics: new or your own workspace', 'optional: jumpbox · gateway connection · test aliases (dev only) · container registry · Container Apps', 'then: prerequisites and configuration (next slide)']);
   k.write('decision-tree-1-design.svg', 'Decision tree, part 1: design'); }
 
-// ---------------------------------------------------------------- 2: configure and check
-{ const k = canvas(1200, 640);
-  k.box(600, 16, 460, 54, 'decision', 'How do you write the configuration?');
-  k.line([[600, 70], [600, 92], [200, 92], [200, 112]]); k.line([[600, 70], [600, 112]]); k.line([[600, 92], [1000, 92], [1000, 112]]);
-  k.box(200, 112, 350, 84, 'option', 'wizard', ['New-LandingZoneConfig.ps1', 'answers questions, writes the file']);
-  k.box(600, 112, 350, 84, 'option', 'full template', ['landing-zone.example.yaml', 'every setting, commented']);
-  k.box(1000, 112, 350, 84, 'option', 'example', ['existing-hub · existing-spoke', 'dedicated · per-environment']);
-  k.line([[200, 196], [200, 214], [1000, 214], [1000, 196]], { arrow: false }); k.line([[600, 196], [600, 232]]);
-  k.box(600, 232, 640, 54, 'file', 'config/landing-zone.yaml + config/landing-zone.env');
-  k.line([[600, 286], [600, 306], [215, 306], [215, 330]]);
-  k.box(215, 330, 410, 170, 'gate', 'Prerequisites', ['Owner, or Contributor + RBAC Administrator,', 'in every subscription', 'model quota · tools · .env filled in', 'existing hub: 9 DNS zones, firewall', 'rules incl. TCP 6380, a free /24'], { tag: 'MUST BE IN PLACE' });
-  k.line([[420, 382], [470, 382]]);
-  k.box(640, 340, 340, 84, 'run', 'Initialize-Prerequisites.ps1', ['tools, sign-in, resource providers', '→ "Prerequisites are ready."']);
-  k.line([[640, 424], [640, 470]]);
-  k.box(640, 470, 340, 84, 'run', 'Test-LandingZoneConfig.ps1', ['the pre-check: validates the file', 'and Azure, changes nothing']);
-  k.line([[810, 512], [880, 512]]);
-  k.diamond(1015, 512, 270, 110, 'Pre-check PASSED?');
-  k.line([[1015, 457], [1015, 300], [1110, 300], [1110, 259], [920, 259]], { color: '#b3261e', marker: 'r' }); k.label(1027, 340, 'no (XX errors):', 'lr'); k.label(1027, 360, 'fix the file', 'lr');
-  k.line([[1015, 567], [1015, 610]]); k.label(1030, 600, 'yes: deploy (next slide)', 'ly');
-  k.write('decision-tree-2-configure.svg', 'Decision tree, part 2: configure and check'); }
+// ---------------------------------------------------------------- 2: prerequisites, configure and check
+{ const k = canvas(1200, 600);
+  k.box(600, 12, 1150, 96, 'gate', 'Prerequisites: accounts, tools, code and sign-in', ['Owner (or Contributor + RBAC Administrator) in every subscription · model quota · PowerShell, Azure CLI, Git', 'git clone the repository · az login --tenant <tenant-id> · fill in config/landing-zone.env'], { tag: 'MUST BE IN PLACE' });
+  k.line([[600, 108], [600, 130]]);
+  k.box(600, 130, 460, 50, 'decision', 'How do you write the configuration?');
+  k.line([[600, 180], [600, 198], [200, 198], [200, 214]]); k.line([[600, 180], [600, 214]]); k.line([[600, 198], [1000, 198], [1000, 214]]);
+  k.box(200, 214, 350, 78, 'option', 'wizard', ['New-LandingZoneConfig.ps1', 'answers questions, writes the file']);
+  k.box(600, 214, 350, 78, 'option', 'full template', ['landing-zone.example.yaml', 'every setting, commented']);
+  k.box(1000, 214, 350, 78, 'option', 'example', ['existing-hub · existing-spoke', 'dedicated · per-environment']);
+  k.line([[200, 292], [200, 308], [1000, 308], [1000, 292]], { arrow: false }); k.line([[600, 292], [600, 322]]);
+  k.box(600, 322, 520, 48, 'file', 'config/landing-zone.yaml');
+  k.line([[600, 370], [600, 392], [205, 392], [205, 412]]);
+  k.box(205, 412, 360, 96, 'run', 'Initialize-Prerequisites.ps1', ['prepare Azure: tools and resource', 'providers in the file\'s subscriptions']);
+  k.line([[385, 460], [430, 460]]);
+  k.box(610, 412, 360, 96, 'run', 'Test-LandingZoneConfig.ps1', ['the pre-check: validates the file', 'and Azure, changes nothing']);
+  k.line([[790, 460], [858, 460]]);
+  k.diamond(995, 460, 270, 110, 'Pre-check PASSED?');
+  k.line([[995, 405], [995, 346], [860, 346]], { color: '#b3261e', marker: 'r' }); k.label(1008, 380, 'no (XX errors): fix the file', 'lr');
+  k.line([[995, 515], [995, 570]]); k.label(1008, 560, 'yes: deploy (next slide)', 'ly');
+  k.write('decision-tree-2-configure.svg', 'Decision tree, part 2: prerequisites, configure and check'); }
 
 // ---------------------------------------------------------------- 3: deploy, validate, run
 { const k = canvas(1200, 650);

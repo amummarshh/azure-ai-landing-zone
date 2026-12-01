@@ -37,13 +37,13 @@ flowchart TD
   SPOKE -- "new: one /21" --> MON
   SPOKE -- "existing: your VNet" --> MON
   MON{Log Analytics workspace?<br/>new · existing} --> FEAT[Optional features<br/>jumpbox · gateway connection · test aliases dev only]
-  FEAT --> HOW{How to write the configuration?}
-  HOW -- wizard --> CFG[config/landing-zone.yaml<br/>+ config/landing-zone.env]
+  FEAT --> PRE[/Prerequisites: subscriptions, roles, quota, tools,<br/>git clone, az login, config/landing-zone.env, hub rules/]
+  PRE --> HOW{How to write the configuration?}
+  HOW -- wizard --> CFG[config/landing-zone.yaml]
   HOW -- template --> CFG
   HOW -- example --> CFG
-  CFG --> PRE[/Prerequisites: subscriptions, roles,<br/>quota, tools, env file, hub rules/]
-  PRE --> INIT[Initialize-Prerequisites.ps1]
-  INIT --> CHECK[Test-LandingZoneConfig.ps1]
+  CFG --> INIT[Prepare Azure:<br/>Initialize-Prerequisites.ps1]
+  INIT --> CHECK[Pre-check:<br/>Test-LandingZoneConfig.ps1]
   CHECK -- "XX errors" --> CFG
   CHECK -- PASSED --> WHATIF[Deploy-LandingZone.ps1 -WhatIf]
   WHATIF --> DEPLOY[Deploy-LandingZone.ps1]
@@ -62,10 +62,10 @@ flowchart TD
 
 | Stage | Options | Before you continue | Run | Guide |
 |---|---|---|---|---|
-| 1. Design | Hub `new` / `existing` / `none`; gateway `hub` / `dedicated` / `perEnvironment`; environments; spoke `new` / `existing`; workspace; features | No hub means a gateway per environment. Test aliases in dev only | — | [Architecture](00-architecture.md), [Configure](01-configure.md) |
-| 2. Configure | Wizard, full template, or the example closest to your choices | Required values for your choices filled in; IDs in `config/landing-zone.env` | `New-LandingZoneConfig.ps1`, or copy a template | [Configure](01-configure.md) |
-| 3. Prerequisites | — | Subscriptions; Owner (or Contributor + RBAC Administrator) in each; quota; object IDs; tools. Existing hub: 9 `privatelink.*` zones, firewall rules (including TCP 6380), a free gateway subnet | `Initialize-Prerequisites.ps1` → "Prerequisites are ready." | [Prerequisites](02-prerequisites.md) |
-| 4. Pre-check | Passed, or errors (back to stage 2) | "Pre-check PASSED", no `XX` | `Test-LandingZoneConfig.ps1` | [Pre-check](03-precheck.md) |
+| 1. Design | Hub `new` / `existing` / `none`; gateway `hub` / `dedicated` / `perEnvironment`; environments; spoke `new` / `existing`; workspace; features | No hub means a gateway per environment. Test aliases in dev only | — | [Architecture](00-architecture.md), [Configure](02-configure.md) |
+| 2. Prerequisites | — | Subscriptions; Owner (or Contributor + RBAC Administrator) in each; quota; object IDs; tools; repository cloned; signed in; `config/landing-zone.env` filled in. Existing hub: 9 `privatelink.*` zones, firewall rules (including TCP 6380), a free gateway subnet | `git clone`, `az login --tenant <tenant-id>` | [Prerequisites](01-prerequisites.md) |
+| 3. Configure | Wizard, full template, or the example closest to your choices | Required values for your choices filled in | `New-LandingZoneConfig.ps1`, or copy a template | [Configure](02-configure.md) |
+| 4. Prepare Azure and pre-check | Passed, or errors (back to stage 3) | "Prerequisites are ready."; "Pre-check PASSED", no `XX` | `Initialize-Prerequisites.ps1`, then `Test-LandingZoneConfig.ps1` | [Prepare Azure and pre-check](03-precheck.md) |
 | 5. Deploy | Preview, full, or targeted (`-Environment`, `-Layer`) | Preview reviewed; every layer `Succeeded`; jumpbox password changed; app teams added | `Deploy-LandingZone.ps1 -WhatIf`, then without | [Deploy](04-deploy.md) |
 | 6. Validate | Passed, or failed (fix and re-run) | Tests pass (skips by design); report kept as the acceptance record | `Invoke-SmokeTest.ps1 -Environment <env>` | [Test and report](05-test-and-report.md) |
 | 7. Monitor | — | Dashboard opens; the gateway-subnet deny tile is empty; alert emails arrive | `Deploy-LandingZone.ps1 -Layer insights` | [Monitor](06-monitor.md) |

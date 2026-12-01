@@ -1,4 +1,30 @@
-# 3. Pre-check
+# 3. Prepare Azure and pre-check
+
+Two steps, both after the configuration is written: prepare the subscriptions the file names, then validate the file
+and your Azure environment.
+
+## Step 1: prepare Azure (prerequisites script)
+
+```powershell
+./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml
+```
+
+![Running the prerequisites script: tools, sign-in, resource providers, then a second run](media/prerequisites.svg)
+
+The animation shows a first run (one provider still to register) and a second run (nothing left to do). IDs are fictitious.
+
+It needs the configuration, because it reads which subscriptions to prepare. It checks the tools, installs Bicep, the
+`aigateway` CLI extension and the PowerShell modules, confirms you're signed in to the tenant in the configuration, and
+registers these resource providers in **every subscription the configuration names**:
+
+`Microsoft.ApiManagement`, `Microsoft.CognitiveServices`, `Microsoft.App`, `Microsoft.DocumentDB`, `Microsoft.Search`,
+`Microsoft.Storage`, `Microsoft.KeyVault`, `Microsoft.ContainerRegistry`, `Microsoft.Network`, `Microsoft.Compute`,
+`Microsoft.DevTestLab`, `Microsoft.OperationalInsights`, `Microsoft.Insights`, `Microsoft.Monitor`,
+`Microsoft.AlertsManagement`, `Microsoft.ManagedIdentity`, `Microsoft.Consumption`.
+
+Expected result: `Prerequisites are ready.` It's safe to run again at any time.
+
+## Step 2: run the pre-check
 
 The pre-check validates your configuration **and** your Azure environment before anything is created. It changes
 nothing. Run it after every change to the configuration.

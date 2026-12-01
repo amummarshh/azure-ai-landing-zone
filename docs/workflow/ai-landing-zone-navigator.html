@@ -172,7 +172,7 @@ aside { display: grid; gap: 14px; min-width: 0 }
 <script>
 (() => {
 const DOC_BASE = document.documentElement.dataset.docbase || '';   // set to "../" in the repository copy
-const KEY = 'ailz-navigator-v1';
+const KEY = 'ailz-navigator-v2';
 const CFG = 'config/landing-zone.yaml';
 const S = { ans: {}, checks: {}, cur: 'hub', seen: ['hub'] };
 try { const saved = JSON.parse(localStorage.getItem(KEY) || 'null'); if (saved && saved.ans) Object.assign(S, saved); } catch (e) {}
@@ -182,7 +182,7 @@ const has = (k, v) => Array.isArray(A[k]) && A[k].includes(v);
 const envs = () => (A.envs && A.envs.length ? A.envs : []);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-const STAGES = [['design', 'Design'], ['configure', 'Configure'], ['prereq', 'Prerequisites'], ['precheck', 'Pre-check'], ['deploy', 'Deploy'], ['validate', 'Validate'], ['monitor', 'Monitor'], ['operate', 'Operate'], ['delete', 'Delete']];
+const STAGES = [['design', 'Design'], ['prereq', 'Prerequisites'], ['configure', 'Configure'], ['precheck', 'Prepare and pre-check'], ['deploy', 'Deploy'], ['validate', 'Validate'], ['monitor', 'Monitor'], ['operate', 'Operate'], ['delete', 'Delete']];
 
 const doc = (path, label) => DOC_BASE ? `<a href="${DOC_BASE}${path}">${esc(label || path)}</a>` : `<code>docs/${esc(path)}</code>`;
 
@@ -194,7 +194,7 @@ const STEPS = [
      { v: 'new', label: 'New: deploy a hub for me', when: 'You have no hub yet, or want a dedicated hub for AI.', meta: ['<b>Deploys</b> hub VNet, firewall with all rules, Bastion, 9 DNS zones, gateway subnet', '<b>You enter</b> connectivity subscription, region, a /22 that overlaps nothing, firewall SKU'] },
      { v: 'existing', label: 'Existing: use my hub', when: 'Your network team already runs a hub with a firewall and the privatelink.* zones.', meta: ['<b>Deploys</b> only peerings, DNS zone links, and the gateway subnet in your hub. Your firewall is never changed', '<b>You enter</b> hub VNet ID, region, address space, firewall private IP, DNS zones resource group'] },
      { v: 'none', label: 'None: no hub', when: 'A proof of concept or an isolated environment.', meta: ['<b>Deploys</b> a firewall, Bastion and DNS zones inside each environment\'s spoke', '<b>Limits</b> the gateway placement to one gateway per environment'] } ],
-   doc: ['01-configure.md', 'Configure: 1. Hub'] },
+   doc: ['02-configure.md', 'Configure: 1. Hub'] },
 
  { id: 'placement', stage: 'design', kind: 'decision', key: 'placement', title: 'Where should the AI Gateway run?',
    intro: 'The AI Gateway is the single entry point for every model and MCP tool: identity, token, request and cost limits, routing, failover, content safety and telemetry.',
@@ -211,14 +211,14 @@ const STEPS = [
      { v: 'test', label: 'test', when: 'A pre-production stage between dev and prod.', meta: ['<b>Spoke</b> any free /21, for example 10.12.0.0/21'] },
      { v: 'prod', label: 'prod', when: 'Production workloads. Test aliases stay off here.', meta: ['<b>Default spoke</b> 10.11.0.0/21'] } ],
    min: 1, note: () => envs().length > 1 ? { cls: 'info', t: '<b>Quota is shared.</b> Environments in the same subscription and region share model quota; the pre-check adds them up.' } : null,
-   doc: ['01-configure.md', 'Configure: 4. Environments'] },
+   doc: ['02-configure.md', 'Configure: 4. Environments'] },
 
  { id: 'spoke', stage: 'design', kind: 'decision', key: 'spoke', title: 'Do the environments get new networks, or use VNets you already have?',
    intro: 'You can mix per environment in the file; pick the main pattern here.',
    options: [
      { v: 'new', label: 'New spoke per environment', when: 'Each environment gets a fresh network.', meta: ['<b>You enter</b> one /21 per environment; subnets are carved for you (agent, gateway, private endpoints, apps, jumpbox)'] },
      { v: 'existing', label: 'Existing VNet', when: 'Environments must live in VNets you already have.', meta: ['<b>We add</b> only the subnets you ask for, and optionally the peering and DNS links', '<b>You need</b> an agent subnet (/24, delegated to Microsoft.App/environments) and a private endpoint subnet (/26+)'] } ],
-   doc: ['01-configure.md', 'Configure: the spoke network'] },
+   doc: ['02-configure.md', 'Configure: the spoke network'] },
 
  { id: 'monitoring', stage: 'design', kind: 'decision', key: 'monitoring', title: 'Do you already have a Log Analytics workspace?',
    intro: 'Everything the landing zone emits goes to one workspace: gateway telemetry, Foundry, data services and firewall logs. The dashboard, workbooks and alerts sit on top of it.',
@@ -236,7 +236,25 @@ const STEPS = [
      { v: 'testAliases', label: 'Test aliases (dev only)', when: 'Tiny-limit aliases the smoke tests use to prove token limits, budgets and failover.', meta: ['<b>Never</b> in production; the pre-check refuses them in prod'] },
      { v: 'containerRegistry', label: 'Container registry', when: 'A private registry for workload images.', meta: [] },
      { v: 'containerApps', label: 'Container Apps environment', when: 'A private environment to run workloads.', meta: [] } ],
-   min: 0, doc: ['01-configure.md', 'Configure: optional features'] },
+   min: 0, doc: ['02-configure.md', 'Configure: optional features'] },
+
+ { id: 'env', stage: 'prereq', kind: 'gate', title: 'Accounts, tools, the code and your environment values',
+   intro: 'Do this before writing the configuration: the wizard, the template and the examples are in the repository, the wizard needs you signed in, and the configuration reads its IDs from config/landing-zone.env.',
+   cmd: () => `git clone https://github.com/<you>/azure-ai-landing-zone.git\ncd azure-ai-landing-zone\naz login --tenant <tenant-id>\nCopy-Item config/landing-zone.env.example config/landing-zone.env\ncode config/landing-zone.env   <c># then fill in tenant, subscriptions, your object ID, alert email</c>`,
+   checks: () => [
+     { t: 'Subscriptions exist', d: subscriptionsText() },
+     { t: 'You have Owner, or Contributor + Role Based Access Control Administrator, in every one of them', d: 'The landing zone creates role assignments; Contributor alone is not enough.' },
+     { t: 'Model quota is available', d: 'Enough for the models of every environment in the same subscription and region (they share quota).' },
+     { t: 'You know the Microsoft Entra object IDs of the groups or users who get access', d: 'access.runtimePrincipals per environment. Prefer groups.' },
+     { t: 'PowerShell 7.4+, Azure CLI 2.70+ and Git are installed', d: 'winget install Microsoft.PowerShell · Microsoft.AzureCLI · Git.Git' },
+     { t: 'The repository is cloned and you are signed in to the right tenant', d: 'git clone, then az login --tenant <tenant-id>' },
+     { t: 'config/landing-zone.env is filled in', d: 'Tenant and subscription IDs, your object ID and the alert email. Git ignores this file; every script loads it.' },
+     ...(A.hub === 'existing' ? [
+       { t: 'Your hub has all 9 privatelink.* DNS zones', d: 'In the resource group you give as privateDnsZonesResourceGroupId.' },
+       { t: 'Your firewall allows the landing zone\'s egress', d: 'From every spoke and the gateway subnet: Azure service tags on 443, TCP 6380 to AzureCloud (gateway token counters), the FQDN list, NTP, jumpbox rules (the table above).' }] : []),
+     ...(A.hub === 'existing' && A.placement === 'hub' ? [{ t: 'A free /24 (at least /27) in your hub for the gateway subnet', d: 'aiGateway.hub.subnetAddressPrefix' }] : []),
+     ...(A.spoke === 'existing' ? [{ t: 'Your VNets have room for the subnets the landing zone adds', d: 'Agent /24 delegated to Microsoft.App/environments; private endpoints /26 or larger; jumpbox and gateway subnets if used.' }] : []) ],
+   extra: () => A.hub === 'existing' ? fwTable() : '', doc: ['01-prerequisites.md', 'Prerequisites'] },
 
  { id: 'method', stage: 'configure', kind: 'decision', key: 'method', title: 'How do you want to create the configuration file?',
    intro: () => `Every script reads <code>${CFG}</code>. Create it the way that suits you.` + (exampleFor() ? ` For your choices, the closest example is <code>${exampleFor()}</code>.` : ''),
@@ -244,33 +262,17 @@ const STEPS = [
      { v: 'wizard', label: 'The wizard', when: 'Answer questions section by section; defaults in brackets.', meta: ['<b>Run</b> ./scripts/New-LandingZoneConfig.ps1'] },
      { v: 'template', label: 'The full template', when: 'See every setting with a comment and decide each one.', meta: ['<b>Copy</b> config/landing-zone.example.yaml'] },
      { v: 'example', label: 'An example', when: 'Start from the scenario closest to yours, with fewer lines.', meta: [], metaFn: () => [exampleFor() ? `<b>Use</b> ${exampleFor()}` : '<b>Note</b> no example matches new hub + hub placement + new spokes; use the template'] } ],
-   doc: ['01-configure.md', 'Configure'] },
+   doc: ['02-configure.md', 'Configure'] },
 
  { id: 'write', stage: 'configure', kind: 'gate', title: 'Fill in the configuration',
    intro: 'Write the file, then confirm each value your choices need. The schema gives you autocomplete and red underlines in VS Code (YAML extension).',
-   cmd: () => A.method === 'wizard' ? 'az login --tenant <tenant-id>\n./scripts/New-LandingZoneConfig.ps1' : A.method === 'example' && exampleFor() ? `Copy-Item config/examples/${exampleFor()} ${CFG}\ncode ${CFG}` : `Copy-Item config/landing-zone.example.yaml ${CFG}\ncode ${CFG}`,
-   checks: () => requiredValues(), doc: ['01-configure.md', 'Configure: section by section'] },
+   cmd: () => A.method === 'wizard' ? './scripts/New-LandingZoneConfig.ps1' : A.method === 'example' && exampleFor() ? `Copy-Item config/examples/${exampleFor()} ${CFG}\ncode ${CFG}` : `Copy-Item config/landing-zone.example.yaml ${CFG}\ncode ${CFG}`,
+   checks: () => requiredValues(), doc: ['02-configure.md', 'Configure: section by section'] },
 
- { id: 'env', stage: 'prereq', kind: 'gate', title: 'Accounts, roles and tools',
-   intro: 'These must be true before any script can succeed.',
-   checks: () => [
-     { t: 'Subscriptions exist', d: subscriptionsText() },
-     { t: 'You have Owner, or Contributor + Role Based Access Control Administrator, in every one of them', d: 'The landing zone creates role assignments; Contributor alone is not enough.' },
-     { t: 'Model quota is available', d: 'Enough for the models of every environment in the same subscription and region (they share quota).' },
-     { t: 'You know the Microsoft Entra object IDs of the groups or users who get access', d: 'access.runtimePrincipals per environment. Prefer groups.' },
-     { t: 'PowerShell 7.4+, Azure CLI 2.70+ and Git are installed', d: 'winget install Microsoft.PowerShell · Microsoft.AzureCLI · Git.Git' },
-     { t: 'config/landing-zone.env is filled in', d: 'Tenant and subscription IDs, your object ID and the alert email. Git ignores this file; every script loads it.' },
-     ...(A.hub === 'existing' ? [
-       { t: 'Your hub has all 9 privatelink.* DNS zones', d: 'In the resource group you give as privateDnsZonesResourceGroupId.' },
-       { t: 'Your firewall allows the landing zone\'s egress', d: 'From every spoke and the gateway subnet: Azure service tags on 443, TCP 6380 to AzureCloud (gateway token counters), the FQDN list, NTP, jumpbox rules (the table above).' }] : []),
-     ...(A.hub === 'existing' && A.placement === 'hub' ? [{ t: 'A free /24 (at least /27) in your hub for the gateway subnet', d: 'aiGateway.hub.subnetAddressPrefix' }] : []),
-     ...(A.spoke === 'existing' ? [{ t: 'Your VNets have room for the subnets the landing zone adds', d: 'Agent /24 delegated to Microsoft.App/environments; private endpoints /26 or larger; jumpbox and gateway subnets if used.' }] : []) ],
-   extra: () => A.hub === 'existing' ? fwTable() : '', doc: ['02-prerequisites.md', 'Prerequisites'] },
-
- { id: 'prereq', stage: 'prereq', kind: 'action', title: 'Run the prerequisites script',
-   intro: 'It checks the tools, confirms you are signed in to the tenant in the configuration, installs Bicep, the aigateway CLI extension and the PowerShell modules, and registers 17 resource providers in every subscription the configuration names. It is safe to run again.',
-   cmd: () => `git clone https://github.com/<you>/azure-ai-landing-zone.git\ncd azure-ai-landing-zone\naz login --tenant <tenant-id>\n./scripts/Initialize-Prerequisites.ps1 -Config ${CFG}`,
-   checks: () => [{ t: 'The script ends with "Prerequisites are ready."' }], doc: ['02-prerequisites.md', 'Prerequisites: step 3'] },
+ { id: 'prereq', stage: 'precheck', kind: 'action', title: 'Prepare Azure: run the prerequisites script',
+   intro: 'It reads the configuration you just wrote: it checks the tools, confirms you are signed in to the tenant in the configuration, installs Bicep, the aigateway CLI extension and the PowerShell modules, and registers 17 resource providers in every subscription the configuration names. It is safe to run again.',
+   cmd: () => `./scripts/Initialize-Prerequisites.ps1 -Config ${CFG}`,
+   checks: () => [{ t: 'The script ends with "Prerequisites are ready."' }], doc: ['03-precheck.md', 'Prepare Azure and pre-check: step 1'] },
 
  { id: 'precheck', stage: 'precheck', kind: 'outcome', key: 'precheck', title: 'Run the pre-check',
    intro: 'The pre-check validates the file and your Azure environment before anything is created. It changes nothing. Run it after every change to the configuration.',
@@ -286,7 +288,7 @@ const STEPS = [
      <tr><td>Private DNS zones missing</td><td>Create the listed zones in your hub's DNS resource group</td></tr>
      <tr><td>hub none needs perEnvironment</td><td>Set aiGateway.placement: perEnvironment</td></tr></table></div>` : '',
    next: () => A.precheck === 'errors' ? 'write' : 'preview', nextLabel: () => A.precheck === 'errors' ? 'Back to the configuration' : null,
-   doc: ['03-precheck.md', 'Pre-check'] },
+   doc: ['03-precheck.md', 'Prepare Azure and pre-check: step 2'] },
 
  { id: 'preview', stage: 'deploy', kind: 'action', title: 'Preview the deployment',
    intro: 'The -WhatIf preview shows what each layer would create or change. It changes nothing. On a first deployment it stops after the first layer that doesn\'t exist yet, because later layers need its outputs.',

@@ -2,7 +2,7 @@
 
 Bicep for a production-ready **Agent Landing Zone** with an **Azure AI Gateway** in front of every model and MCP tool.
 You describe your environment in **one YAML file** (or answer a **wizard**), and the scripts take you through every
-stage: configure, prerequisites, pre-check, deploy, test with a report, monitor, operate and delete.
+stage: prerequisites, configure, prepare and pre-check, deploy, test with a report, monitor, operate and delete.
 
 Built from two Microsoft references:
 [Agent Landing Zone](https://azure.github.io/AI-Landing-Zones/agent-landing-zone/deploy-infra-only/) (Foundry, Agent
@@ -52,11 +52,11 @@ what must be in place before each step, and an interactive navigator that walks 
 git clone https://github.com/<you>/azure-ai-landing-zone.git
 cd azure-ai-landing-zone
 az login --tenant <tenant-id>
-Copy-Item config/landing-zone.env.example config/landing-zone.env               # then fill in your IDs and email
+Copy-Item config/landing-zone.env.example config/landing-zone.env               # 1. prerequisites: fill in your IDs and email
 
-./scripts/New-LandingZoneConfig.ps1                                         # 1. configure (wizard)
-./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml     # 2. prerequisites
-./scripts/Test-LandingZoneConfig.ps1   -Config config/landing-zone.yaml     # 3. pre-check
+./scripts/New-LandingZoneConfig.ps1                                         # 2. configure (wizard)
+./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml     # 3. prepare Azure
+./scripts/Test-LandingZoneConfig.ps1   -Config config/landing-zone.yaml     #    and pre-check
 ./scripts/Deploy-LandingZone.ps1       -Config config/landing-zone.yaml     # 4. deploy (add -WhatIf to preview)
 ./scripts/Invoke-SmokeTest.ps1         -Config config/landing-zone.yaml -Environment dev   # 5. test + report
 ```
@@ -67,9 +67,9 @@ Copy-Item config/landing-zone.env.example config/landing-zone.env               
 |---|---|---|
 | | [Deployment workflow](docs/deployment-workflow.md) | The decision tree for the whole deployment, the gate before each step, and the interactive navigator |
 | 0 | [Architecture](docs/00-architecture.md) | A 34-slide animated presentation, building blocks, the three gateway placements, network layout, deployment layers, security |
-| 1 | [Configure](docs/01-configure.md) | The wizard, the YAML file section by section, ready-made examples |
-| 2 | [Prerequisites](docs/02-prerequisites.md) | Subscriptions, roles, tools, resource providers |
-| 3 | [Pre-check](docs/03-precheck.md) | What is validated before deploying; firewall rules for an existing hub |
+| 1 | [Prerequisites](docs/01-prerequisites.md) | Subscriptions, roles, tools, getting the code, signing in, your environment values |
+| 2 | [Configure](docs/02-configure.md) | The wizard, the YAML file section by section, ready-made examples |
+| 3 | [Prepare Azure and pre-check](docs/03-precheck.md) | Resource providers and tools; what is validated before deploying; firewall rules for an existing hub |
 | 4 | [Deploy](docs/04-deploy.md) | Layers, timing, partial runs, re-runs |
 | 5 | [Test and report](docs/05-test-and-report.md) | The 18 smoke tests, the evidence report (text, HTML, PDF), jumpbox and prompt agent tests |
 | 6 | [Monitor](docs/06-monitor.md) | The Azure Monitor dashboard (Foundry, AI Gateway, firewall), workbooks, alerts and what to do when one fires, useful queries |

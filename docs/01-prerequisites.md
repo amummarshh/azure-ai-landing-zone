@@ -1,4 +1,7 @@
-# 2. Prerequisites
+# 1. Prerequisites
+
+Do this first, before you write the configuration: the wizard, the template and the examples are in the repository,
+the wizard needs you signed in to Azure, and the configuration reads its IDs from `config/landing-zone.env`.
 
 ## What you need before you start
 
@@ -19,8 +22,8 @@
 | Git | any | `winget install Git.Git` |
 | VS Code + YAML extension | optional | Autocomplete for the configuration file |
 
-The script below installs the rest: Bicep, the `aigateway` Azure CLI extension, and the `powershell-yaml` and `Pester`
-PowerShell modules.
+The prerequisites script installs the rest (Bicep, the `aigateway` Azure CLI extension, and the `powershell-yaml` and
+`Pester` PowerShell modules) once your configuration exists: see [Prepare Azure and pre-check](03-precheck.md).
 
 ## Step 1: get the code and sign in
 
@@ -74,24 +77,11 @@ How it works:
 - If you wrote the IDs directly into `config/landing-zone.yaml` (for example with the wizard), the `.env` file is
   optional.
 
-## Step 3: run the prerequisites script
+## Ready for the next stage
 
-```powershell
-./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml
-```
+- [ ] Subscriptions, roles, quota and Entra object IDs are known
+- [ ] PowerShell, Azure CLI and Git are installed
+- [ ] The repository is cloned and you are signed in with `az login --tenant <tenant-id>`
+- [ ] `config/landing-zone.env` is filled in
 
-![Running the prerequisites script: tools, sign-in, resource providers, then a second run](media/prerequisites.svg)
-
-The animation shows a first run (one provider still to register) and a second run (nothing left to do). IDs are fictitious.
-
-It checks the tools, confirms you're signed in to the tenant in the configuration, and registers these resource
-providers in **every subscription the configuration names**:
-
-`Microsoft.ApiManagement`, `Microsoft.CognitiveServices`, `Microsoft.App`, `Microsoft.DocumentDB`, `Microsoft.Search`,
-`Microsoft.Storage`, `Microsoft.KeyVault`, `Microsoft.ContainerRegistry`, `Microsoft.Network`, `Microsoft.Compute`,
-`Microsoft.DevTestLab`, `Microsoft.OperationalInsights`, `Microsoft.Insights`, `Microsoft.Monitor`,
-`Microsoft.AlertsManagement`, `Microsoft.ManagedIdentity`, `Microsoft.Consumption`.
-
-Expected result: `Prerequisites are ready.` It's safe to run again at any time.
-
-Next: [Pre-check](03-precheck.md).
+Next: [Configure](02-configure.md).

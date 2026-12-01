@@ -3,7 +3,7 @@
 Three short demos, one per way to create `config/landing-zone.yaml`. Each one then continues with the same
 deployment: prerequisites, deploy, and the dev smoke tests with their report. Each section below has:
 
-- the **terminal animation** already in this repository (also shown in [Configure](01-configure.md)). The deployment
+- the **terminal animation** already in this repository (also shown in [Configure](02-configure.md)). The deployment
   part replays the output of a real deployment, with fictitious IDs and the hour of waiting shortened;
 - a **recording script** to produce the narrated video: scenes, what's on screen, the exact commands, and the
   narration text;

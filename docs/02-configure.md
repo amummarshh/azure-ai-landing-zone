@@ -1,4 +1,7 @@
-# 1. Configure
+# 2. Configure
+
+Before you start: the [prerequisites](01-prerequisites.md) are in place, the repository is cloned, you are signed in,
+and `config/landing-zone.env` is filled in.
 
 Everything about your landing zone is described in **one file**: `config/landing-zone.yaml`. You can create it with the
 wizard, or copy the commented template and edit it.
@@ -6,8 +9,7 @@ wizard, or copy the commented template and edit it.
 ## Option A: the wizard
 
 ```powershell
-az login --tenant <tenant-id>
-./scripts/New-LandingZoneConfig.ps1
+./scripts/New-LandingZoneConfig.ps1     # you are already signed in (prerequisites)
 ```
 
 The wizard asks, in this order (press Enter to accept the default in brackets):
@@ -79,7 +81,7 @@ editor can't know about, such as overlapping address ranges, quota, permissions 
 | Rule | Example |
 |---|---|
 | `auto` (or empty) generates a name `<type>-<workload>-<env>-<region>` | `vnetName: auto` → `vnet-ailz-dev-eus2` |
-| `${env:NAME}` reads a value from `config/landing-zone.env`, so IDs stay out of Git ([how to fill it in](02-prerequisites.md#step-2-fill-in-your-environment-values-configlanding-zoneenv)) | `subscriptionId: ${env:AILZ_CORP_SUBSCRIPTION_ID}` |
+| `${env:NAME}` reads a value from `config/landing-zone.env`, so IDs stay out of Git ([how to fill it in](01-prerequisites.md#step-2-fill-in-your-environment-values-configlanding-zoneenv)) | `subscriptionId: ${env:AILZ_CORP_SUBSCRIPTION_ID}` |
 | Secrets are never in the file | The jumpbox password is prompted for (or read from `$env:AILZ_JUMPBOX_PASSWORD`) |
 | Globally unique names get a 5-character suffix | `aif-ailz-dev-eus2-models-7kq2d` |
 
@@ -407,4 +409,4 @@ its Foundry project. Prefer groups. Find an object ID with `az ad group show -g 
     enabled: false
 ```
 
-Next: [Prerequisites](02-prerequisites.md).
+Next: [Prepare Azure and pre-check](03-precheck.md).
