@@ -237,24 +237,6 @@ function Get-LandingZonePlan {
         $gw.backendIdentityName = "id-$($gw.name)-backend"
     }
 
-    # ---- Monitoring -----------------------------------------------------------------------------------------
-    $monSub = Get-Value $cfg 'monitoring.subscriptionId' $(if ($gw.shared) { $gw.subscriptionId } elseif ($hub.Contains('subscriptionId')) { $hub.subscriptionId } else { $null })
-    $monRegion = Get-Value $cfg 'monitoring.region' $(if ($gw.shared) { $gw.region } elseif ($hub.Contains('region')) { $hub.region } else { 'eastus2' })
-    $monShort = Get-RegionShort $monRegion
-    $mon = [ordered]@{
-        subscriptionId       = $monSub
-        region               = $monRegion
-        resourceGroup        = Resolve-Name (Get-Value $cfg 'monitoring.resourceGroup') "rg-$workload-monitor-$monShort"
-        logAnalyticsName     = Resolve-Name (Get-Value $cfg 'monitoring.logAnalyticsName') "log-$workload-$monShort"
-        existingWorkspaceId  = Get-Value $cfg 'monitoring.existingLogAnalyticsWorkspaceId'
-        gatewayAppInsights   = "appi-$workload-aigw-$monShort"
-        actionGroupName      = "ag-$workload-$monShort"
-        alertEmails          = @(Get-Value $cfg 'monitoring.alertEmails' @() | Where-Object { $_ })
-        retentionInDays      = [int](Get-Value $cfg 'monitoring.retentionInDays' 30)
-        dashboard            = [bool](Get-Value $cfg 'monitoring.dashboard.enabled' $true)
-        dashboardName        = Resolve-Name (Get-Value $cfg 'monitoring.dashboard.name') "dash-$workload-$monShort"
-    }
-
     # ---- Environments ---------------------------------------------------------------------------------------
     $envs = @()
     $envCfg = Get-Value $cfg 'environments' @{}
@@ -327,6 +309,26 @@ function Get-LandingZonePlan {
             $x.gatewaySubscriptionId = $gw.subscriptionId
         }
         $envs += [pscustomobject]$x
+    }
+
+    # ---- Monitoring -----------------------------------------------------------------------------------------
+    # Default: the shared AI Gateway's subscription and region, else the hub's, else (no hub, per-environment
+    # gateways) the first enabled environment's. The hub keys always exist (null without a hub), so test values.
+    $monSub = Get-Value $cfg 'monitoring.subscriptionId' $(if ($gw.shared) { $gw.subscriptionId } elseif ($hub.subscriptionId) { $hub.subscriptionId } elseif ($envs.Count) { $envs[0].subscriptionId } else { $null })
+    $monRegion = Get-Value $cfg 'monitoring.region' $(if ($gw.shared) { $gw.region } elseif ($hub.region) { $hub.region } elseif ($envs.Count) { $envs[0].region } else { 'eastus2' })
+    $monShort = Get-RegionShort $monRegion
+    $mon = [ordered]@{
+        subscriptionId       = $monSub
+        region               = $monRegion
+        resourceGroup        = Resolve-Name (Get-Value $cfg 'monitoring.resourceGroup') "rg-$workload-monitor-$monShort"
+        logAnalyticsName     = Resolve-Name (Get-Value $cfg 'monitoring.logAnalyticsName') "log-$workload-$monShort"
+        existingWorkspaceId  = Get-Value $cfg 'monitoring.existingLogAnalyticsWorkspaceId'
+        gatewayAppInsights   = "appi-$workload-aigw-$monShort"
+        actionGroupName      = "ag-$workload-$monShort"
+        alertEmails          = @(Get-Value $cfg 'monitoring.alertEmails' @() | Where-Object { $_ })
+        retentionInDays      = [int](Get-Value $cfg 'monitoring.retentionInDays' 30)
+        dashboard            = [bool](Get-Value $cfg 'monitoring.dashboard.enabled' $true)
+        dashboardName        = Resolve-Name (Get-Value $cfg 'monitoring.dashboard.name') "dash-$workload-$monShort"
     }
 
     return [pscustomobject]@{

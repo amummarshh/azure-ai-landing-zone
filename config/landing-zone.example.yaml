@@ -97,7 +97,7 @@ aiGateway:
 #    environment, workbooks and alerts. Defaults to the gateway's (or hub's) subscription and region.
 # ---------------------------------------------------------------------------------------------------------------------
 monitoring:
-  subscriptionId: ""              # empty: same as the AI Gateway (or the hub)
+  subscriptionId: ""              # empty: same as the AI Gateway, else the hub, else the first environment
   resourceGroup: auto             # rg-<workload>-monitor-<region>
   logAnalyticsName: auto
   existingLogAnalyticsWorkspaceId: ""   # use your own workspace instead of creating one

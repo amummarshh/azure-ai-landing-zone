@@ -61,6 +61,11 @@ function Get-LayerState($Plan) {
 function Invoke-Layer {
     param($Plan, [string]$Name, [string]$SubscriptionId, [string]$Location, [string]$Template, [hashtable]$Parameters,
         [hashtable]$Secrets = @{}, [switch]$WhatIf)
+    # An empty value would be dropped by PowerShell when calling az.cmd, and az would fail with the unclear
+    # 'argument --subscription: expected one argument'. Stop here with the real cause instead.
+    if ([string]::IsNullOrWhiteSpace($SubscriptionId)) {
+        throw "Layer ${Name}: no subscription ID. Set it in config/landing-zone.yaml (or its `${env:...} value in config/landing-zone.env) and run scripts/Test-LandingZoneConfig.ps1."
+    }
     $deployment = Get-DeploymentNameFor $Plan $Name
     $genDir = Join-Path (Split-Path $Plan.source) '../.generated'
     New-Item -ItemType Directory -Force -Path $genDir | Out-Null

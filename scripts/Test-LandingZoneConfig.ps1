@@ -71,6 +71,11 @@ if ($g.shared) {
 }
 Write-Ok "AI Gateway: $($g.placement)$(if ($g.shared) { " ($($g.name) in $($g.resourceGroup))" })"
 
+# ---- Monitoring ---------------------------------------------------------------------------------------------
+if (-not (Test-Guid "$($plan.monitoring.subscriptionId)")) {
+    Add-Error 'The monitoring subscription is missing or not a GUID: set monitoring.subscriptionId (empty means the AI Gateway, hub or first environment subscription, so check those too).'
+} else { Write-Ok "Monitoring: $($plan.monitoring.resourceGroup) in $($plan.monitoring.region)" }
+
 # ---- Environments -------------------------------------------------------------------------------------------
 $ranges = @()
 if ($plan.hub.addressSpace) { $ranges += [pscustomobject]@{ owner = 'hub'; cidr = $plan.hub.addressSpace } }
