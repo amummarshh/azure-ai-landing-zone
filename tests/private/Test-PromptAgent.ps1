@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
 Proves the agent path: Foundry project -> gateway connection -> AI Gateway -> Foundry model. Run it on the jumpbox
-(the agents project is private), signed in with `az login` as a member of sg-ailz-<env>-aigw-users.
+(the agents project is private), signed in with `az login` as a user listed in environments.<env>.access.runtimePrincipals
+(directly or through a group), which grants access to the environment's models and project.
 
   1. Model call through the project's gateway connection:
      POST <project>/openai/v1/responses with model <connection>/chat (lab 32 "Code" track)
@@ -46,7 +47,7 @@ $a = Invoke-WebRequest -Method Post -Uri "$project/agents/$agentName/versions?ap
 if ([int]$a.StatusCode -ge 300) {
     $failed++
     Write-Warn "Creating the agent returned $($a.StatusCode): $($a.Content)"
-    Write-Warn "If the API version moved, rerun with -AgentApiVersion <version>, or create the agent in the portal (docs/05-validate.md)."
+    Write-Warn "If the API version moved, rerun with -AgentApiVersion <version>, or create the agent in the portal (docs/05-test-and-report.md, section 'Prompt agent in the Foundry portal')."
 } else {
     Write-Ok "Agent $agentName created"
     $ask = @{

@@ -66,6 +66,7 @@ Copy-Item config/landing-zone.env.example config/landing-zone.env               
 | # | Guide | You learn |
 |---|---|---|
 | | [Deployment workflow](docs/deployment-workflow.md) | The decision tree for the whole deployment, the gate before each step, and the interactive navigator |
+| | [Runbook](docs/runbook.md) | Every script and what it does, by stage, then the whole deployment step by step with each command and its expected output |
 | 0 | [Architecture](docs/00-architecture.md) | A 34-slide animated presentation, building blocks, the three gateway placements, network layout, deployment layers, security |
 | 1 | [Prerequisites](docs/01-prerequisites.md) | Subscriptions, roles, tools, getting the code, signing in, your environment values |
 | 2 | [Configure](docs/02-configure.md) | The wizard, the YAML file section by section, ready-made examples |

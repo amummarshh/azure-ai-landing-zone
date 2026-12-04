@@ -289,7 +289,7 @@ foreach ($e in $targets) {
 if ($All -and $plan.gateway.shared -and -not ($plan.gateway.placement -eq 'dedicated' -and $plan.gateway.networkMode -eq 'new')) {
     Wait-SubnetReleased $plan.gateway.subnetId 'the AI Gateway subnet'
 }
-Remove-Groups $wave2 'Network, gateway, hub and monitoring resource groups'
+Remove-Groups $wave2 'Network, hub and monitoring resource groups'
 
 # ---- Subnets the landing zone created in existing VNets, then their NSGs and route tables ---------------------
 foreach ($sn in $createdSubnets) {

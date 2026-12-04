@@ -1,0 +1,847 @@
+# Runbook: every script, what it does, and the step-by-step deployment
+
+This page has two parts:
+
+1. **[Catalog](#part-1-catalog)**: every script and file in the repository you run or edit, by stage, with the features
+   it provides and what it produces.
+2. **[Step by step](#part-2-step-by-step-deployment)**: the full deployment, from `git clone` to delete, with each
+   command and the output you should see.
+
+The expected outputs come from real runs against this landing zone (hub `new`, shared gateway in the hub, `dev` and
+`prod` in `eastus2`). **IDs, user names and the 5-character name suffixes (`-7kq2d`) are examples**: yours differ.
+Every script prints its progress the same way:
+
+| Marker | Meaning |
+|---|---|
+| `==>` | A new step or section |
+| `OK` | That check or action succeeded |
+| `..` | Waiting (registering, deleting, deploying) |
+| `!!` | Warning: review it; it doesn't stop the run |
+| `XX` | Error (pre-check): fix it before you continue |
+
+---
+
+## Part 1: Catalog
+
+### Scripts by stage
+
+| Stage | Script or file | Features it provides | When to run | Where it runs | Produces |
+|---|---|---|---|---|---|
+| **0. Get the code** | GitHub repository, `git clone` | The templates, scripts, configuration templates and docs | Once per machine; `git pull` for updates | Your machine (and the jumpbox for the private tests) | The `azure-ai-landing-zone` folder |
+| **1. Prerequisites** | `config/landing-zone.env.example` → `config/landing-zone.env` | Holds the tenant ID, subscription IDs, your object ID, alert email and (optional) jumpbox password outside Git. Every script loads it automatically | Once, before configuring | Your machine | `config/landing-zone.env` (ignored by Git) |
+| **2. Configure** | `scripts/New-LandingZoneConfig.ps1` (wizard) | Asks about hub, AI Gateway placement, monitoring and each environment; writes the configuration | Once, or to start over | Your machine | `config/landing-zone.yaml` |
+| | `config/landing-zone.example.yaml` | Full template: every setting, commented | Instead of the wizard | — | Copied to `config/landing-zone.yaml` |
+| | `config/examples/*.yaml` | Short starting points: `existing-hub`, `existing-spoke`, `dedicated-gateway`, `per-environment-gateway` | Instead of the wizard, closest scenario | — | Copied to `config/landing-zone.yaml` |
+| | `config/landing-zone.schema.json` | Autocomplete and validation of the YAML in VS Code | While editing | VS Code | — |
+| **3. Prepare Azure** | `scripts/Initialize-Prerequisites.ps1` | Checks PowerShell 7, Azure CLI; installs Bicep, the `aigateway` CLI extension, the `powershell-yaml` and `Pester` modules; checks the sign-in tenant; registers 17 resource providers in every subscription in the configuration | Once per new subscription; safe to repeat | Your machine | Nothing in Azure except provider registrations |
+| **4. Pre-check** | `scripts/Test-LandingZoneConfig.ps1` | Validates the file (required values, modes, names, lengths, address overlap) and Azure (your roles, existing hub/spoke/DNS zones, AI Gateway region, model quota, jumpbox VM size). Changes nothing. `-SkipAzureChecks` checks only the file | Before every deployment and after every configuration change | Your machine | `Pre-check PASSED` or a list of `XX` errors |
+| **5. Preview** | `scripts/Deploy-LandingZone.ps1 -WhatIf` | What-if of every layer: what would be created or updated. Changes nothing | Before every deployment | Your machine | A list of resources per layer |
+| **6. Deploy** | `scripts/Deploy-LandingZone.ps1` | Deploys the layers in order (monitoring, connectivity, platform, environments, insights), then post-deployment. `-Environment` and `-Layer` limit the run. Retries a failed layer once | First deployment and every change | Your machine | The landing zone; `.generated/<layer>.parameters.json` |
+| | `scripts/Invoke-PostDeployment.ps1` (run by the deploy script) | Applies the gateway baseline policies (token, request-rate and cost limits, content safety) and the OpenTelemetry export to Application Insights | Automatically; or `-Layer postdeploy` | Your machine | Gateway policies and telemetry |
+| | `infra/layers/*.bicep` | The Bicep templates of each layer (see [Layers](#bicep-layers)) | Deployed by the script | Azure | — |
+| **7. Test** | `scripts/Invoke-SmokeTest.ps1` | Runs 19 Pester tests against one environment: resources, private and keyless Foundry, private endpoints, gateway policies, telemetry, 401/200/400, environment isolation (403), token limit (429), cost limit (403), failover, MCP tools | After every deployment or change | Your machine (public gateway endpoint, your Entra token) | Console result; `test-results/smoke-report-<time>.md/.html/.pdf`, `smoke-<env>.xml` |
+| | `scripts/New-SmokeTestReport.ps1` (run by the smoke test) | Builds the evidence report: every command and HTTP request (tokens redacted), status and raw response | Automatically | Your machine | The report files |
+| | `tests/smoke/LandingZone.Tests.ps1` | The test definitions | Run by the smoke test | — | — |
+| | `tests/private/Test-PrivateNetwork.ps1` | From inside the network: every PaaS name resolves to a private IP in the spoke; Foundry refuses calls that bypass the gateway; egress goes through the firewall | After the first deployment, for acceptance | **Jumpbox** (Bastion) | Console result |
+| | `tests/private/Test-PromptAgent.ps1` | A model call through the Foundry project's gateway connection, then a prompt agent created, asked a question and deleted | After the first deployment, for acceptance | **Jumpbox** | Console result |
+| **8. Monitor** | `Deploy-LandingZone.ps1 -Layer insights` (`infra/observability/*.bicep`) | Dashboard *AI Landing Zone - Monitoring*, 3 workbooks (AI Gateway, Foundry models, Network and firewall), 8 alerts, budgets per environment | Deployed with everything; again after adding an environment or changing a tile | Azure portal | Dashboard, workbooks, alerts |
+| **9. Day 2 operations** | `Deploy-LandingZone.ps1 -Environment <env> -Layer <layers>` | The same deploy script, limited to what changed: access, limits, budgets, model capacity, models, MCP servers, environments, IP filter | For every change: edit → pre-check → `-WhatIf` → deploy → smoke test | Your machine | Updated resources |
+| | `scripts/common.ps1` → `Get-DeploymentOutputs` | Reads an environment's endpoints and names (gateway URL, aliases, Foundry accounts, project endpoint) for app teams and demos | Any time | Your machine | A table of outputs |
+| **10. Demo** | `docs/09-demo.md` (commands, no script) | Guided walk-through of architecture, network isolation, identity (401/200), governance (429/403/400), failover, agents, MCP, observability, then the smoke tests as proof | Acceptance with a customer, demos | Your machine + jumpbox + portals | — |
+| **11. Delete** | `scripts/Remove-LandingZone.ps1` | Removes environments (`-Environment`) or everything (`-All`) in a safe order, purges Foundry accounts and Key Vaults, removes peerings, DNS links, aliases and subnets the landing zone added. Never deletes anything marked `existing`. `-WhatIf` previews | End of a test, or decommission | Your machine | Deleted resources |
+| **Optional: CI/CD** | `scripts/optional/Initialize-AzureDevOps.ps1` | Azure DevOps project, workload identity service connection, environments (prod with approval), variable group with the `AILZ_*` values, Managed DevOps Pool, pipeline | Once per pipeline environment, when you use Azure DevOps | Your machine | Azure DevOps setup |
+| | `pipelines/azure-pipelines.yml` + `pipelines/templates/*.yml` | Validate (Bicep build, what-if) → deploy dev → test dev → approval → deploy prod → test prod | On push to `main` / pull request | Azure DevOps | Pipeline runs, JUnit results |
+| | `pipelines/teardown.yml` | Manual removal of a non-prod environment | On demand | Azure DevOps | — |
+| | `bootstrap/devops-pool.bicep` | The Managed DevOps Pool in your network | Deployed by `Initialize-AzureDevOps.ps1` | Azure | Agent pool |
+| *Internal* | `scripts/lib/Config.ps1`, `scripts/lib/Layers.ps1`, `scripts/common.ps1` | Configuration loading and naming, layer parameters, shared helpers | Used by the scripts; not run directly | — | — |
+| *Internal* | `tools/recordings/*`, `tools/diagrams/*` | Generate the documentation animations and diagrams | Only to update the docs | — | `docs/media/*` |
+
+### Bicep layers
+
+| # | Layer | Template | Runs when | Deployment name | Creates | Typical time |
+|---|---|---|---|---|---|---|
+| 1 | Monitoring | `infra/layers/monitoring.bicep` | Always | `<workload>-monitoring` | `rg-<workload>-monitor-<region>`: Log Analytics, gateway Application Insights, action group | 2 min |
+| 2 | Connectivity | `infra/layers/connectivity.bicep` | `hub.mode: new` | `<workload>-connectivity` | `rg-hub-<region>`: hub VNet, Azure Firewall and policy, Bastion, 9 private DNS zones, gateway subnet | 10–15 min |
+| 3 | AI platform | `infra/layers/ai-platform.bicep` | Placement `hub` or `dedicated` | `<workload>-platform` | `rg-<workload>-aigw-<region>`: AI Gateway, backend identity, MCP servers | 3–5 min |
+| 4 | Environment | `infra/layers/environment.bicep` | Once per enabled environment | `<workload>-env-<env>` | `-network` / `-ai` / `-ops` groups: spoke, Foundry models and agents accounts, Cosmos DB, AI Search, Storage, Key Vault, private endpoints, jumpbox, budget; the environment's model provider, aliases and roles on the gateway | 25–40 min each |
+| 5 | Insights | `infra/layers/insights.bicep` | Always | `<workload>-insights` | Dashboard, workbooks, alerts | 2 min |
+| 6 | Post-deployment | `scripts/Invoke-PostDeployment.ps1` | Each gateway | — | Gateway baseline policies, OpenTelemetry export | 3–10 min |
+
+---
+
+## Part 2: Step-by-step deployment
+
+| Step | What | Command | Time |
+|---|---|---|---|
+| 1 | Get the code from GitHub | `git clone` | 1 min |
+| 2 | Sign in to Azure | `az login` | 1 min |
+| 3 | Fill in your values | `config/landing-zone.env` | 5 min |
+| 4 | Write the configuration | `New-LandingZoneConfig.ps1` or a template | 10–20 min |
+| 5 | Prepare Azure | `Initialize-Prerequisites.ps1` | 2–10 min |
+| 6 | Pre-check | `Test-LandingZoneConfig.ps1` | 1–2 min |
+| 7 | Preview | `Deploy-LandingZone.ps1 -WhatIf` | 3–5 min |
+| 8 | Deploy | `Deploy-LandingZone.ps1` | about 1 hour 30 for a hub and two environments |
+| 9 | Check the deployment | `az deployment sub list` | 1 min |
+| 10 | Smoke tests and report | `Invoke-SmokeTest.ps1` | 3 min per environment |
+| 11 | Tests from the jumpbox | `Test-PrivateNetwork.ps1`, `Test-PromptAgent.ps1` | 10 min |
+| 12 | Monitor | Dashboard, workbooks, alerts | 5 min |
+| 13 | After the first deployment | Jumpbox password, app team access | 10 min |
+| 14 | Day 2 operations | Edit → pre-check → preview → deploy → test | per change |
+| 15 | Demo | `docs/09-demo.md` | 30–40 min |
+| 16 | Delete | `Remove-LandingZone.ps1` | 20–45 min |
+
+Run every command in **PowerShell 7** (`pwsh`), from the repository folder.
+
+### Step 1: get the code from GitHub
+
+**Before:** PowerShell 7.4+, Azure CLI 2.70+, Git. Install with `winget install Microsoft.PowerShell`,
+`winget install Microsoft.AzureCLI`, `winget install Git.Git`. The repository is private: you need read access, and
+Git asks you to sign in to GitHub on the first clone (or run `gh auth login` first if you use the GitHub CLI).
+
+```powershell
+git clone https://github.com/<owner>/azure-ai-landing-zone.git
+cd azure-ai-landing-zone
+git log --oneline -1
+```
+
+Expected output:
+
+```text
+Cloning into 'azure-ai-landing-zone'...
+remote: Enumerating objects: ...
+Receiving objects: 100% (...), done.
+Resolving deltas: 100% (...), done.
+
+<commit> <latest commit message>
+```
+
+The last line is the latest commit on `main`. To update an existing copy later:
+
+```powershell
+git pull
+```
+
+```text
+Already up to date.
+```
+
+(or the list of files that changed).
+
+### Step 2: sign in to Azure
+
+```powershell
+az login --tenant <tenant-id>
+az account show --query "{user:user.name, tenant:tenantId}" -o table
+```
+
+Expected output:
+
+```text
+User                    Tenant
+----------------------  ------------------------------------
+engineer@contoso.com    5e8a1c2d-3b4f-4a6e-9c0d-1f2e3a4b5c6d
+```
+
+**Before you continue:** in every subscription you will use you have **Owner**, or **Contributor + Role Based Access
+Control Administrator** (the pre-check verifies it).
+
+### Step 3: fill in your environment values
+
+```powershell
+Copy-Item config/landing-zone.env.example config/landing-zone.env
+code config/landing-zone.env        # or: notepad config/landing-zone.env
+```
+
+Fill in these values (no quotes). Find them with the commands on the right:
+
+| Value | What | How to find it |
+|---|---|---|
+| `AILZ_TENANT_ID` | Microsoft Entra tenant ID | `az account show --query tenantId -o tsv` |
+| `AILZ_HUB_SUBSCRIPTION_ID` | Connectivity subscription (hub, and the AI Gateway with placement `hub`) | `az account list -o table` |
+| `AILZ_CORP_SUBSCRIPTION_ID` | Landing zone subscription for the environments | `az account list -o table` |
+| `AILZ_OPERATOR_OBJECT_ID` | Your object ID: you get access to the models and Foundry projects | `az ad signed-in-user show --query id -o tsv` |
+| `AILZ_ALERT_EMAIL` | Who receives alerts and budget notifications (budgets are created only when set) | — |
+| `AILZ_JUMPBOX_PASSWORD` | Optional. Empty: you're asked at deployment | — |
+
+Expected output of the lookup commands, for example:
+
+```text
+PS> az account show --query tenantId -o tsv
+5e8a1c2d-3b4f-4a6e-9c0d-1f2e3a4b5c6d
+
+PS> az ad signed-in-user show --query id -o tsv
+3c5e7a90-2b4d-4f6a-9e8c-1b3d5f7a9c1e
+```
+
+Git ignores `config/landing-zone.env`; check it with:
+
+```powershell
+git check-ignore config/landing-zone.env
+```
+
+```text
+config/landing-zone.env
+```
+
+### Step 4: write the configuration
+
+**Option A, the wizard:**
+
+```powershell
+./scripts/New-LandingZoneConfig.ps1
+```
+
+It asks, in order: tenant and workload name; **hub** (`new` / `existing` / `none`); **AI Gateway placement**
+(`hub` / `dedicated` / `perEnvironment`); monitoring; then for **dev, test and prod**: subscription, region, spoke
+(`new` or `existing`), models, limits, budget, access and features. Press Enter to accept a `[default]`. It ends with:
+
+```text
+    OK  Configuration written to config/landing-zone.yaml
+Next: ./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml
+```
+
+**Option B, a template:**
+
+```powershell
+Copy-Item config/landing-zone.example.yaml config/landing-zone.yaml      # full template
+# or the example closest to your scenario:
+Copy-Item config/examples/existing-hub.yaml config/landing-zone.yaml
+```
+
+No output. Then edit `config/landing-zone.yaml` (see [Configure](02-configure.md), section by section).
+
+### Step 5: prepare Azure
+
+```powershell
+./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml
+```
+
+Expected output (first run; one provider still registering):
+
+```text
+==> Tools
+    OK  PowerShell 7.6.10
+    OK  Azure CLI 2.93.0
+    OK  Bicep CLI version 0.48.1
+    OK  Azure CLI extension aigateway
+    OK  PowerShell module powershell-yaml
+    OK  PowerShell module Pester
+
+==> Configuration config/landing-zone.yaml
+    OK  Signed in as engineer@contoso.com to tenant 5e8a1c2d-3b4f-4a6e-9c0d-1f2e3a4b5c6d
+
+==> Resource providers
+    ..  registering Microsoft.DevTestLab in 7f3b2a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b
+    OK  17 providers registered in 7f3b2a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b
+    OK  17 providers registered in 4a6c8e00-2b3d-4f5a-9c1e-3d5f7a9b1c3e
+
+Prerequisites are ready. Next: ./scripts/Test-LandingZoneConfig.ps1 -Config <file>
+```
+
+A second run shows the same without the `..  registering` line. **Must end with** `Prerequisites are ready.`
+
+### Step 6: pre-check
+
+**Quick check of the file only** (offline, seconds):
+
+```powershell
+./scripts/Test-LandingZoneConfig.ps1 -Config config/landing-zone.yaml -SkipAzureChecks
+```
+
+```text
+==> Configuration: config/landing-zone.yaml
+    OK  Values loaded from config/landing-zone.env
+    OK  Hub: new
+    OK  AI Gateway: hub (aigw-ailz-eus2 in rg-ailz-aigw-eus2)
+    OK  Monitoring: rg-ailz-monitor-eus2 in eastus2
+    OK  Environment dev: new spoke 10.10.0.0/21, eastus2, models aif-ailz-dev-eus2-models-7kq2d
+    OK  Environment prod: new spoke 10.11.0.0/21, eastus2, models aif-ailz-prod-eus2-models-m4xpe
+
+==> Address plan
+    OK  No overlap across 3 ranges: hub 10.0.0.0/22; dev spoke 10.10.0.0/21; prod spoke 10.11.0.0/21
+
+Configuration checks passed (Azure checks skipped).
+```
+
+**Full check** (adds access, region, quota, VM capacity):
+
+```powershell
+./scripts/Test-LandingZoneConfig.ps1 -Config config/landing-zone.yaml
+```
+
+```text
+==> Configuration: config/landing-zone.yaml
+    ... (as above)
+
+==> Address plan
+    OK  No overlap across 3 ranges: hub 10.0.0.0/22; dev spoke 10.10.0.0/21; prod spoke 10.11.0.0/21
+
+==> Access
+    OK  Subscription 7f3b2a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b : User Access Administrator, Owner
+    OK  Subscription 4a6c8e00-2b3d-4f5a-9c1e-3d5f7a9b1c3e : User Access Administrator, Owner
+
+==> Regions, capacity and quota
+    OK  AI Gateway is offered in eastus2
+    OK  dev: OpenAI.GlobalStandard.text-embedding-3-large needs 100 (all environments in this subscription and region), 1800 free
+    OK  dev: OpenAI.DataZoneStandard.gpt-5-mini needs 100 (all environments in this subscription and region), 570 free
+    OK  dev: OpenAI.GlobalStandard.gpt-5-mini needs 100 (all environments in this subscription and region), 1899 free
+    OK  dev: jumpbox size Standard_D2s_v6 is available
+    OK  prod: OpenAI.GlobalStandard.text-embedding-3-large needs 100 (all environments in this subscription and region), 1800 free
+    OK  prod: OpenAI.DataZoneStandard.gpt-5-mini needs 100 (all environments in this subscription and region), 570 free
+    OK  prod: OpenAI.GlobalStandard.gpt-5-mini needs 100 (all environments in this subscription and region), 1899 free
+
+Pre-check PASSED. Next: ./scripts/Deploy-LandingZone.ps1 -Config <file> -WhatIf
+```
+
+**Must end with** `Pre-check PASSED`. A failure looks like this; fix the file and run again:
+
+```text
+    XX  dev: VM size Standard_D2as_v6 is restricted in eastus2 (NotAvailableForSubscription). Pick another jumpbox.vmSize or region.
+
+Pre-check FAILED: 1 error(s) to fix before deploying.
+```
+
+| Common error | Fix |
+|---|---|
+| `These variables are used by the configuration but not set: ...` | Fill them in `config/landing-zone.env` |
+| `Address overlap: ...` | Change one `addressSpace` |
+| `... needs N, only M free in <region>` | Lower `capacity` in `foundry.models`, or request quota |
+| `VM size ... is restricted` | Change `jumpbox.vmSize` or the region |
+| `you need Owner, or Contributor plus ...` | Get the role on that subscription |
+| `Private DNS zones missing in ...` | Existing hub: create the listed `privatelink.*` zones |
+| `aiGateway.inboundPrivateEndpoint is not supported yet` | Set it to `false` |
+
+### Step 7: preview (what-if)
+
+```powershell
+./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -WhatIf
+```
+
+If an environment has a jumpbox and `AILZ_JUMPBOX_PASSWORD` is empty, you're asked for the password first. Expected
+output (re-run on an existing landing zone; lists shortened):
+
+```text
+==> Configuration config/landing-zone.yaml
+    OK  Hub: new | AI Gateway: hub | Environments: dev, prod
+    OK  Deploying as User engineer@contoso.com
+
+==> What-if: monitoring (ailz-monitoring in 7f3b2a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b)
+  ! resourceGroups/rg-ailz-monitor-eus2
+  ! Microsoft.Insights/actionGroups/ag-ailz-eus2
+  ! Microsoft.Insights/components/appi-ailz-aigw-eus2
+  ! Microsoft.OperationalInsights/workspaces/log-ailz-eus2
+Resource changes: 4 to deploy, 13 to ignore.
+
+==> What-if: connectivity (ailz-connectivity in 7f3b2a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b)
+  ! Microsoft.Network/azureFirewalls/afw-hub-eus2
+  ... 
+Resource changes: 30 to deploy, 54 to ignore.
+
+==> What-if: platform (ailz-platform in 7f3b2a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b)
+  ! Microsoft.ApiManagement/aigateways/aigw-ailz-eus2
+  ...
+Resource changes: 5 to deploy.
+
+==> What-if: env-dev (ailz-env-dev in 4a6c8e00-2b3d-4f5a-9c1e-3d5f7a9b1c3e)
+  + Microsoft.Consumption/budgets/budget-ailz-dev-eus2-ai
+  ! Microsoft.ApiManagement/aigateways/aigw-ailz-eus2/workspaces/default/aliases/chat-dev
+  ...
+Resource changes: 1 to create, 89 to deploy, 12 unsupported, 85 to ignore.
+
+==> What-if: env-prod (ailz-env-prod in 4a6c8e00-2b3d-4f5a-9c1e-3d5f7a9b1c3e)
+  ...
+Resource changes: 1 to create, 77 to deploy, 6 unsupported, 83 to ignore.
+
+==> What-if: insights (ailz-insights in 7f3b2a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b)
+  ...
+Resource changes: 11 to deploy, 6 to ignore.
+
+What-if complete. Nothing was changed.
+```
+
+| Symbol | Meaning |
+|---|---|
+| `+` | Will be created |
+| `!` | Will be deployed (created or updated); re-runs show most resources this way |
+| `*` | Exists in Azure but not in the templates (for example alerts Azure adds); left as is |
+| `x` | What-if can't predict this type; it's still deployed |
+
+**On a first deployment** the preview stops after the first layer that doesn't exist yet, because later layers need
+its outputs:
+
+```text
+    !!  Layer monitoring isn't deployed yet, so the layers after it can't be previewed (they need its outputs). Deploy it, then preview again.
+
+What-if complete. Nothing was changed.
+```
+
+### Step 8: deploy
+
+```powershell
+./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml
+```
+
+Expected output (about 1 hour 30 minutes; a `..  still deploying (N min, Running)` line appears every 5 minutes on
+long layers):
+
+```text
+==> Configuration config/landing-zone.yaml
+    OK  Hub: new | AI Gateway: hub | Environments: dev, prod
+    OK  Deploying as User engineer@contoso.com
+
+==> Deploying layer: monitoring (ailz-monitoring in 7f3b2a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b)
+    OK  Layer monitoring deployed
+
+==> Deploying layer: connectivity (ailz-connectivity in 7f3b2a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b)
+    OK  Layer connectivity deployed
+
+==> Deploying layer: platform (ailz-platform in 7f3b2a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b)
+    OK  Layer platform deployed
+
+==> Deploying layer: env-dev (ailz-env-dev in 4a6c8e00-2b3d-4f5a-9c1e-3d5f7a9b1c3e)
+    OK  Layer env-dev deployed
+
+==> Deploying layer: env-prod (ailz-env-prod in 4a6c8e00-2b3d-4f5a-9c1e-3d5f7a9b1c3e)
+    OK  Layer env-prod deployed
+
+==> Deploying layer: insights (ailz-insights in 7f3b2a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b)
+    OK  Layer insights deployed
+
+==> Gateway baseline on aigw-ailz-eus2
+    OK  Gateway scope policies: tokenLimit, requestRateLimit, costLimit, contentSafety
+
+==> OpenTelemetry export to appi-ailz-aigw-eus2
+    OK  Monitoring Metrics Publisher for aigw-ailz-eus2 on managed-appi-ailz-aigw-eus2-dcr
+    OK  aigw-ailz-eus2 sends metrics, logs and traces to Application Insights
+
+Deployment complete. Next: ./scripts/Invoke-SmokeTest.ps1 -Config <file> -Environment <env>
+```
+
+If a layer fails, the script shows the error and retries once:
+
+```text
+    !!  <ErrorCode>: <message>
+    !!  The deployment failed; retrying once in 2 minutes (new role assignments can take minutes to apply).
+```
+
+A second failure stops the run with the command that lists the failed operations. Fix the cause, then run the same
+command again (finished layers are idempotent), or only the remaining layers with `-Layer`.
+
+Targeted runs:
+
+```powershell
+./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Environment prod -Layer environments,postdeploy
+./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Layer postdeploy
+```
+
+### Step 9: check the deployment
+
+```powershell
+az deployment sub list --subscription <hub-subscription-id> --query "[?starts_with(name, 'ailz-')].{name:name, state:properties.provisioningState}" -o table
+az deployment sub list --subscription <landing-zone-subscription-id> --query "[?starts_with(name, 'ailz-')].{name:name, state:properties.provisioningState}" -o table
+```
+
+Expected output:
+
+```text
+Name               State
+-----------------  ---------
+ailz-monitoring    Succeeded
+ailz-connectivity  Succeeded
+ailz-platform      Succeeded
+ailz-insights      Succeeded
+
+Name           State
+-------------  ---------
+ailz-env-dev   Succeeded
+ailz-env-prod  Succeeded
+```
+
+Every layer must show `Succeeded`.
+
+### Step 10: smoke tests and report
+
+Run as a user listed in the environment's `access.runtimePrincipals` (by default you, `AILZ_OPERATOR_OBJECT_ID`):
+
+```powershell
+./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment dev
+```
+
+Expected output for dev:
+
+```text
+Pester v6.2.0
+
+Running tests from 1 files.
+
+Describing Landing zone resources
+  [+] has a provisioned AI Gateway 4.84s
+  [+] keeps the Foundry models account private and keyless 3.89s
+  [+] has approved private endpoints only 5.06s
+  [+] applies the gateway baseline policies 3.14s
+  [+] exports telemetry to Application Insights 3.18s
+  [+] connects the Foundry agents project to the gateway 6.54s
+
+Describing Model access through the gateway
+  [+] rejects calls without a token 10.88s
+  [+] answers on the chat alias with an Entra token 10.2s
+  [!] returns vectors on the embeddings alias 2ms
+  [+] blocks a jailbreak attempt with the content filter 4.45s
+
+Describing Environment isolation on the shared gateway
+  [+] grants this environment's identities roles on its own aliases only 7.16s
+  [!] refuses a caller of this environment on another environment's chat alias is skipped, because the caller is listed in another environment's runtimePrincipals too, ...
+
+Describing Governance enforcement (test aliases)
+  [+] returns 429 when the token limit is exceeded 29.78s
+  [+] returns 403 when the cost budget is used up 3.17s
+  [+] keeps answering when the primary model throttles (failover) 32.75s
+
+Describing MCP tools through the gateway
+  [+] initializes an MCP session 45ms
+  [+] publishes the Microsoft Learn tools with the learn namespace 118ms
+  [+] refuses to run a blocked tool 879ms
+  [+] runs an allowed tool 1.43s
+Tests completed in 137.82s
+Tests Passed: 17,  Failed: 0,  Skipped: 2,  Inconclusive: 0,  NotRun: 0
+
+==> Test report
+    OK  Text (Markdown): C:\azure-ai-landing-zone\test-results\smoke-report-20261130-112535.md
+    OK  HTML:            C:\azure-ai-landing-zone\test-results\smoke-report-20261130-112535.html
+    OK  PDF:             C:\azure-ai-landing-zone\test-results\smoke-report-20261130-112535.pdf
+```
+
+`[+]` passed, `[-]` failed, `[!]` skipped. **Must show `Failed: 0`.** The 2 skips are by design (embeddings off; the
+live isolation call when you are also allowed in prod).
+
+Then prod:
+
+```powershell
+./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment prod
+```
+
+Expected: the same layout, **`Failed: 0`**, and more skips: the governance tests (429, 403, failover) run only where
+`features.testAliases: true`, which is off in prod.
+
+When something fails, the run ends with:
+
+```text
+Smoke tests: Failed (1 failed, 0 containers failed).
+```
+
+and the report shows each step of the failed test with the HTTP status and raw response. No PDF is written when
+neither Edge nor Chrome is installed:
+
+```text
+    !!  No PDF: Edge or Chrome not found. Open the HTML file and print it to PDF.
+```
+
+The report header looks like this:
+
+```text
+# AI Landing Zone smoke test report
+| Date (UTC) | 2026-11-30 11:25:37 |
+| Deployment | `ailz-env-dev` |
+| Environment | dev, hubSpoke, eastus2 |
+| AI Gateway | `aigw-ailz-eus2`, https://aigw-ailz-k3p9x2a7bq4mz.eastus2-01.ai.gateway.azure.com |
+| Result | **17 passed, 0 failed, 2 skipped, 0 inconclusive** in 138 s |
+```
+
+### Step 11: tests from inside the network (jumpbox)
+
+Azure portal › VM `vmailzdeveus2jb` › **Connect** › **Bastion** (start the VM first: it shuts down daily at 19:00).
+On the jumpbox, in PowerShell 7:
+
+```powershell
+git clone https://github.com/<owner>/azure-ai-landing-zone.git; cd azure-ai-landing-zone
+az login
+./tests/private/Test-PrivateNetwork.ps1 -DeploymentName ailz-env-dev -SubscriptionId <landing-zone-subscription-id>
+```
+
+Expected output (one line per host; each resolves to a private endpoint in the dev spoke's `snet-pe`, `10.10.2.0/24`):
+
+```text
+==> Private DNS: every PaaS endpoint resolves into the spoke
+    OK  aif-ailz-dev-eus2-models-7kq2d.cognitiveservices.azure.com  -> 10.10.2.x
+    OK  aif-ailz-dev-eus2-ai-agents-7kq2d.cognitiveservices.azure.com  -> 10.10.2.x
+    OK  aif-ailz-dev-eus2-ai-agents-7kq2d.services.ai.azure.com  -> 10.10.2.x
+    OK  kv-ailzdeveus2ai7kq2d.vault.azure.net  -> 10.10.2.x
+    OK  cosmos-ailz-dev-eus2-ai-7kq2d.documents.azure.com  -> 10.10.2.x
+    OK  srch-ailz-dev-eus2-ai-7kq2d.search.windows.net  -> 10.10.2.x
+    OK  stailzdeveus2aiagt7kq2d.blob.core.windows.net  -> 10.10.2.x
+
+==> Foundry refuses calls that bypass the gateway
+    OK  ...
+
+==> Egress goes through the firewall allow list
+    OK  ...
+
+All private network checks passed.
+```
+
+```powershell
+./tests/private/Test-PromptAgent.ps1 -DeploymentName ailz-env-dev -SubscriptionId <landing-zone-subscription-id>
+```
+
+```text
+==> 1. Model call through the gateway connection (<connection>/chat-dev)
+    OK  200: <the model's answer>
+
+==> 2. Prompt agent on the gateway model
+    OK  Agent <name> created
+    OK  Agent answered: <the agent's answer>
+    OK  Agent <name> deleted
+
+The prompt agent reaches its model through the AI Gateway.
+```
+
+A failed check prints `!!` and the script ends with `N check(s) failed.`
+
+### Step 12: monitor
+
+The insights layer was deployed in step 8. To deploy it again (after adding an environment or changing a tile):
+
+```powershell
+./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Layer insights
+```
+
+```text
+==> Configuration config/landing-zone.yaml
+    OK  Hub: new | AI Gateway: hub | Environments: dev, prod
+    OK  Deploying as User engineer@contoso.com
+
+==> Deploying layer: insights (ailz-insights in 7f3b2a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b)
+    OK  Layer insights deployed
+
+Deployment complete. Next: ./scripts/Invoke-SmokeTest.ps1 -Config <file> -Environment <env>
+```
+
+Check what it deployed:
+
+```powershell
+az resource list -g rg-ailz-monitor-eus2 --subscription <hub-subscription-id> --resource-type Microsoft.Portal/dashboards --query "[].{Name:name, Title:tags.\"hidden-title\", Location:location}" -o table
+az resource list -g rg-ailz-monitor-eus2 --subscription <hub-subscription-id> --resource-type Microsoft.Insights/workbooks --query "[].{Title:tags.\"hidden-title\"}" -o table
+az resource list -g rg-ailz-monitor-eus2 --subscription <hub-subscription-id> --query "[?type=='Microsoft.Insights/metricalerts' || type=='Microsoft.Insights/scheduledqueryrules'].name" -o tsv
+```
+
+```text
+Name            Title                         Location
+--------------  ----------------------------  ----------
+dash-ailz-eus2  AI Landing Zone - Monitoring  eastus2
+
+Title
+--------------------------------------
+AI Landing Zone - AI Gateway
+AI Landing Zone - Foundry models
+AI Landing Zone - Network and firewall
+
+ailz-ai-gateway-rejections
+ailz-firewall-denies-ai-gateway
+ailz-foundry-availability-aif-ailz-dev-eus2-models-7kq2d
+ailz-foundry-availability-aif-ailz-prod-eus2-models-m4xpe
+ailz-foundry-server-errors-aif-ailz-dev-eus2-models-7kq2d
+ailz-foundry-server-errors-aif-ailz-prod-eus2-models-m4xpe
+ailz-foundry-throttling-aif-ailz-dev-eus2-models-7kq2d
+ailz-foundry-throttling-aif-ailz-prod-eus2-models-m4xpe
+```
+
+In the portal:
+
+| Open | Expected |
+|---|---|
+| **Dashboard** › Browse all dashboards › *AI Landing Zone - Monitoring* | Rows for Foundry models, Foundry agents, AI Gateway, firewall; data 2–5 minutes after calls |
+| Dashboard tile *Denied from the AI Gateway subnet* | **Empty.** A row means the gateway is missing a firewall rule |
+| **Monitor** › **Workbooks** | The 3 workbooks above |
+| Alert emails | Arrive at `AILZ_ALERT_EMAIL` when an alert fires (see [Monitor](06-monitor.md) for each alert and what to do) |
+
+### Step 13: after the first deployment
+
+| To do | How | Expected |
+|---|---|---|
+| Change the jumpbox password | Azure portal › VM › **Help** › **Reset password** | The portal confirms the reset; sign in through Bastion with the new password |
+| Give an app team access | Add `{ objectId: <group-id>, type: Group }` to `environments.<env>.access.runtimePrincipals`, then step 14 | Their calls to `chat-<env>` return 200 |
+| Hand app teams their endpoints | `az deployment sub show -n ailz-env-dev --subscription <sub> --query properties.outputs -o json` | JSON with `AI_GATEWAY_MODELS_ENDPOINT`, `AI_GATEWAY_CHAT_ALIAS`, `AI_GATEWAY_MCP_ENDPOINTS`, `FOUNDRY_PROJECT_ENDPOINT`, ... |
+
+### Step 14: day 2 operations
+
+Every change: **edit `config/landing-zone.yaml` → pre-check → `-WhatIf` → deploy → smoke test.**
+
+| I want to... | Change | Deploy command |
+|---|---|---|
+| Give an app team access | `environments.<env>.access.runtimePrincipals` | `-Environment <env> -Layer environments` |
+| Change per-environment limits or budget | `environments.<env>.governance` | `-Environment <env> -Layer environments` |
+| Change gateway-wide limits | `aiGateway.baseline` | `-Layer platform,postdeploy` |
+| Add model capacity | `environments.<env>.foundry.models.<model>.capacity` (pre-check checks quota) | `-Environment <env> -Layer environments` |
+| Change the model behind `chat` | `environments.<env>.foundry.models.primary` | `-Environment <env> -Layer environments` |
+| Add an MCP server | `aiGateway.mcpServers` | `-Layer platform` (shared gateway) or `-Layer environments` |
+| Add an environment | `environments.test.enabled: true` and its values | `-Environment test -Layer environments,postdeploy`; new hub: also `-Layer connectivity` |
+| Turn on the gateway IP filter | `aiGateway.baseline.allowedClientCidrs` (include the hub firewall's public IP) | `-Layer platform,postdeploy` |
+| Remove an environment | `enabled: false` | `Remove-LandingZone.ps1 -Environment <env>` (step 16) |
+
+Example, giving an app team access to dev:
+
+```powershell
+./scripts/Test-LandingZoneConfig.ps1 -Config config/landing-zone.yaml
+./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Environment dev -Layer environments -WhatIf
+./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Environment dev -Layer environments
+./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment dev
+```
+
+Expected: `Pre-check PASSED`; the preview lists the new role assignments as `!` under `env-dev`; then:
+
+```text
+==> Deploying layer: env-dev (ailz-env-dev in 4a6c8e00-2b3d-4f5a-9c1e-3d5f7a9b1c3e)
+    OK  Layer env-dev deployed
+
+Deployment complete. Next: ./scripts/Invoke-SmokeTest.ps1 -Config <file> -Environment <env>
+```
+
+and the smoke tests end with `Failed: 0`.
+
+Routine checks:
+
+| Frequency | Check | Expected |
+|---|---|---|
+| After every change | `Invoke-SmokeTest.ps1 -Environment <env>` | `Failed: 0` |
+| Weekly | AI Gateway workbook: top consumers, 429 and 403 trends, failovers | No caller with an unexpected share of rejections |
+| Weekly | Dashboard tile *Denied from the AI Gateway subnet* | Empty |
+| Monthly | Budgets per environment; model quota headroom (pre-check shows `free`) | Under budget; enough free quota |
+
+### Step 15: demo
+
+Prepare: start the jumpbox, sign in, and load the names and endpoints:
+
+```powershell
+. ./scripts/common.ps1
+$o   = Get-DeploymentOutputs -DeploymentName ailz-env-dev -SubscriptionId <landing-zone-subscription-id>
+$ep  = $o.AI_GATEWAY_MODELS_ENDPOINT
+$tok = az account get-access-token --scope https://ai.gateway.azure.com/.default --query accessToken -o tsv
+$o.AI_GATEWAY_NAME; $o.FOUNDRY_MODELS_ACCOUNT; $o.FOUNDRY_AGENTS_ACCOUNT; $o.FOUNDRY_GATEWAY_CONNECTION
+```
+
+```text
+aigw-ailz-eus2
+aif-ailz-dev-eus2-models-7kq2d
+aif-ailz-dev-eus2-ai-agents-7kq2d
+aigw-ailz-eus2-model-gateway
+```
+
+| # | Demo step | Do (commands in [Demo](09-demo.md)) | Expected result |
+|---|---|---|---|
+| 1 | Architecture | Open `config/landing-zone.yaml`, `infra/layers/`; `az cognitiveservices account list -g rg-ailz-dev-eus2-ai` | One file describes everything; two Foundry accounts, public access and keys disabled, only the models account has deployments |
+| 2 | Network isolation | Portal › `rg-ailz-dev-eus2-network` › Private endpoints; `Resolve-DnsName` on the jumpbox and on your machine | 6 endpoints **Approved**; jumpbox resolves to `10.10.2.x`, your machine to a public IP that refuses traffic |
+| 3 | Identity | Call `chat-dev` without and with a token | `401 Unauthorized. Missing or invalid Entra ID token ...`, then `200` with an answer |
+| 4 | Governance | Loop on `test-token-limit-dev`, `test-cost-limit-dev`; send a jailbreak prompt | `429 Token limit is exceeded. Try again in N seconds.` with `Retry-After`; `403`; `400` content filter |
+| 5 | Resilience | 8 calls to `test-failover-dev` | Eight `200`s although the primary has 1K tokens per minute |
+| 6 | Agents | Foundry portal on the jumpbox › project `agents` › new agent on `aigw-ailz-eus2-model-gateway/chat-dev` | The agent answers through the gateway |
+| 7 | MCP tools | AI Gateway portal › MCP servers › `learn` | Endpoint `…/default/toolservers/learn/mcp`, block list `*code_sample*` |
+| 8 | Observability | AI Gateway portal › Monitoring; Application Insights `appi-ailz-aigw-eus2` › Logs | Calls per caller with 200, 429 and 403 outcomes |
+| 9 | Automated proof | `Invoke-SmokeTest.ps1 -Environment dev` | `Tests Passed: 17, Failed: 0, Skipped: 2` and the report files |
+
+### Step 16: delete
+
+Always preview first:
+
+```powershell
+./scripts/Remove-LandingZone.ps1 -Config config/landing-zone.yaml -Environment dev -WhatIf
+```
+
+```text
+==> This removes
+    resource group rg-ailz-dev-eus2-network  (subscription 4a6c8e00-2b3d-4f5a-9c1e-3d5f7a9b1c3e)
+    resource group rg-ailz-dev-eus2-ai  (subscription 4a6c8e00-2b3d-4f5a-9c1e-3d5f7a9b1c3e)
+    resource group rg-ailz-dev-eus2-ops  (subscription 4a6c8e00-2b3d-4f5a-9c1e-3d5f7a9b1c3e)
+    environment dev, outside its resource groups:
+      hub peering peer-to-vnet-ailz-dev-eus2
+      DNS zone link link-vnet-ailz-dev-eus2 in 9 private DNS zones
+      AI Gateway aliases chat-dev, embeddings-dev, test-cost-limit-dev, test-failover-dev, test-token-limit-dev
+      AI Gateway model provider foundry-dev and its models
+      budget budget-ailz-dev-eus2-ai (if it exists)
+      then purges Foundry accounts aif-ailz-dev-eus2-ai-agents-7kq2d, aif-ailz-dev-eus2-models-7kq2d
+      and purges soft-deleted Key Vaults that were in rg-ailz-dev-eus2-ai (only that resource group)
+What if: Performing the operation "Delete" on target "3 resource groups and the items above".
+```
+
+`-All -WhatIf` adds the shared gateway, hub and monitoring resource groups and every environment. Nothing is deleted.
+
+Then delete (asks to confirm; `-Force` skips the question):
+
+```powershell
+./scripts/Remove-LandingZone.ps1 -Config config/landing-zone.yaml -Environment dev
+```
+
+Expected output (shortened; 20–45 minutes):
+
+```text
+==> This removes
+    ... (same list)
+
+Confirm
+Are you sure you want to perform this action?
+Performing the operation "Delete" on target "3 resource groups and the items above".
+[Y] Yes  [A] Yes to All  [N] No  [L] No to All  [S] Suspend  [?] Help (default is "Y"): Y
+
+==> Environment dev
+    OK  Deleted peer-to-vnet-ailz-dev-eus2
+    OK  Deleted DNS zone link link-vnet-ailz-dev-eus2 from 9 zones
+    OK  Deleted alias chat-dev
+    ...
+    OK  Removed model provider foundry-dev from aigw-ailz-eus2
+    OK  Deleted budget budget-ailz-dev-eus2-ai
+
+==> Foundry, data, operations and gateway resource groups (in parallel)
+    ..  waiting for deletion of rg-ailz-dev-eus2-ai
+    OK  rg-ailz-dev-eus2-ai deleted
+    OK  rg-ailz-dev-eus2-ops deleted
+
+==> Purge the Foundry accounts (releases the agent subnet)
+    OK  Purged aif-ailz-dev-eus2-ai-agents-7kq2d
+    OK  Purged aif-ailz-dev-eus2-models-7kq2d
+    ..  waiting for release of the agent subnet of dev
+    OK  the agent subnet of dev is free
+
+==> Network, hub and monitoring resource groups (in parallel)
+    OK  rg-ailz-dev-eus2-network deleted
+
+==> Purge soft-deleted resources
+    OK  Purged Key Vault kv-ailzdeveus2ai7kq2d
+
+Removal complete.
+```
+
+**Must end with** `Removal complete.` Otherwise it ends with `Removal finished with N problem(s) to check:` and the
+list. Never deleted: anything your configuration marks as `existing` (your hub, VNets, DNS zones, Log Analytics
+workspace); for those only what the landing zone added is removed.
+
+---
+
+## Optional: Azure DevOps pipeline
+
+Only when you use Azure DevOps (paused for this landing zone). The pipeline runs the same scripts.
+
+```powershell
+./scripts/optional/Initialize-AzureDevOps.ps1 -OrganizationUrl https://dev.azure.com/<org> `
+  -GitHubRepository <owner>/azure-ai-landing-zone -LandingZoneSubscriptionId <id> -ConnectivitySubscriptionId <id> `
+  -PipelineClientId <app-id> -PoolSubnetId <subnet-id> -AlertEmail <email>
+```
+
+Expected output (ends with):
+
+```text
+==> Variable group ailz-dev
+    OK  Variable group id <n> (AILZ_JUMPBOX_PASSWORD is secret)
+
+==> Managed DevOps Pool mdp-ailz
+    OK  Agent queue id <n>
+
+==> Pipeline
+    OK  Pipeline ailz-dev (id <n>)
+
+Azure DevOps is ready: https://dev.azure.com/<org>/ai-landing-zone
+```
+
+| Pipeline stage | Runs | Expected |
+|---|---|---|
+| Validate | Every pull request and push to `main` | Every Bicep file builds; what-if against dev |
+| Deploy dev, Test dev | Push to `main` | Layers `Succeeded`; smoke tests `Failed: 0`, results published |
+| Deploy prod, Test prod | Manual run with *Deploy to prod*, after approval | Same for prod |
