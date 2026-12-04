@@ -35,6 +35,25 @@ function Get-DeployerIdentity {
     return [pscustomobject]@{ id = $id; type = 'User'; name = $account.user.name }
 }
 
+function Get-HubOwnerConflict($Plan) {
+    # hub.mode new: the hub's default names (rg-hub-<region>, vnet-hub-<region>) don't include the workload, so a
+    # second landing zone in the same subscription and region would redeploy the first one's hub with its own settings.
+    # Returns a message when the hub resource group already holds a VNet of that name that another landing zone
+    # deployed (a successful <workload>-connectivity record of another workload for the same resource group), or a
+    # VNet that no landing zone deployment record claims. $null when the hub is free or already ours.
+    if ($Plan.hub.mode -ne 'new' -or -not $Plan.hub.subscriptionId) { return $null }
+    $sub = $Plan.hub.subscriptionId; $rg = $Plan.hub.resourceGroup
+    $vnet = Invoke-AzCli network vnet show -g $rg -n $Plan.hub.vnetName --subscription $sub --query id -AllowFailure
+    if (-not $vnet) { return $null }
+    $records = @(Invoke-AzCli deployment sub list --subscription $sub `
+            --query "[?ends_with(name, '-connectivity') && properties.provisioningState=='Succeeded'].{name:name, rg:properties.parameters.resourceGroupName.value}" -AllowFailure |
+            Where-Object { $_ -and "$($_.rg)" -eq $rg })
+    if ($records | Where-Object { $_.name -eq "$($Plan.workload)-connectivity" }) { return $null }
+    $owners = @($records | ForEach-Object { $_.name -replace '-connectivity$', '' })
+    $who = if ($owners.Count) { "landing zone '$($owners -join "', '")'" } else { 'another deployment (no landing zone record)' }
+    return "hub.mode new: $rg/$($Plan.hub.vnetName) already exists and belongs to $who. Deploying would change that hub. Give this landing zone its own hub (hub.new.resourceGroup, vnetName, firewall.name, bastion.name), or use it with hub.mode existing."
+}
+
 function Get-JumpboxPassword {
     if ($env:AILZ_JUMPBOX_PASSWORD) {
         # Azure Pipelines passes $(NAME) through literally when the variable doesn't exist: never use that as a password.

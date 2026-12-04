@@ -41,6 +41,11 @@ $run = { param($name) $Layer -contains 'all' -or $Layer -contains $name }
 
 Write-Step "Configuration $($plan.source)"
 Write-Ok "Hub: $($plan.hub.mode) | AI Gateway: $($plan.gateway.placement) | Environments: $(($envs | ForEach-Object { $_.name }) -join ', ')"
+# Also checked here, not only in the pre-check: deploying another landing zone's hub would change it.
+if (& $run 'connectivity') {
+    $hubConflict = Get-HubOwnerConflict $plan
+    if ($hubConflict) { throw $hubConflict }
+}
 $deployer = Get-DeployerIdentity
 Write-Ok "Deploying as $($deployer.type) $($deployer.name)"
 

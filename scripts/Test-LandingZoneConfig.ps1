@@ -162,6 +162,11 @@ foreach ($s in $subs) {
 }
 
 # ---- Azure: existing resources ------------------------------------------------------------------------------
+if ($plan.hub.mode -eq 'new') {
+    Write-Step 'New hub'
+    $conflict = Get-HubOwnerConflict $plan
+    if ($conflict) { Add-Error $conflict } else { Write-Ok "$($plan.hub.resourceGroup)/$($plan.hub.vnetName) is free or already this landing zone's" }
+}
 if ($plan.hub.mode -eq 'existing') {
     Write-Step 'Existing hub'
     $hubVnet = Invoke-AzCli network vnet show --ids $plan.hub.vnetId -AllowFailure
