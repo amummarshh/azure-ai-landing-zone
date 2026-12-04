@@ -209,7 +209,11 @@ foreach ($e in $plan.environments) {
         $size = $e.jumpboxVmSize
         $sku = Invoke-AzCli vm list-skus -l $e.region --size $size --resource-type virtualMachines --subscription $e.subscriptionId --query "[?name=='$size'] | [0]" -AllowFailure
         if (-not $sku) { Add-Error "$($e.name): VM size $size is not offered in $($e.region) for this subscription. Set jumpbox.vmSize." }
-        elseif ($sku.restrictions) { Add-Error "$($e.name): VM size $size is restricted in $($e.region) ($($sku.restrictions[0].reasonCode)). Pick another jumpbox.vmSize or region." }
+        elseif ($sku.restrictions) {
+            $alternatives = @(Get-AvailableJumpboxSizes $e.region $e.subscriptionId)
+            $hint = if ($alternatives.Count) { "Set environments.$($e.name).jumpbox.vmSize to one that is available, for example $($alternatives -join ', ')." } else { 'Pick another jumpbox.vmSize or region.' }
+            Add-Error "$($e.name): VM size $size is restricted in $($e.region) ($($sku.restrictions[0].reasonCode)). $hint"
+        }
         else { Write-Ok "$($e.name): jumpbox size $size is available" }
     }
 }

@@ -193,7 +193,16 @@ foreach ($name in 'dev', 'test', 'prod') {
         containerRegistry        = AskYesNo '  Deploy a Container Registry?' $false
         containerAppsEnvironment = AskYesNo '  Deploy a Container Apps environment?' $false
     }
-    $e.jumpbox = [ordered]@{ adminUsername = 'azureadmin'; vmSize = 'Standard_D2as_v6' }
+    $vmSize = 'Standard_D2as_v6'
+    if ($e.features.jumpbox) {
+        # Suggest a size this subscription can actually use in the region (sizes get restricted per subscription).
+        Write-Host '    ..  checking which jumpbox VM sizes are available'
+        $available = @(Get-AvailableJumpboxSizes $e.region $e.subscriptionId)
+        if ($available.Count) { $vmSize = $available[0]; Write-Host "    Available: $($available -join ', ')" }
+        else { Write-Host '    Could not list VM sizes; the pre-check will verify the size.' -ForegroundColor Yellow }
+        $vmSize = Ask '  Jumpbox VM size' $vmSize
+    }
+    $e.jumpbox = [ordered]@{ adminUsername = 'azureadmin'; vmSize = $vmSize }
     $cfg.environments[$name] = $e
 }
 

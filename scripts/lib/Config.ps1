@@ -65,6 +65,18 @@ function Get-RegionShort([string]$Region) {
     if ($script:RegionShort.ContainsKey($r)) { return $script:RegionShort[$r] }
     return $r
 }
+# Jumpbox VM sizes in order of preference (2 vCPU, 8 GB). Azure restricts sizes per subscription and region, and
+# these restrictions change, so the wizard and the pre-check pick or suggest the first one that is available.
+$script:JumpboxVmSizes = @('Standard_D2as_v6', 'Standard_D2s_v6', 'Standard_D2ads_v6', 'Standard_D2as_v7', 'Standard_D2s_v7', 'Standard_D2as_v5', 'Standard_D2s_v5')
+function Get-AvailableJumpboxSizes([string]$Region, [string]$SubscriptionId) {
+    # The sizes from the list above that this subscription may use in the region, in order of preference.
+    $list = ($script:JumpboxVmSizes | ForEach-Object { "'$_'" }) -join ','
+    $names = & az vm list-skus -l $Region --subscription $SubscriptionId --resource-type virtualMachines --only-show-errors `
+        --query "[?contains([$list], name) && length(restrictions) == ``0``].name" -o tsv 2>$null
+    if ($LASTEXITCODE -ne 0) { return @() }
+    $available = @($names | Where-Object { $_ })
+    return @($script:JumpboxVmSizes | Where-Object { $_ -in $available })
+}
 function Get-UniqueSuffix([string[]]$Parts) {
     $bytes = [System.Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes(($Parts -join '|').ToLower()))
     $alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789'
