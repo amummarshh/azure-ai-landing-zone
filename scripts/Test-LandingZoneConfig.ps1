@@ -145,7 +145,16 @@ $me = (Get-DeployerIdentity).id   # no Microsoft Graph permission needed for a p
 $subs = @(@($plan.hub.subscriptionId, $g.subscriptionId, $plan.monitoring.subscriptionId) + @($plan.environments | ForEach-Object subscriptionId) |
     Where-Object { $_ } | Select-Object -Unique)
 foreach ($s in $subs) {
-    $roles = @(Invoke-AzCli role assignment list --assignee $me --subscription $s --include-inherited --include-groups --query '[].roleDefinitionName' -AllowFailure)
+    # A failed lookup (a brief Azure or sign-in error) must not read as "no roles": retry, then report it as such.
+    $roles = $null; $lookupError = ''
+    foreach ($try in 1..3) {
+        try { $roles = @(Invoke-AzCli role assignment list --assignee $me --subscription $s --include-inherited --include-groups --query '[].roleDefinitionName'); break }
+        catch { $lookupError = $_.Exception.Message; if ($try -lt 3) { Start-Sleep -Seconds 5 } }
+    }
+    if ($null -eq $roles) {
+        Add-Error "Subscription $s : could not read your role assignments (after 3 tries). Run the pre-check again; if it repeats, check az login. Error: $(($lookupError -split "`n")[0])"
+        continue
+    }
     $canDeploy = $roles -contains 'Owner' -or $roles -contains 'Contributor'
     $canAssign = $roles -contains 'Owner' -or $roles -contains 'User Access Administrator' -or $roles -contains 'Role Based Access Control Administrator'
     if ($canDeploy -and $canAssign) { Write-Ok "Subscription $s : $(($roles | Select-Object -Unique) -join ', ')" }
