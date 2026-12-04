@@ -34,13 +34,13 @@ $missingVars = @(Get-MissingEnvVars)
 if ($missingVars.Count) {
     throw "These variables are used by $Config but not set: $($missingVars -join ', '). Fill them in config/landing-zone.env (or, in a pipeline, the variable group) and run scripts/Test-LandingZoneConfig.ps1."
 }
-$unknown = @($Environment | Where-Object { $_ -notin @($plan.environments | ForEach-Object name) })
-if ($unknown.Count) { throw "Not an enabled environment in ${Config}: $($unknown -join ', '). Enabled: $(@($plan.environments | ForEach-Object name) -join ', ')." }
+$unknown = @($Environment | Where-Object { $_ -and $_ -notin @($plan.environments | ForEach-Object { $_.name }) })
+if ($unknown.Count) { throw "Not an enabled environment in ${Config}: $($unknown -join ', '). Enabled: $(@($plan.environments | ForEach-Object { $_.name }) -join ', ')." }
 $envs = @($plan.environments | Where-Object { -not $Environment -or $_.name -in $Environment })
 $run = { param($name) $Layer -contains 'all' -or $Layer -contains $name }
 
 Write-Step "Configuration $($plan.source)"
-Write-Ok "Hub: $($plan.hub.mode) | AI Gateway: $($plan.gateway.placement) | Environments: $(($envs | ForEach-Object name) -join ', ')"
+Write-Ok "Hub: $($plan.hub.mode) | AI Gateway: $($plan.gateway.placement) | Environments: $(($envs | ForEach-Object { $_.name }) -join ', ')"
 $deployer = Get-DeployerIdentity
 Write-Ok "Deploying as $($deployer.type) $($deployer.name)"
 

@@ -29,8 +29,8 @@ param(
 
 if (-not $All -and -not $Environment) { throw 'Give -Environment <names> or -All.' }
 $plan = Get-LandingZonePlan -Path $Config
-$unknown = @($Environment | Where-Object { $_ -notin @($plan.environments | ForEach-Object name) })
-if ($unknown.Count) { throw "Not an enabled environment in ${Config}: $($unknown -join ', '). Enabled: $(@($plan.environments | ForEach-Object name) -join ', ')." }
+$unknown = @($Environment | Where-Object { $_ -and $_ -notin @($plan.environments | ForEach-Object { $_.name }) })
+if ($unknown.Count) { throw "Not an enabled environment in ${Config}: $($unknown -join ', '). Enabled: $(@($plan.environments | ForEach-Object { $_.name }) -join ', ')." }
 $targets = if ($All) { @($plan.environments) } else { @($plan.environments | Where-Object { $_.name -in $Environment }) }
 
 $groups = [System.Collections.Generic.List[object]]::new()
@@ -147,7 +147,7 @@ foreach ($e in $targets) {
     Write-Host "    environment $($e.name), outside its resource groups:"
     if ($x.peerings.Count) { Write-Host "      hub peering $((@($x.peerings) | ForEach-Object { Split-Path $_ -Leaf }) -join ', ')" }
     if ($x.dnsZones.Count) { Write-Host "      DNS zone link $($x.dnsLink) in $($x.dnsZones.Count) private DNS zones" }
-    if ($x.spokeResources.Count) { Write-Host "      in your spoke resource group $($e.networkRg): $((@($x.spokeResources) | ForEach-Object name) -join ', ')" }
+    if ($x.spokeResources.Count) { Write-Host "      in your spoke resource group $($e.networkRg): $((@($x.spokeResources) | ForEach-Object { $_.name }) -join ', ')" }
     if ($x.aliases.Count) { Write-Host "      AI Gateway aliases $($x.aliases -join ', ')" }
     if ($x.provider) { Write-Host "      AI Gateway model provider foundry-$($e.name) and its models" }
     Write-Host "      budget $($x.budget) (if it exists)"
@@ -196,17 +196,24 @@ function Remove-HubDnsLinks([string]$LinkName, [string[]]$Zones) {
 }
 function Wait-SubnetReleased([string]$SubnetId, [string]$Label) {
     # Agent Service and AI Gateway keep a service association link on their delegated subnet for a while after their
-    # resource is gone; the subnet (and its VNet) can't be deleted until it is released.
+    # resource is gone; the subnet (and its VNet) can't be deleted until it is released. Prints the elapsed time and
+    # what still holds the subnet every 2 minutes, so a long wait doesn't look stuck.
     if (-not (Invoke-AzCli network vnet subnet show --ids $SubnetId --query id -AllowFailure)) { return }
-    try {
-        Wait-Until -Description "release of $Label" -TimeoutSeconds 5400 -IntervalSeconds 60 -Condition {
-            $links = Invoke-AzCli network vnet subnet show --ids $SubnetId --query 'serviceAssociationLinks[].name' -AllowFailure
-            -not @($links | Where-Object { $_ }).Count
-        } | Out-Null
-        Write-Ok "$Label is free"
-    } catch {
-        Write-Warn "${Label}: $($_.Exception.Message)"
-        $script:problems.Add("$Label was not released; its VNet or subnet may not delete")
+    $start = Get-Date; $lastNote = [datetime]::MinValue; $timeout = 90
+    while ($true) {
+        $links = @(Invoke-AzCli network vnet subnet show --ids $SubnetId --query 'serviceAssociationLinks[].name' -AllowFailure | Where-Object { $_ })
+        $minutes = [int]((Get-Date) - $start).TotalMinutes
+        if (-not $links.Count) { Write-Ok "$Label is free$(if ($minutes) { " (after $minutes min)" })"; return }
+        if ($minutes -ge $timeout) {
+            Write-Warn "${Label}: still held by $($links -join ', ') after $timeout min"
+            $script:problems.Add("$Label was not released; its VNet or subnet may not delete")
+            return
+        }
+        if (((Get-Date) - $lastNote).TotalMinutes -ge 2) {
+            Write-Host "    ..  $minutes min: $Label still held by $($links -join ', ') (released after the purge; can take up to $timeout min)"
+            $lastNote = Get-Date
+        }
+        Start-Sleep -Seconds 30
     }
 }
 
@@ -218,7 +225,7 @@ foreach ($e in $targets) {
     Remove-HubDnsLinks $x.dnsLink @($x.dnsZones)
     # Private endpoints first (they hold snet-pe), then the jumpbox VM, then what it leaves (NIC, disk, schedule).
     $order = @('Microsoft.Network/privateEndpoints', 'Microsoft.Compute/virtualMachines', 'Microsoft.Network/networkInterfaces', 'Microsoft.Compute/disks', 'Microsoft.DevTestLab/schedules')
-    foreach ($t in $order) { Remove-Ids @($x.spokeResources | Where-Object type -eq $t | ForEach-Object id) }
+    foreach ($t in $order) { Remove-Ids @($x.spokeResources | Where-Object type -eq $t | ForEach-Object { $_.id }) }
     if ($gwId) {
         foreach ($a in $x.aliases) {
             Invoke-Removal "Deleted alias $a" "Could not delete alias $a" { az rest --method delete --url "https://management.azure.com$gwId/workspaces/default/aliases/$a`?$api" --only-show-errors } | Out-Null
@@ -252,19 +259,39 @@ function Remove-Groups($List, [string]$Label) {
     $accepted = @(foreach ($g in $List) {
             if ((& az group exists -n $g.rg --subscription $g.sub) -ne 'true') { continue }
             # A lock or a missing permission makes the delete fail at once: report it instead of waiting an hour.
-            if (Invoke-Removal '' "Could not delete resource group $($g.rg)" { az group delete -n $g.rg --subscription $g.sub --yes --no-wait --only-show-errors }) { $g }
+            if (Invoke-Removal "Deletion of $($g.rg) started" "Could not delete resource group $($g.rg)" { az group delete -n $g.rg --subscription $g.sub --yes --no-wait --only-show-errors }) { $g }
         })
-    foreach ($g in $accepted) {
-        try {
-            Wait-Until -Description "deletion of $($g.rg)" -TimeoutSeconds 3600 -IntervalSeconds 30 -Condition { (& az group exists -n $g.rg --subscription $g.sub) -eq 'false' } | Out-Null
-            Write-Ok "$($g.rg) deleted"
-        } catch {
-            Write-Warn "$($g.rg): $($_.Exception.Message)"
-            $script:problems.Add("Resource group $($g.rg) was not deleted within an hour")
+    # Wait for all of them together. Each group is reported as soon as it is gone, and every 2 minutes a progress line
+    # shows the elapsed time and how many resources are still left in each remaining group.
+    $pending = [System.Collections.Generic.List[object]]::new(); $accepted | ForEach-Object { $pending.Add($_) }
+    $start = Get-Date; $lastNote = Get-Date; $timeout = 60
+    while ($pending.Count) {
+        Start-Sleep -Seconds 30
+        foreach ($g in @($pending)) {
+            if ((& az group exists -n $g.rg --subscription $g.sub) -eq 'false') {
+                Write-Ok "$($g.rg) deleted ($([int]((Get-Date) - $start).TotalMinutes) min)"
+                $pending.Remove($g) | Out-Null
+            }
+        }
+        $minutes = [int]((Get-Date) - $start).TotalMinutes
+        if ($pending.Count -and $minutes -ge $timeout) {
+            foreach ($g in $pending) {
+                Write-Warn "$($g.rg) is still being deleted after $timeout min"
+                $script:problems.Add("Resource group $($g.rg) was not deleted within $timeout minutes")
+            }
+            return
+        }
+        if ($pending.Count -and ((Get-Date) - $lastNote).TotalMinutes -ge 2) {
+            $status = @(foreach ($g in $pending) {
+                    $left = & az resource list -g $g.rg --subscription $g.sub --query 'length([])' -o tsv --only-show-errors 2>$null
+                    if ($LASTEXITCODE -eq 0 -and "$left" -match '^\d+$') { "$($g.rg) ($left resources left)" } else { $g.rg }
+                })
+            Write-Host "    ..  $minutes min: deleting $($status -join ', ')"
+            $lastNote = Get-Date
         }
     }
 }
-$networkRgs = @($targets | Where-Object spokeMode -eq 'new' | ForEach-Object networkRg)
+$networkRgs = @($targets | Where-Object spokeMode -eq 'new' | ForEach-Object { $_.networkRg })
 $wave1 = @($groups | Where-Object { $_.rg -notin $networkRgs -and $_.rg -ne $plan.hub.resourceGroup -and $_.rg -ne $plan.monitoring.resourceGroup })
 $wave2 = @($groups | Where-Object { $_ -notin $wave1 })
 Remove-Groups $wave1 'Foundry, data, operations and gateway resource groups'

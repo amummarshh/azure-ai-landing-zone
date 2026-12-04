@@ -770,7 +770,8 @@ Then delete (asks to confirm; `-Force` skips the question):
 ./scripts/Remove-LandingZone.ps1 -Config config/landing-zone.yaml -Environment dev
 ```
 
-Expected output (shortened; 20–45 minutes):
+Expected output (shortened; 20–45 minutes). While resource groups delete or a subnet is being released, a progress
+line every 2 minutes shows the elapsed time and what is left, so a long wait doesn't look stuck:
 
 ```text
 ==> This removes
@@ -790,18 +791,27 @@ Performing the operation "Delete" on target "3 resource groups and the items abo
     OK  Deleted budget budget-ailz-dev-eus2-ai
 
 ==> Foundry, data, operations and gateway resource groups (in parallel)
-    ..  waiting for deletion of rg-ailz-dev-eus2-ai
-    OK  rg-ailz-dev-eus2-ai deleted
-    OK  rg-ailz-dev-eus2-ops deleted
+    OK  Deletion of rg-ailz-dev-eus2-ai started
+    OK  Deletion of rg-ailz-dev-eus2-ops started
+    ..  2 min: deleting rg-ailz-dev-eus2-ai (14 resources left), rg-ailz-dev-eus2-ops (3 resources left)
+    OK  rg-ailz-dev-eus2-ops deleted (3 min)
+    ..  4 min: deleting rg-ailz-dev-eus2-ai (9 resources left)
+    ...
+    OK  rg-ailz-dev-eus2-ai deleted (14 min)
 
 ==> Purge the Foundry accounts (releases the agent subnet)
     OK  Purged aif-ailz-dev-eus2-ai-agents-7kq2d
     OK  Purged aif-ailz-dev-eus2-models-7kq2d
-    ..  waiting for release of the agent subnet of dev
-    OK  the agent subnet of dev is free
+    ..  0 min: the agent subnet of dev still held by legionservicelink (released after the purge; can take up to 90 min)
+    ..  2 min: the agent subnet of dev still held by legionservicelink (released after the purge; can take up to 90 min)
+    ...
+    OK  the agent subnet of dev is free (after 25 min)
 
 ==> Network, hub and monitoring resource groups (in parallel)
-    OK  rg-ailz-dev-eus2-network deleted
+    OK  Deletion of rg-ailz-dev-eus2-network started
+    ..  2 min: deleting rg-ailz-dev-eus2-network (21 resources left)
+    ...
+    OK  rg-ailz-dev-eus2-network deleted (8 min)
 
 ==> Purge soft-deleted resources
     OK  Purged Key Vault kv-ailzdeveus2ai7kq2d
