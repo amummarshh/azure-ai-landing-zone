@@ -61,6 +61,9 @@ param allowedFqdns string[] = [
   'files.pythonhosted.org'
 ]
 
+@description('AI Gateway private routing subnets. Only they may reach AzureCloud on TCP 6380 (managed Redis of the gateway). Empty adds no such rule.')
+param gatewaySourceRanges string[] = []
+
 @description('Jumpbox subnet ranges that may browse the Azure and Foundry portals. Workload subnets never get this access.')
 param adminBrowsingSourceRanges string[] = []
 
@@ -164,7 +167,7 @@ resource ruleCollectionGroup 'Microsoft.Network/firewallPolicies/ruleCollectionG
         action: {
           type: 'Allow'
         }
-        rules: [
+        rules: concat([
           {
             ruleType: 'NetworkRule'
             name: 'azure-service-tags-https'
@@ -177,16 +180,17 @@ resource ruleCollectionGroup 'Microsoft.Network/firewallPolicies/ruleCollectionG
               '443'
             ]
           }
+        ], empty(gatewaySourceRanges) ? [] : [
           {
             // AI Gateway with private routing sends all outbound traffic through this firewall. Its policy engine keeps
             // token-limit counters in a managed Azure Cache for Redis on TCP 6380 (TLS); without this rule, token
-            // limits never return 429.
+            // limits never return 429. Only the gateway subnets need it, so no other workload can reach Redis caches.
             ruleType: 'NetworkRule'
             name: 'aigw-managed-redis'
             ipProtocols: [
               'TCP'
             ]
-            sourceAddresses: sourceAddressRanges
+            sourceAddresses: gatewaySourceRanges
             destinationAddresses: [
               'AzureCloud'
             ]
@@ -194,6 +198,7 @@ resource ruleCollectionGroup 'Microsoft.Network/firewallPolicies/ruleCollectionG
               '6380'
             ]
           }
+        ], [
           {
             ruleType: 'NetworkRule'
             name: 'ntp'
@@ -225,7 +230,7 @@ resource ruleCollectionGroup 'Microsoft.Network/firewallPolicies/ruleCollectionG
               '1688'
             ]
           }
-        ]
+        ])
       }
       {
         ruleCollectionType: 'FirewallPolicyFilterRuleCollection'
@@ -360,12 +365,20 @@ resource diagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' 
   properties: {
     workspaceId: logAnalyticsWorkspaceId
     logAnalyticsDestinationType: 'Dedicated'
-    logs: [
-      {
-        categoryGroup: 'allLogs'
-        enabled: true
-      }
-    ]
+    // The structured AZFW* tables only (the workbooks and dashboard query these). allLogs would also turn on the
+    // legacy AzureDiagnostics categories, storing every rule hit twice, and the costly flow trace logs.
+    logs: [for category in [
+      'AZFWNetworkRule'
+      'AZFWApplicationRule'
+      'AZFWNatRule'
+      'AZFWThreatIntel'
+      'AZFWIdpsSignature'
+      'AZFWDnsQuery'
+      'AZFWFqdnResolveFailure'
+    ]: {
+      category: category
+      enabled: true
+    }]
   }
 }
 

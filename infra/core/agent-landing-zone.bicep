@@ -13,7 +13,9 @@ param namePrefix string
 @description('Letters and digits only prefix, for example ailzdeveus.')
 param compactPrefix string
 
-@description('Suffix that makes global names unique.')
+@description('Suffix that makes global names unique (5 characters, from scripts/lib/Config.ps1).')
+@minLength(5)
+@maxLength(5)
 param uniqueSuffix string
 
 @description('Region.')
@@ -67,7 +69,8 @@ var accountName = empty(accountNameOverride) ? 'aif-${namePrefix}-agents-${uniqu
 // ---------------------------------------------------------------------------------------------------------------
 
 resource keyVault 'Microsoft.KeyVault/vaults@2024-11-01' = {
-  name: take('kv-${compactPrefix}${uniqueSuffix}', 24)
+  // Global name, max 24: shorten the prefix, never the unique suffix.
+  name: 'kv-${take(compactPrefix, 24 - 3 - length(uniqueSuffix))}${uniqueSuffix}'
   location: location
   tags: tags
   properties: {
@@ -89,7 +92,7 @@ resource keyVault 'Microsoft.KeyVault/vaults@2024-11-01' = {
 }
 
 resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' = if (deployContainerRegistry) {
-  name: take('cr${compactPrefix}${uniqueSuffix}', 50)
+  name: 'cr${take(compactPrefix, 50 - 2 - length(uniqueSuffix))}${uniqueSuffix}'
   location: location
   tags: tags
   sku: {

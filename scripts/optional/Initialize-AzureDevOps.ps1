@@ -1,40 +1,46 @@
 <#
 .SYNOPSIS
-Sets up Azure DevOps for the landing zone pipeline. Idempotent. Run it after 03-New-Identities.ps1.
+Sets up Azure DevOps for the optional landing zone pipeline (pipelines/azure-pipelines.yml). Idempotent. Run it once
+per pipeline environment: -EnvironmentName dev, then -EnvironmentName prod.
   1. Project (created if missing)
-  2. Azure Resource Manager service connection with workload identity federation (no secrets), and the matching
-     federated credential on the pipeline app registration
+  2. Azure Resource Manager service connection sc-ailz-<env> with workload identity federation (no secrets), and the
+     matching federated credential on the pipeline app registration
   3. Environments dev and prod; prod requires your approval
-  4. Variable group ailz-<env> with the values params/*.bicepparam reads (the jumpbox password as a secret)
-  5. Managed DevOps Pool in the hub (bootstrap/devops-pool.bicep)
+  4. Variable group ailz-<env> with the AILZ_* values config/landing-zone.yaml reads (the same names as
+     config/landing-zone.env), the jumpbox password as a secret
+  5. Managed DevOps Pool in the subnet you give (bootstrap/devops-pool.bicep)
   6. GitHub service connection and the pipeline, when a GitHub token is given; otherwise prints the manual steps
   7. Authorizes the pipeline to use the connection, environments, variable group and pool
 
 Requirements: you are an administrator of the Azure DevOps organization, the organization is connected to your
-Microsoft Entra tenant, and you are signed in with az login to that tenant.
+Microsoft Entra tenant, and you are signed in with az login to that tenant. The pipeline app registration's service
+principal needs Owner (or Contributor plus Role Based Access Control Administrator) on every subscription in
+config/landing-zone.yaml. The agent subnet must exist, delegated to Microsoft.DevOpsInfrastructure/pools.
 
 .EXAMPLE
-./scripts/bootstrap/04-Initialize-AzureDevOps.ps1 -OrganizationUrl https://dev.azure.com/contoso `
-  -GitHubRepository myuser/azure-ai-landing-zone -DevSubscriptionId <id> -ConnectivitySubscriptionId <id> `
-  -PipelineClientId <id> -PipelineObjectId <id> -RuntimeAccessGroupId <id> -JumpboxAdminUsername azureadmin
+./scripts/optional/Initialize-AzureDevOps.ps1 -OrganizationUrl https://dev.azure.com/contoso `
+  -GitHubRepository myuser/azure-ai-landing-zone -LandingZoneSubscriptionId <id> -ConnectivitySubscriptionId <id> `
+  -PipelineClientId <app-id> -PoolSubnetId <subnet-id> -AlertEmail ops@contoso.com
 #>
 param(
     [Parameter(Mandatory)][string]$OrganizationUrl,
     [Parameter(Mandatory)][string]$GitHubRepository,
-    [Parameter(Mandatory)][string]$DevSubscriptionId,
+    # Subscription of the environments (AILZ_CORP_SUBSCRIPTION_ID); the service connection is scoped to it.
+    [Parameter(Mandatory)][Alias('DevSubscriptionId')][string]$LandingZoneSubscriptionId,
+    # Hub subscription (AILZ_HUB_SUBSCRIPTION_ID).
     [Parameter(Mandatory)][string]$ConnectivitySubscriptionId,
     [Parameter(Mandatory)][string]$PipelineClientId,
-    [Parameter(Mandatory)][string]$PipelineObjectId,
-    [Parameter(Mandatory)][string]$RuntimeAccessGroupId,
+    # Resource ID of the agent subnet, delegated to Microsoft.DevOpsInfrastructure/pools.
+    [Parameter(Mandatory)][string]$PoolSubnetId,
     [string]$ProjectName = 'ai-landing-zone',
     [string]$EnvironmentName = 'dev',
-    [string]$HubResourceGroup = 'rg-hub-eus2',
     [string]$PoolName = 'mdp-ailz',
-    [string]$JumpboxAdminUsername = 'azureadmin',
     [securestring]$JumpboxAdminPassword,
-    [string]$BudgetContactEmails = '',
-    [securestring]$GitHubToken,
-    [string]$Location = 'eastus2'
+    # AILZ_ALERT_EMAIL: alerts and budget notifications.
+    [Alias('BudgetContactEmails')][string]$AlertEmail = '',
+    # AILZ_OPERATOR_OBJECT_ID: the engineer who gets access to the environments. Default: you.
+    [string]$OperatorObjectId,
+    [securestring]$GitHubToken
 )
 . "$PSScriptRoot/../common.ps1"
 
@@ -73,7 +79,7 @@ Write-Step "Service connection $serviceConnectionName (workload identity federat
 $endpoints = Invoke-Ado -Path "$ProjectName/_apis/serviceendpoint/endpoints?endpointNames=$serviceConnectionName"
 $endpoint = $endpoints.value | Select-Object -First 1
 if (-not $endpoint) {
-    $subName = Invoke-AzCli account show --subscription $DevSubscriptionId --query name
+    $subName = Invoke-AzCli account show --subscription $LandingZoneSubscriptionId --query name
     $endpoint = Invoke-Ado -Method post -Path '_apis/serviceendpoint/endpoints' -Body @{
         name                             = $serviceConnectionName
         type                             = 'AzureRM'
@@ -81,7 +87,7 @@ if (-not $endpoint) {
         isShared                         = $false
         isReady                          = $true
         data                             = @{
-            subscriptionId   = $DevSubscriptionId
+            subscriptionId   = $LandingZoneSubscriptionId
             subscriptionName = $subName
             environment      = 'AzureCloud'
             scopeLevel       = 'Subscription'
@@ -123,10 +129,10 @@ $me = Invoke-AzCli ad signed-in-user show
 $environmentIds = @{}
 foreach ($envName in @('dev', 'prod')) {
     $list = Invoke-Ado -Path "$ProjectName/_apis/distributedtask/environments?name=$envName"
-    $env = $list.value | Select-Object -First 1
-    if (-not $env) { $env = Invoke-Ado -Method post -Path "$ProjectName/_apis/distributedtask/environments" -Body @{ name = $envName; description = "AI landing zone $envName" } }
-    $environmentIds[$envName] = $env.id
-    Write-Ok "$envName (id $($env.id))"
+    $adoEnvironment = $list.value | Select-Object -First 1
+    if (-not $adoEnvironment) { $adoEnvironment = Invoke-Ado -Method post -Path "$ProjectName/_apis/distributedtask/environments" -Body @{ name = $envName; description = "AI landing zone $envName" } }
+    $environmentIds[$envName] = $adoEnvironment.id
+    Write-Ok "$envName (id $($adoEnvironment.id))"
 }
 $identity = Invoke-Ado -Path "_apis/identities?searchFilter=General&filterValue=$($me.userPrincipalName)" -ApiVersion '7.1'
 $identity = if ($identity.value) { $identity.value[0] } else { $null }
@@ -158,18 +164,16 @@ $groups = Invoke-Ado -Path "$ProjectName/_apis/distributedtask/variablegroups?gr
 $vg = $groups.value | Select-Object -First 1
 if (-not $JumpboxAdminPassword) { $JumpboxAdminPassword = Read-Host -AsSecureString 'Jumpbox administrator password (12+ chars, upper, lower, digit, symbol)' }
 $plainPassword = [System.Net.NetworkCredential]::new('', $JumpboxAdminPassword).Password
+# The same names as config/landing-zone.env: Azure Pipelines exposes non-secret variables to the scripts as
+# environment variables, and config/landing-zone.yaml reads them as ${env:AILZ_...}. Secret variables are not exposed
+# automatically, so the templates map AILZ_JUMPBOX_PASSWORD explicitly.
 $variables = @{
-    DEV_SUBSCRIPTION_ID     = @{ value = $DevSubscriptionId }
-    HUB_SUBSCRIPTION_ID     = @{ value = $ConnectivitySubscriptionId }
-    RUNTIME_ACCESS_GROUP_ID = @{ value = $RuntimeAccessGroupId }
-    DEPLOYER_PRINCIPAL_ID   = @{ value = $PipelineObjectId }
-    DEPLOYER_PRINCIPAL_TYPE = @{ value = 'ServicePrincipal' }
-    JUMPBOX_ADMIN_USERNAME  = @{ value = $JumpboxAdminUsername }
-    JUMPBOX_ADMIN_PASSWORD  = @{ value = $plainPassword; isSecret = $true }
-    BUDGET_CONTACT_EMAILS   = @{ value = $BudgetContactEmails }
-    SERVICE_CONNECTION      = @{ value = $serviceConnectionName }
-    AGENT_POOL              = @{ value = $PoolName }
-    LOCATION                = @{ value = $Location }
+    AILZ_TENANT_ID            = @{ value = $tenantId }
+    AILZ_HUB_SUBSCRIPTION_ID  = @{ value = $ConnectivitySubscriptionId }
+    AILZ_CORP_SUBSCRIPTION_ID = @{ value = $LandingZoneSubscriptionId }
+    AILZ_OPERATOR_OBJECT_ID   = @{ value = $(if ($OperatorObjectId) { $OperatorObjectId } else { $me.id }) }
+    AILZ_ALERT_EMAIL          = @{ value = $AlertEmail }
+    AILZ_JUMPBOX_PASSWORD     = @{ value = $plainPassword; isSecret = $true }
 }
 $vgBody = @{
     name                           = $variableGroupName
@@ -180,15 +184,21 @@ $vgBody = @{
 if ($vg) { $vg = Invoke-Ado -Method put -Path "_apis/distributedtask/variablegroups/$($vg.id)" -Body $vgBody }
 else { $vg = Invoke-Ado -Method post -Path '_apis/distributedtask/variablegroups' -Body $vgBody }
 $plainPassword = $null
-Write-Ok "Variable group id $($vg.id) (JUMPBOX_ADMIN_PASSWORD is secret)"
+Write-Ok "Variable group id $($vg.id) (AILZ_JUMPBOX_PASSWORD is secret)"
 
 Write-Step "Managed DevOps Pool $PoolName"
 $devOpsInfraSp = Invoke-AzCli ad sp show --id '31687f79-5e43-4c1e-8c63-d9f4bff5cf8b' --query id
-$subnetId = "/subscriptions/$ConnectivitySubscriptionId/resourceGroups/$HubResourceGroup/providers/Microsoft.Network/virtualNetworks/vnet-hub-$(($HubResourceGroup -split '-')[-1])/subnets/snet-devops-pool"
-Invoke-AzCli deployment group create --subscription $ConnectivitySubscriptionId -g $HubResourceGroup -n devops-pool `
-    -f (Resolve-Path "$PSScriptRoot/../../bootstrap/devops-pool.bicep") `
-    -p organizationUrl=$OrganizationUrl poolName=$PoolName subnetId=$subnetId devOpsInfrastructurePrincipalId=$devOpsInfraSp `
-       "projectNames=[`"$ProjectName`"]" | Out-Null
+$subnet = Invoke-AzCli network vnet subnet show --ids $PoolSubnetId -AllowFailure
+if (-not $subnet) { throw "Agent subnet not found: $PoolSubnetId" }
+if (-not ($subnet.delegations | Where-Object { $_.serviceName -eq 'Microsoft.DevOpsInfrastructure/pools' })) {
+    throw "Subnet $($subnet.name) must be delegated to Microsoft.DevOpsInfrastructure/pools."
+}
+# Long option names only: Invoke-AzCli is an advanced function, so PowerShell would take a short option such as -p
+# as one of its own common parameters (-PipelineVariable, -ProgressAction) instead of passing it to az.
+Invoke-AzCli deployment group create --subscription $PoolSubnetId.Split('/')[2] --resource-group $PoolSubnetId.Split('/')[4] --name devops-pool `
+    --template-file (Resolve-Path "$PSScriptRoot/../../bootstrap/devops-pool.bicep") `
+    --parameters organizationUrl=$OrganizationUrl poolName=$PoolName subnetId=$PoolSubnetId devOpsInfrastructurePrincipalId=$devOpsInfraSp `
+    "projectNames=[`"$ProjectName`"]" | Out-Null
 $queue = Wait-Until -Description "agent pool $PoolName in $ProjectName" -TimeoutSeconds 600 -Condition {
     (Invoke-Ado -Path "$ProjectName/_apis/distributedtask/queues?queueName=$PoolName").value | Select-Object -First 1
 }
@@ -224,7 +234,7 @@ if ($pipeline) {
         Write-Ok "$($r.type) $($r.id)"
     }
 } else {
-    Write-Warn 'No pipeline yet. Create it in Azure DevOps (docs/03-deploy.md, "Create the pipeline"):'
+    Write-Warn 'No pipeline yet. Create it in Azure DevOps:'
     Write-Host "      Pipelines > New pipeline > GitHub > $GitHubRepository > Existing YAML > /pipelines/azure-pipelines.yml"
     Write-Host '      Name it ailz-dev, save, then run this script again to authorize it.'
 }

@@ -4,8 +4,6 @@ parameters:
     type: string
   - name: environment
     type: string
-  - name: networkMode
-    type: string
 
 jobs:
   - deployment: deploy
@@ -27,10 +25,10 @@ jobs:
                 scriptPath: scripts/Deploy-LandingZone.ps1
                 arguments: -Config config/landing-zone.yaml -Environment ${{ parameters.environment }} -WhatIf
               env:
-                AILZ_JUMPBOX_PASSWORD: $(JUMPBOX_ADMIN_PASSWORD)
+                AILZ_JUMPBOX_PASSWORD: $(AILZ_JUMPBOX_PASSWORD)
 
             - task: AzureCLI@2
-              displayName: Deploy infra/main.bicep
+              displayName: Deploy the landing zone
               inputs:
                 azureSubscription: ${{ parameters.serviceConnection }}
                 scriptType: pscore
@@ -38,5 +36,5 @@ jobs:
                 scriptPath: scripts/Deploy-LandingZone.ps1
                 arguments: -Config config/landing-zone.yaml -Environment ${{ parameters.environment }}
               env:
-                AILZ_JUMPBOX_PASSWORD: $(JUMPBOX_ADMIN_PASSWORD)
+                AILZ_JUMPBOX_PASSWORD: $(AILZ_JUMPBOX_PASSWORD)
 

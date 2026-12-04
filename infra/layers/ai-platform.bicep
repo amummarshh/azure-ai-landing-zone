@@ -53,6 +53,11 @@ param tags object = {}
 
 var dedicatedNew = placement == 'dedicated' && !empty(dedicatedVnetName)
 
+// ARM evaluates the scope of a module even when its condition is false, and split('', '/')[2] fails. So each scope
+// below falls back to this subscription and resource group when its resource ID is empty.
+func scopeSub(resourceId string) string => empty(resourceId) ? subscription().subscriptionId : split(resourceId, '/')[2]
+func scopeRg(resourceId string, fallback string) string => empty(resourceId) ? fallback : split(resourceId, '/')[4]
+
 resource rg 'Microsoft.Resources/resourceGroups@2024-03-01' = {
   name: resourceGroupName
   location: location
@@ -63,9 +68,9 @@ resource rg 'Microsoft.Resources/resourceGroups@2024-03-01' = {
 
 module subnetInExistingVnet '../network/subnet.bicep' = if (createSubnetInExistingVnet) {
   name: 'aigw-subnet-${uniqueString(existingVnetId, subnetName)}'
-  scope: resourceGroup(split(existingVnetId, '/')[2], split(existingVnetId, '/')[4])
+  scope: resourceGroup(scopeSub(existingVnetId), scopeRg(existingVnetId, resourceGroupName))
   params: {
-    vnetName: last(split(existingVnetId, '/'))
+    vnetName: empty(existingVnetId) ? 'none' : last(split(existingVnetId, '/'))
     subnetName: subnetName
     addressPrefix: subnetPrefix
     location: location
@@ -103,7 +108,7 @@ module peerToHub '../network/hub-peering.bicep' = if (dedicatedNew && !empty(hub
 
 module peerFromHub '../network/hub-peering.bicep' = if (dedicatedNew && !empty(hubVnetId)) {
   name: 'aigw-peer-from-hub-${uniqueString(gatewayName)}'
-  scope: resourceGroup(split(hubVnetId, '/')[2], split(hubVnetId, '/')[4])
+  scope: resourceGroup(scopeSub(hubVnetId), scopeRg(hubVnetId, resourceGroupName))
   params: {
     localVnetName: last(split(hubVnetId, '/'))
     remoteVnetId: dedicatedNew ? dedicatedVnet!.outputs.vnetId : ''
@@ -112,7 +117,7 @@ module peerFromHub '../network/hub-peering.bicep' = if (dedicatedNew && !empty(h
 
 module dnsLinks '../network/private-dns.bicep' = if (dedicatedNew && !empty(hubDnsZonesResourceGroupId)) {
   name: 'aigw-dns-links-${uniqueString(gatewayName)}'
-  scope: resourceGroup(split(hubDnsZonesResourceGroupId, '/')[2], split(hubDnsZonesResourceGroupId, '/')[4])
+  scope: resourceGroup(scopeSub(hubDnsZonesResourceGroupId), scopeRg(hubDnsZonesResourceGroupId, resourceGroupName))
   params: {
     createZones: false
     spokeVnetId: dedicatedNew ? dedicatedVnet!.outputs.vnetId : ''

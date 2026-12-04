@@ -48,6 +48,7 @@ hub:
     addressSpace: ""              # the hub's address space, used to check for overlaps
     firewallPrivateIp: ""         # spokes route 0.0.0.0/0 to it
     privateDnsZonesResourceGroupId: ""   # resource group that holds the privatelink.* zones
+    bastionSubnetPrefix: ""              # optional: your AzureBastionSubnet, so only Bastion may RDP to the jumpboxes
 
 # ---------------------------------------------------------------------------------------------------------------------
 # 2. AI GATEWAY

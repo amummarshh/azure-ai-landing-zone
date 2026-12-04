@@ -9,7 +9,9 @@ param compactPrefix string
 @description('Name prefix with dashes, for example ailz-dev-eus.')
 param namePrefix string
 
-@description('Suffix that makes global names unique.')
+@description('Suffix that makes global names unique (5 characters, from scripts/lib/Config.ps1).')
+@minLength(5)
+@maxLength(5)
 param uniqueSuffix string
 
 @description('Region.')
@@ -36,7 +38,8 @@ param searchSku string = 'basic'
 param storageSku string = 'Standard_LRS'
 
 resource cosmos 'Microsoft.DocumentDB/databaseAccounts@2025-04-15' = {
-  name: 'cosmos-${namePrefix}-${uniqueSuffix}'
+  // Global names: the prefix is shortened, never the unique suffix (Cosmos DB max 44, Search max 60, Storage max 24).
+  name: 'cosmos-${take(namePrefix, 44 - 8 - length(uniqueSuffix))}-${uniqueSuffix}'
   location: location
   tags: tags
   kind: 'GlobalDocumentDB'
@@ -61,7 +64,7 @@ resource cosmos 'Microsoft.DocumentDB/databaseAccounts@2025-04-15' = {
 }
 
 resource search 'Microsoft.Search/searchServices@2025-05-01' = {
-  name: 'srch-${namePrefix}-${uniqueSuffix}'
+  name: 'srch-${take(namePrefix, 60 - 6 - length(uniqueSuffix))}-${uniqueSuffix}'
   location: searchLocation
   tags: tags
   sku: {
@@ -84,7 +87,7 @@ resource search 'Microsoft.Search/searchServices@2025-05-01' = {
 }
 
 resource storage 'Microsoft.Storage/storageAccounts@2025-01-01' = {
-  name: take('st${compactPrefix}agt${uniqueSuffix}', 24)
+  name: 'st${take(compactPrefix, 24 - 5 - length(uniqueSuffix))}agt${uniqueSuffix}'
   location: location
   tags: tags
   kind: 'StorageV2'

@@ -1,4 +1,4 @@
-// One direction of a VNet peering. main.bicep deploys it twice in hubSpoke mode: spoke to hub in the spoke's
+// One direction of a VNet peering. The environment and platform layers deploy it twice: spoke to hub in the spoke's
 // resource group, and hub to spoke in the hub's resource group (another subscription is fine).
 targetScope = 'resourceGroup'
 
@@ -8,7 +8,7 @@ param localVnetName string
 @description('Resource ID of the remote VNet.')
 param remoteVnetId string
 
-@description('Peering name.')
+@description('Peering name. On the hub side it must be unique per remote VNet: two spokes with the same VNet name in other subscriptions need different peering names.')
 param peeringName string = 'peer-to-${last(split(remoteVnetId, '/'))}'
 
 @description('Allow traffic forwarded by the remote side, for example by the hub firewall.')

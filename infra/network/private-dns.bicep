@@ -1,6 +1,6 @@
 // Private DNS zones for the landing zone's private endpoints.
 //   standalone: creates every zone in this resource group and links it to the spoke VNet.
-//   hubSpoke:   uses the zones that already exist in the hub (bootstrap/hub.bicep creates them) and only adds a
+//   hubSpoke:   uses the zones that already exist in the hub (layers/connectivity.bicep creates them) and only adds a
 //               link to the spoke VNet. Deploy this module at the hub zones' resource group in that case.
 // Either way, the output maps each zone key from modules/dns-zones.bicep to a zone resource ID.
 targetScope = 'resourceGroup'
@@ -16,11 +16,13 @@ param spokeVnetId string
 @description('Link the zones to the spoke VNet. false only returns the zone IDs (a spoke whose DNS the customer manages).')
 param linkVnet bool = true
 
+@description('Name of the zone links. Must be unique per VNet across the zones: two VNets with the same name in other subscriptions need different link names.')
+param linkName string = 'link-${last(split(spokeVnetId, '/'))}'
+
 @description('Tags.')
 param tags object = {}
 
 var zoneKeys = objectKeys(privateDnsZoneNames)
-var linkName = 'link-${last(split(spokeVnetId, '/'))}'
 
 resource newZones 'Microsoft.Network/privateDnsZones@2024-06-01' = [for key in zoneKeys: if (createZones) {
   name: privateDnsZoneNames[key]

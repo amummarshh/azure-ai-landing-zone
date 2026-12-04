@@ -39,6 +39,9 @@ param spokeAddressRanges string[]
 @description('Address ranges of the AI Gateway subnet(s): the hub subnet or the dedicated gateway VNet.')
 param gatewayAddressRanges string[] = []
 
+@description('AI Gateway private routing subnets (hub, dedicated or per-environment): the only sources that may reach the managed Redis of the gateway on TCP 6380.')
+param gatewayRedisSourceRanges string[] = []
+
 @description('Jumpbox subnets of the spokes: they may browse the Azure and Foundry portals and reach every spoke.')
 param jumpboxSubnetRanges string[] = []
 
@@ -100,6 +103,7 @@ module firewall '../network/firewall.bicep' = {
     firewallSubnetId: hubVnet.outputs.firewallSubnetId
     managementSubnetId: hubVnet.outputs.firewallManagementSubnetId
     sourceAddressRanges: concat(spokeAddressRanges, gatewayAddressRanges)
+    gatewaySourceRanges: gatewayRedisSourceRanges
     allowedServiceTags: firewallAzureServiceTags
     snatPrivateTraffic: firewallSnatPrivateTraffic
     adminBrowsingSourceRanges: jumpboxSubnetRanges

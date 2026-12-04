@@ -293,9 +293,9 @@ Trade-offs:
 
 | Piece | Status |
 |---|---|
-| The gateway module can create the inbound private endpoint and its DNS zone | ✅ Written (`infra/modules/gateway-private-endpoint.bicep`) |
+| The gateway module can create the inbound private endpoint and its DNS zone | ✅ Written (`infra/modules/gateway-private-endpoint.bicep`). Gateways in the same region share the zone name, so a second gateway passes the first one's zone (`existingZoneId`) |
 | Config switch `aiGateway.inboundPrivateEndpoint` | ✅ Exists (on/off) |
-| **Wired into the deployment layers** | ❌ **Not yet.** The AI platform layer and the per-environment gateway don't pass the switch through, so setting it has no effect. For hub placement the pre-check warns that it is ignored |
+| **Wired into the deployment layers** | ❌ **Not yet.** The AI platform layer and the per-environment gateway don't pass the switch through, so the pre-check reports an error when it is set to true, for every placement |
 | Hub private endpoint subnet, spoke routes, network policies, firewall application rule and DNS proxy (rows 2 to 6 above) | ❌ Not yet |
 | Tested end to end | ❌ Not possible until Microsoft approves the feature for the subscription |
 

@@ -29,6 +29,8 @@ param(
 
 if (-not $All -and -not $Environment) { throw 'Give -Environment <names> or -All.' }
 $plan = Get-LandingZonePlan -Path $Config
+$unknown = @($Environment | Where-Object { $_ -notin @($plan.environments | ForEach-Object name) })
+if ($unknown.Count) { throw "Not an enabled environment in ${Config}: $($unknown -join ', '). Enabled: $(@($plan.environments | ForEach-Object name) -join ', ')." }
 $targets = if ($All) { @($plan.environments) } else { @($plan.environments | Where-Object { $_.name -in $Environment }) }
 
 $groups = [System.Collections.Generic.List[object]]::new()
@@ -36,39 +38,100 @@ foreach ($e in $targets) {
     if ($e.spokeMode -eq 'new') { $groups.Add([pscustomobject]@{ sub = $e.subscriptionId; rg = $e.networkRg }) }
     $groups.Add([pscustomobject]@{ sub = $e.subscriptionId; rg = $e.aiRg })
     $groups.Add([pscustomobject]@{ sub = $e.subscriptionId; rg = $e.opsRg })
-    if (-not $plan.gateway.shared) { $groups.Add([pscustomobject]@{ sub = $e.subscriptionId; rg = "rg-$($e.base)-gateway" }) }
+    if (-not $plan.gateway.shared) { $groups.Add([pscustomobject]@{ sub = $e.subscriptionId; rg = $e.gatewayResourceGroup }) }
 }
 if ($All) {
     if ($plan.gateway.shared) { $groups.Add([pscustomobject]@{ sub = $plan.gateway.subscriptionId; rg = $plan.gateway.resourceGroup }) }
     if ($plan.hub.mode -eq 'new') { $groups.Add([pscustomobject]@{ sub = $plan.hub.subscriptionId; rg = $plan.hub.resourceGroup }) }
-    if (-not $plan.monitoring.existingWorkspaceId) { $groups.Add([pscustomobject]@{ sub = $plan.monitoring.subscriptionId; rg = $plan.monitoring.resourceGroup }) }
+    # The monitoring layer always creates this group (gateway Application Insights, action group, workbooks, alerts,
+    # dashboard). With your own Log Analytics workspace, that workspace is in your own group and is not touched;
+    # if your workspace happens to be in this very group, the group is kept.
+    $ws = "$($plan.monitoring.existingWorkspaceId)"
+    $wsInGroup = $ws -and $ws.Split('/')[2] -eq $plan.monitoring.subscriptionId -and $ws.Split('/')[4] -eq $plan.monitoring.resourceGroup
+    if ($wsInGroup) { Write-Warn "Keeping $($plan.monitoring.resourceGroup): it holds your Log Analytics workspace. Delete the landing zone's resources in it by hand." }
+    else { $groups.Add([pscustomobject]@{ sub = $plan.monitoring.subscriptionId; rg = $plan.monitoring.resourceGroup }) }
 }
 
 # ---- Everything else the landing zone added for each environment, outside its own resource groups (read-only) ----
+function Get-HubPeeringIds([string]$RemoteVnetId, [string]$PeeringName) {
+    $hubPeerings = @(Invoke-AzCli network vnet peering list --subscription $plan.hub.vnetId.Split('/')[2] -g $plan.hub.vnetId.Split('/')[4] `
+            --vnet-name (Split-Path $plan.hub.vnetId -Leaf) --query '[].{id:id, name:name, remote:remoteVirtualNetwork.id}' -AllowFailure | Where-Object { $_ })
+    # -eq is case-insensitive: Azure doesn't always return resource IDs in the casing they were created with.
+    return @($hubPeerings | Where-Object { $_.remote -eq $RemoteVnetId -and $_.name -eq $PeeringName } | ForEach-Object { $_.id })
+}
+function Get-HubDnsZonesWithLink([string]$LinkName) {
+    # DNS zone links are child resources: az resource list doesn't return them, so look zone by zone.
+    $dnsSub = $plan.hub.dnsZonesResourceGroupId.Split('/')[2]; $dnsRg = $plan.hub.dnsZonesResourceGroupId.Split('/')[4]
+    return @(foreach ($z in @(Invoke-AzCli network private-dns zone list --subscription $dnsSub -g $dnsRg --query '[].name' -AllowFailure | Where-Object { $_ })) {
+            $link = Invoke-AzCli network private-dns link vnet list --subscription $dnsSub -g $dnsRg -z $z --query "[?name=='$LinkName'].name" -AllowFailure
+            if (@($link | Where-Object { $_ }).Count) { $z }
+        })
+}
+function Get-CreatedSubnetNames($Environment) {
+    # Subnets the landing zone added to an existing spoke: given as an addressPrefix, without an id.
+    $names = @{ agent = 'snet-agent'; privateEndpoints = 'snet-pe'; gateway = 'snet-aigw'; jumpbox = 'snet-jumpbox' }
+    if ($Environment.spokeMode -ne 'existing') { return @() }
+    return @(foreach ($k in 'agent', 'privateEndpoints', 'gateway', 'jumpbox') {
+            if (-not (Get-Value $Environment.existingSubnets "$k.id") -and (Get-Value $Environment.existingSubnets "$k.addressPrefix")) { $names[$k] }
+        })
+}
+
+# Subnets the landing zone added to VNets it doesn't own, each with the NSG and route table that network/subnet.bicep
+# made for it (nsg-<vnet>-<subnet>, rt-<vnet>-<subnet>, in the VNet's resource group).
+$createdSubnets = [System.Collections.Generic.List[object]]::new()
+foreach ($e in $targets) {
+    foreach ($name in Get-CreatedSubnetNames $e) { $createdSubnets.Add([pscustomobject]@{ vnetId = $e.vnetId; name = $name }) }
+}
+# -All: what the shared AI Gateway added outside its own resource group.
+$gatewayExtras = [ordered]@{ peerings = @(); dnsZones = @(); dnsLink = $null }
+if ($All -and $plan.gateway.shared) {
+    $g = $plan.gateway
+    if ($g.placement -eq 'hub' -and $plan.hub.mode -eq 'existing' -and $g.subnetPrefix) {
+        $createdSubnets.Add([pscustomobject]@{ vnetId = $plan.hub.vnetId; name = $g.subnetName })
+    }
+    if ($g.placement -eq 'dedicated' -and $g.networkMode -eq 'existing' -and $g.subnetPrefix -and $g.vnetId) {
+        $createdSubnets.Add([pscustomobject]@{ vnetId = $g.vnetId; name = $g.subnetName })
+    }
+    if ($g.placement -eq 'dedicated' -and $g.networkMode -eq 'new' -and $plan.hub.vnetId) {
+        # The new gateway VNet goes with the gateway resource group; its hub-side peering and DNS zone links don't.
+        $gatewayExtras.peerings = @(Get-HubPeeringIds $g.vnetId "peer-to-$($g.vnetName)")
+        if ($plan.hub.dnsZonesResourceGroupId) {
+            $gatewayExtras.dnsLink = "link-$($g.vnetName)"
+            $gatewayExtras.dnsZones = @(Get-HubDnsZonesWithLink $gatewayExtras.dnsLink)
+        }
+    }
+}
+
 $api = 'api-version=2026-11-01'
 $gwId = if ($plan.gateway.shared) { "/subscriptions/$($plan.gateway.subscriptionId)/resourceGroups/$($plan.gateway.resourceGroup)/providers/Microsoft.ApiManagement/aigateways/$($plan.gateway.name)" } else { $null }
 $extras = @{}
 foreach ($e in $targets) {
-    $x = [ordered]@{ peerings = @(); dnsZones = @(); dnsSub = $null; dnsRg = $null; aliases = @(); provider = $false; budget = "budget-$($e.aiRg -replace '^rg-', '')" }
+    $x = [ordered]@{ peerings = @(); dnsZones = @(); dnsSub = $null; dnsRg = $null; dnsLink = "link-$($e.hubLinkName)"; aliases = @(); provider = $false
+        budget = "budget-$($e.resourcePrefix)"; spokeResources = @() }
     if ($plan.hub.mode -ne 'none' -and $plan.hub.vnetId -and $e.vnetId) {
         # Only what the landing zone created: the hub-side peering exists when it peered the spoke (always for a new
-        # spoke, spoke.existing.peerToHub for an existing one) and is named peer-to-<spoke VNet>. A peering your
+        # spoke, spoke.existing.peerToHub for an existing one) and is named peer-to-<hubLinkName>. A peering your
         # network team made to an existing spoke is left alone.
         if ($e.spokeMode -eq 'new' -or $e.peerToHub) {
-            $hubPeerings = @(Invoke-AzCli network vnet peering list --subscription $plan.hub.vnetId.Split('/')[2] -g $plan.hub.vnetId.Split('/')[4] `
-                    --vnet-name (Split-Path $plan.hub.vnetId -Leaf) --query '[].{id:id, name:name, remote:remoteVirtualNetwork.id}' -AllowFailure | Where-Object { $_ })
-            # -eq is case-insensitive: Azure doesn't always return resource IDs in the casing they were created with.
-            $x.peerings = @($hubPeerings | Where-Object { $_.remote -eq $e.vnetId -and $_.name -eq "peer-to-$($e.vnetName)" } | ForEach-Object { $_.id })
+            $x.peerings = @(Get-HubPeeringIds $e.vnetId "peer-to-$($e.hubLinkName)")
         }
         # DNS zone links likewise: only when the landing zone linked the spoke (new spoke, or linkPrivateDnsZones).
         if ($plan.hub.dnsZonesResourceGroupId -and ($e.spokeMode -eq 'new' -or $e.linkDnsZones)) {
-            # DNS zone links are child resources: az resource list doesn't return them, so look zone by zone.
             $x.dnsSub = $plan.hub.dnsZonesResourceGroupId.Split('/')[2]; $x.dnsRg = $plan.hub.dnsZonesResourceGroupId.Split('/')[4]
-            foreach ($z in @(Invoke-AzCli network private-dns zone list --subscription $x.dnsSub -g $x.dnsRg --query '[].name' -AllowFailure | Where-Object { $_ })) {
-                $link = Invoke-AzCli network private-dns link vnet list --subscription $x.dnsSub -g $x.dnsRg -z $z --query "[?name=='link-$($e.vnetName)'].name" -AllowFailure
-                if (@($link | Where-Object { $_ }).Count) { $x.dnsZones += $z }
-            }
+            $x.dnsZones = @(Get-HubDnsZonesWithLink $x.dnsLink)
         }
+    }
+    if ($e.spokeMode -eq 'existing' -and $e.vnetId) {
+        # An existing spoke's resource group is yours and is never deleted, but the landing zone put its private
+        # endpoints (pe-<prefix>-*) and the jumpbox there. They must go before the subnets they use can be deleted.
+        $inRg = @(Invoke-AzCli resource list --subscription $e.subscriptionId -g $e.networkRg --query '[].{id:id, name:name, type:type}' -AllowFailure | Where-Object { $_ })
+        $x.spokeResources = @($inRg | Where-Object {
+                ($_.type -eq 'Microsoft.Network/privateEndpoints' -and $_.name -like "pe-$($e.resourcePrefix)-*") -or
+                ($_.type -eq 'Microsoft.Compute/virtualMachines' -and $_.name -eq $e.jumpboxVm) -or
+                ($_.type -eq 'Microsoft.Network/networkInterfaces' -and $_.name -eq "nic-$($e.jumpboxVm)") -or
+                ($_.type -eq 'Microsoft.Compute/disks' -and $_.name -like "$($e.jumpboxVm)*") -or
+                ($_.type -eq 'Microsoft.DevTestLab/schedules' -and $_.name -eq "shutdown-computevm-$($e.jumpboxVm)")
+            })
     }
     if ($gwId) {
         $x.aliases = @(Invoke-AzCli rest --method get --url "https://management.azure.com$gwId/workspaces/default/aliases?$api" --query "value[?ends_with(name, '-$($e.name)')].name" -AllowFailure | Where-Object { $_ })
@@ -83,13 +146,17 @@ foreach ($e in $targets) {
     $x = $extras[$e.name]
     Write-Host "    environment $($e.name), outside its resource groups:"
     if ($x.peerings.Count) { Write-Host "      hub peering $((@($x.peerings) | ForEach-Object { Split-Path $_ -Leaf }) -join ', ')" }
-    if ($x.dnsZones.Count) { Write-Host "      DNS zone link link-$($e.vnetName) in $($x.dnsZones.Count) private DNS zones" }
+    if ($x.dnsZones.Count) { Write-Host "      DNS zone link $($x.dnsLink) in $($x.dnsZones.Count) private DNS zones" }
+    if ($x.spokeResources.Count) { Write-Host "      in your spoke resource group $($e.networkRg): $((@($x.spokeResources) | ForEach-Object name) -join ', ')" }
     if ($x.aliases.Count) { Write-Host "      AI Gateway aliases $($x.aliases -join ', ')" }
     if ($x.provider) { Write-Host "      AI Gateway model provider foundry-$($e.name) and its models" }
     Write-Host "      budget $($x.budget) (if it exists)"
     Write-Host "      then purges Foundry accounts $($e.agentsAccount), $($e.modelsAccount)"
     Write-Host "      and purges soft-deleted Key Vaults that were in $($e.aiRg) (only that resource group)"
 }
+if ($gatewayExtras.peerings.Count) { Write-Host "    AI Gateway VNet: hub peering $((@($gatewayExtras.peerings) | ForEach-Object { Split-Path $_ -Leaf }) -join ', ')" }
+if ($gatewayExtras.dnsZones.Count) { Write-Host "    AI Gateway VNet: DNS zone link $($gatewayExtras.dnsLink) in $($gatewayExtras.dnsZones.Count) private DNS zones" }
+foreach ($s in $createdSubnets) { Write-Host "    subnet $($s.name) in $(Split-Path $s.vnetId -Leaf), with its NSG and route table" }
 # -WhatIf always stops here, even with -Force: -Force only skips the confirmation question.
 if ($WhatIfPreference) { $PSCmdlet.ShouldProcess("$($groups.Count) resource groups and the items above", 'Delete') | Out-Null; return }
 if (-not $Force -and -not $PSCmdlet.ShouldProcess("$($groups.Count) resource groups and the items above", 'Delete')) { return }
@@ -112,18 +179,34 @@ function Get-DeletedFoundryAccounts([string]$Subscription) {
         return @()
     }
 }
-function Get-CreatedSubnetNames($Environment) {
-    # Subnets the landing zone added to an existing spoke: given as an addressPrefix, without an id.
-    $names = @{ agent = 'snet-agent'; privateEndpoints = 'snet-pe'; gateway = 'snet-aigw'; jumpbox = 'snet-jumpbox' }
-    if ($Environment.spokeMode -ne 'existing') { return @() }
-    return @(foreach ($k in 'agent', 'privateEndpoints', 'gateway', 'jumpbox') {
-            if (-not (Get-Value $Environment.existingSubnets "$k.id") -and (Get-Value $Environment.existingSubnets "$k.addressPrefix")) { $names[$k] }
-        })
-}
-
 function Remove-Ids([string[]]$Ids) {
     foreach ($id in $Ids | Where-Object { $_ }) {
         Invoke-Removal "Deleted $(("$id" -split '/')[-1])" "Could not delete $(("$id" -split '/')[-1])" { az resource delete --ids $id --only-show-errors } | Out-Null
+    }
+}
+function Remove-HubDnsLinks([string]$LinkName, [string[]]$Zones) {
+    if (-not @($Zones | Where-Object { $_ }).Count) { return }
+    $dnsSub = $plan.hub.dnsZonesResourceGroupId.Split('/')[2]; $dnsRg = $plan.hub.dnsZonesResourceGroupId.Split('/')[4]
+    $deleted = 0
+    foreach ($z in $Zones) {
+        if (Invoke-Removal '' "Could not delete DNS zone link $LinkName from $z" {
+                az network private-dns link vnet delete --subscription $dnsSub -g $dnsRg -z $z -n $LinkName --yes --only-show-errors }) { $deleted++ }
+    }
+    if ($deleted -eq $Zones.Count) { Write-Ok "Deleted DNS zone link $LinkName from $deleted zones" }
+}
+function Wait-SubnetReleased([string]$SubnetId, [string]$Label) {
+    # Agent Service and AI Gateway keep a service association link on their delegated subnet for a while after their
+    # resource is gone; the subnet (and its VNet) can't be deleted until it is released.
+    if (-not (Invoke-AzCli network vnet subnet show --ids $SubnetId --query id -AllowFailure)) { return }
+    try {
+        Wait-Until -Description "release of $Label" -TimeoutSeconds 5400 -IntervalSeconds 60 -Condition {
+            $links = Invoke-AzCli network vnet subnet show --ids $SubnetId --query 'serviceAssociationLinks[].name' -AllowFailure
+            -not @($links | Where-Object { $_ }).Count
+        } | Out-Null
+        Write-Ok "$Label is free"
+    } catch {
+        Write-Warn "${Label}: $($_.Exception.Message)"
+        $script:problems.Add("$Label was not released; its VNet or subnet may not delete")
     }
 }
 
@@ -132,12 +215,10 @@ foreach ($e in $targets) {
     Write-Step "Environment $($e.name)"
     $x = $extras[$e.name]
     Remove-Ids @($x.peerings)
-    $linked = 0
-    foreach ($z in $x.dnsZones) {
-        if (Invoke-Removal '' "Could not delete DNS zone link link-$($e.vnetName) from $z" {
-                az network private-dns link vnet delete --subscription $x.dnsSub -g $x.dnsRg -z $z -n "link-$($e.vnetName)" --yes --only-show-errors }) { $linked++ }
-    }
-    if ($x.dnsZones.Count -and $linked -eq $x.dnsZones.Count) { Write-Ok "Deleted DNS zone link link-$($e.vnetName) from $linked zones" }
+    Remove-HubDnsLinks $x.dnsLink @($x.dnsZones)
+    # Private endpoints first (they hold snet-pe), then the jumpbox VM, then what it leaves (NIC, disk, schedule).
+    $order = @('Microsoft.Network/privateEndpoints', 'Microsoft.Compute/virtualMachines', 'Microsoft.Network/networkInterfaces', 'Microsoft.Compute/disks', 'Microsoft.DevTestLab/schedules')
+    foreach ($t in $order) { Remove-Ids @($x.spokeResources | Where-Object type -eq $t | ForEach-Object id) }
     if ($gwId) {
         foreach ($a in $x.aliases) {
             Invoke-Removal "Deleted alias $a" "Could not delete alias $a" { az rest --method delete --url "https://management.azure.com$gwId/workspaces/default/aliases/$a`?$api" --only-show-errors } | Out-Null
@@ -151,18 +232,21 @@ foreach ($e in $targets) {
             Invoke-Removal "Removed model provider foundry-$($e.name) from $($plan.gateway.name)" "Could not remove model provider foundry-$($e.name)" { az rest --method delete --url "$prov`?$api" --only-show-errors } | Out-Null
         }
     }
-    foreach ($name in Get-CreatedSubnetNames $e) {
-        Write-Warn "Subnet $name in $($e.vnetName) was created by the landing zone; it is deleted with its resources once they are gone."
-    }
     if (Invoke-AzCli consumption budget show --budget-name $x.budget --subscription $e.subscriptionId -AllowFailure) {
         Invoke-Removal "Deleted budget $($x.budget)" "Could not delete budget $($x.budget)" { az consumption budget delete --budget-name $x.budget --subscription $e.subscriptionId --only-show-errors } | Out-Null
     }
 }
+if ($gatewayExtras.peerings.Count -or $gatewayExtras.dnsZones.Count) {
+    Write-Step 'AI Gateway VNet: hub peering and DNS zone links'
+    Remove-Ids @($gatewayExtras.peerings)
+    Remove-HubDnsLinks $gatewayExtras.dnsLink @($gatewayExtras.dnsZones)
+}
 
 # ---- Resource groups, in two waves ----------------------------------------------------------------------------
 # Foundry Agent Service network injection keeps a service association link (legionservicelink) on the agent subnet
-# until the agents account is PURGED. So: delete the Foundry resource groups, purge the accounts, wait for the link
-# to go, and only then delete the network resource groups.
+# until the agents account is PURGED, and an AI Gateway keeps one on its subnet for a while after it is deleted. So:
+# delete the Foundry, data, operations and gateway resource groups, purge the accounts, wait for the subnets to be
+# released, and only then delete the network, hub and monitoring resource groups.
 function Remove-Groups($List, [string]$Label) {
     Write-Step "$Label (in parallel)"
     $accepted = @(foreach ($g in $List) {
@@ -181,9 +265,9 @@ function Remove-Groups($List, [string]$Label) {
     }
 }
 $networkRgs = @($targets | Where-Object spokeMode -eq 'new' | ForEach-Object networkRg)
-$wave1 = @($groups | Where-Object { $_.rg -notin $networkRgs -and $_.rg -ne $plan.hub.resourceGroup -and $_.rg -ne $plan.monitoring.resourceGroup -and $_.rg -ne $plan.gateway.resourceGroup })
+$wave1 = @($groups | Where-Object { $_.rg -notin $networkRgs -and $_.rg -ne $plan.hub.resourceGroup -and $_.rg -ne $plan.monitoring.resourceGroup })
 $wave2 = @($groups | Where-Object { $_ -notin $wave1 })
-Remove-Groups $wave1 'Foundry, data and operations resource groups'
+Remove-Groups $wave1 'Foundry, data, operations and gateway resource groups'
 
 Write-Step 'Purge the Foundry accounts (releases the agent subnet)'
 foreach ($e in $targets) {
@@ -195,28 +279,31 @@ foreach ($e in $targets) {
 }
 foreach ($e in $targets) {
     $agentSubnet = if ($e.spokeMode -eq 'new') { "$($e.vnetId)/subnets/snet-agent" } else { Get-Value $e.existingSubnets 'agent.id' "$($e.vnetId)/subnets/snet-agent" }
-    try {
-        Wait-Until -Description "release of the agent subnet of $($e.name)" -TimeoutSeconds 5400 -IntervalSeconds 60 -Condition {
-            $links = Invoke-AzCli network vnet subnet show --ids $agentSubnet --query 'serviceAssociationLinks[].name' -AllowFailure
-            -not @($links | Where-Object { $_ }).Count
-        } | Out-Null
-        Write-Ok "Agent subnet of $($e.name) is free"
-    } catch {
-        Write-Warn "Agent subnet of $($e.name): $($_.Exception.Message)"
-        $script:problems.Add("The agent subnet of $($e.name) was not released; its network resource group may not delete")
+    Wait-SubnetReleased $agentSubnet "the agent subnet of $($e.name)"
+    if (-not $plan.gateway.shared) {
+        $gatewaySubnet = if ($e.spokeMode -eq 'new') { "$($e.vnetId)/subnets/snet-aigw" } else { Get-Value $e.existingSubnets 'gateway.id' "$($e.vnetId)/subnets/snet-aigw" }
+        Wait-SubnetReleased $gatewaySubnet "the AI Gateway subnet of $($e.name)"
     }
+}
+# A shared gateway's subnet in a VNet that isn't deleted with the gateway resource group (hub, or your own VNet).
+if ($All -and $plan.gateway.shared -and -not ($plan.gateway.placement -eq 'dedicated' -and $plan.gateway.networkMode -eq 'new')) {
+    Wait-SubnetReleased $plan.gateway.subnetId 'the AI Gateway subnet'
 }
 Remove-Groups $wave2 'Network, gateway, hub and monitoring resource groups'
 
-# ---- Subnets the landing zone created in existing VNets -------------------------------------------------------
-foreach ($e in $targets) {
-    foreach ($name in Get-CreatedSubnetNames $e) {
-        Invoke-Removal "Deleted subnet $name from $($e.vnetName)" "Could not delete subnet $name from $($e.vnetName)" { az network vnet subnet delete --ids "$($e.vnetId)/subnets/$name" --only-show-errors } | Out-Null
+# ---- Subnets the landing zone created in existing VNets, then their NSGs and route tables ---------------------
+foreach ($sn in $createdSubnets) {
+    $vnetName = Split-Path $sn.vnetId -Leaf
+    $parts = $sn.vnetId.Split('/'); $sub = $parts[2]; $rg = $parts[4]
+    if (-not (Invoke-AzCli network vnet subnet show --ids "$($sn.vnetId)/subnets/$($sn.name)" --query id -AllowFailure)) { continue }
+    if (Invoke-Removal "Deleted subnet $($sn.name) from $vnetName" "Could not delete subnet $($sn.name) from $vnetName" {
+            az network vnet subnet delete --ids "$($sn.vnetId)/subnets/$($sn.name)" --only-show-errors }) {
+        foreach ($r in @(
+                @{ id = "/subscriptions/$sub/resourceGroups/$rg/providers/Microsoft.Network/networkSecurityGroups/nsg-$vnetName-$($sn.name)" },
+                @{ id = "/subscriptions/$sub/resourceGroups/$rg/providers/Microsoft.Network/routeTables/rt-$vnetName-$($sn.name)" })) {
+            if (Invoke-AzCli resource show --ids $r.id --query id -AllowFailure) { Remove-Ids @($r.id) }
+        }
     }
-}
-if ($All -and $plan.gateway.placement -eq 'hub' -and $plan.hub.mode -eq 'existing') {
-    Invoke-Removal "Deleted the AI Gateway subnet from your hub ($($plan.gateway.subnetName))" "Could not delete the AI Gateway subnet $($plan.gateway.subnetName) from your hub" {
-        az network vnet subnet delete --ids $plan.gateway.subnetId --only-show-errors } | Out-Null
 }
 
 # ---- Purge soft-deleted resources -----------------------------------------------------------------------------

@@ -4,8 +4,6 @@ parameters:
     type: string
   - name: environment
     type: string
-  - name: networkMode
-    type: string
 
 jobs:
   - job: validate
@@ -23,7 +21,7 @@ jobs:
             $ErrorActionPreference = 'Stop'
             az bicep upgrade --only-show-errors
             $failed = $false
-            Get-ChildItem -Recurse -Path infra, bootstrap -Filter *.bicep | ForEach-Object {
+            Get-ChildItem -Recurse -Path (@('infra', 'bootstrap') | Where-Object { Test-Path $_ }) -Filter *.bicep | ForEach-Object {
               az bicep lint --file $_.FullName --diagnostics-format sarif --only-show-errors | Out-Null
               az bicep build --file $_.FullName --stdout --only-show-errors | Out-Null
               if ($LASTEXITCODE -ne 0) { Write-Host "##vso[task.logissue type=error]$($_.FullName) failed to build"; $failed = $true }
@@ -39,4 +37,4 @@ jobs:
           scriptPath: scripts/Deploy-LandingZone.ps1
           arguments: -Config config/landing-zone.yaml -Environment ${{ parameters.environment }} -WhatIf
         env:
-          AILZ_JUMPBOX_PASSWORD: $(JUMPBOX_ADMIN_PASSWORD)
+          AILZ_JUMPBOX_PASSWORD: $(AILZ_JUMPBOX_PASSWORD)

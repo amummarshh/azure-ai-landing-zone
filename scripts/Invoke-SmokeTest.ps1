@@ -87,4 +87,10 @@ if (-not $NoReport) {
     if ($report.Pdf) { Write-Ok "PDF:             $($report.Pdf)" } else { Write-Warn 'No PDF: Edge or Chrome not found. Open the HTML file and print it to PDF.' }
 }
 Remove-Item $env:AILZ_EVIDENCE_FILE -ErrorAction SilentlyContinue
-exit $result.FailedCount
+# Result is Failed also when Pester itself failed (for example during discovery) and no test ran; FailedCount would
+# be 0 then. A plain 1 also avoids exit codes above 255 wrapping around to 0.
+if ($result.Result -ne 'Passed') {
+    Write-Host "Smoke tests: $($result.Result) ($($result.FailedCount) failed, $($result.FailedContainersCount) containers failed)." -ForegroundColor Red
+    exit 1
+}
+exit 0

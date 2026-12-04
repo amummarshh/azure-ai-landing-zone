@@ -30,6 +30,12 @@ param(
 
 $root = Resolve-Path "$PSScriptRoot/.."
 $plan = Get-LandingZonePlan -Path $Config
+$missingVars = @(Get-MissingEnvVars)
+if ($missingVars.Count) {
+    throw "These variables are used by $Config but not set: $($missingVars -join ', '). Fill them in config/landing-zone.env (or, in a pipeline, the variable group) and run scripts/Test-LandingZoneConfig.ps1."
+}
+$unknown = @($Environment | Where-Object { $_ -notin @($plan.environments | ForEach-Object name) })
+if ($unknown.Count) { throw "Not an enabled environment in ${Config}: $($unknown -join ', '). Enabled: $(@($plan.environments | ForEach-Object name) -join ', ')." }
 $envs = @($plan.environments | Where-Object { -not $Environment -or $_.name -in $Environment })
 $run = { param($name) $Layer -contains 'all' -or $Layer -contains $name }
 
@@ -105,7 +111,7 @@ if ($WhatIf) { Write-Host "`nWhat-if complete. Nothing was changed." -Foreground
 
 # ---- 6. Post-deployment ---------------------------------------------------------------------------------------
 if (& $run 'postdeploy') {
-    foreach ($gw in (Get-Gateways -Plan $plan -State $state)) {
+    foreach ($gw in (Get-Gateways -Plan $plan -State $state -Environments $envs)) {
         & "$PSScriptRoot/Invoke-PostDeployment.ps1" -GatewayId $gw.id -BaselinePolicies $gw.baseline `
             -AppInsightsId $state.monitoring.gatewayAppInsightsId
     }

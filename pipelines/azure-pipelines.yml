@@ -3,11 +3,12 @@
 #
 #   Pull request to main   Validate (lint, build, what-if against dev)
 #   Push to main           Validate -> Deploy dev -> Test dev -> [approval] Deploy prod -> Test prod
-#   Manual run             same as push; choose the network mode and whether prod runs
+#   Manual run             same as push; choose whether prod runs
 #
-# Every job runs on the Managed DevOps Pool in the hub (bootstrap/devops-pool.bicep), signs in to Azure with the
-# workload identity federation service connection, and reads its settings from the variable group of its stage.
-# See docs/04-pipeline.md.
+# Every job runs on the Managed DevOps Pool (bootstrap/devops-pool.bicep), signs in to Azure with the workload identity
+# federation service connection, and reads its settings from the variable group of its stage (ailz-dev, ailz-prod):
+# the AILZ_* values that config/landing-zone.yaml reads, as scripts/optional/Initialize-AzureDevOps.ps1 creates them.
+# The network and everything else come from config/landing-zone.yaml.
 
 trigger:
   branches:
@@ -24,13 +25,6 @@ pr:
       - main
 
 parameters:
-  - name: networkMode
-    displayName: Network mode
-    type: string
-    default: hubSpoke
-    values:
-      - hubSpoke
-      - standalone
   - name: deployProd
     displayName: Deploy to prod after approval
     type: boolean
@@ -58,7 +52,6 @@ stages:
         parameters:
           serviceConnection: ${{ parameters.devServiceConnection }}
           environment: dev
-          networkMode: ${{ parameters.networkMode }}
 
   - stage: DeployDev
     displayName: Deploy dev
@@ -71,7 +64,6 @@ stages:
         parameters:
           serviceConnection: ${{ parameters.devServiceConnection }}
           environment: dev
-          networkMode: ${{ parameters.networkMode }}
 
   - stage: TestDev
     displayName: Test dev
@@ -97,7 +89,6 @@ stages:
             parameters:
               serviceConnection: ${{ parameters.prodServiceConnection }}
               environment: prod
-              networkMode: hubSpoke
 
       - stage: TestProd
         displayName: Test prod

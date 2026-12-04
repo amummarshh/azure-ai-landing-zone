@@ -155,7 +155,8 @@
             "region": { "type": "string" },
             "addressSpace": { "$ref": "#/definitions/cidr" },
             "firewallPrivateIp": { "type": "string" },
-            "privateDnsZonesResourceGroupId": { "type": "string" }
+            "privateDnsZonesResourceGroupId": { "type": "string" },
+            "bastionSubnetPrefix": { "$ref": "#/definitions/cidr", "description": "AzureBastionSubnet prefix of your hub. Set it so only Bastion may RDP to the jumpboxes; empty allows RDP from any VNet address." }
           }
         }
       }

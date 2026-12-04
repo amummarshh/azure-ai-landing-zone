@@ -21,6 +21,15 @@ resource nsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {
   }
 }
 
+resource nsgPe 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {
+  name: 'nsg-${vnetName}-snet-pe'
+  location: location
+  tags: tags
+  properties: {
+    securityRules: []
+  }
+}
+
 resource routes 'Microsoft.Network/routeTables@2024-05-01' = if (!empty(firewallPrivateIp)) {
   name: 'rt-${vnetName}'
   location: location
@@ -72,6 +81,7 @@ resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
         name: 'snet-pe'
         properties: {
           addressPrefix: cidrSubnet(addressSpace, 24, 1)
+          networkSecurityGroup: { id: nsgPe.id }
           defaultOutboundAccess: false
         }
       }

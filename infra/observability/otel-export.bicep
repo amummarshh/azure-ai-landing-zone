@@ -2,7 +2,7 @@
 // Application Insights component, with the recommended token claims (tenant, object, app) as attributes so usage
 // can be charged back per caller.
 //
-// main.bicep doesn't deploy this file. Azure creates the component's OTLP endpoints and Data Collection Rule a few
+// The Bicep layers don't deploy this file (scripts/Invoke-PostDeployment.ps1 does). Azure creates the component's OTLP endpoints and Data Collection Rule a few
 // minutes after the component, and the gateway's identity needs Monitoring Metrics Publisher on that rule first.
 // scripts/Invoke-PostDeployment.ps1 waits for both, then deploys this file into the gateway resource group.
 targetScope = 'resourceGroup'

@@ -39,6 +39,12 @@ param firewallPrivateIp string
 @description('Custom DNS servers for the VNet. Empty uses Azure DNS, which resolves the linked private DNS zones.')
 param dnsServers string[] = []
 
+@description('hubSpoke: address prefix of the hub AzureBastionSubnet, the only source allowed to RDP to the jumpbox. Empty (a hub whose layout the landing zone does not know) allows RDP from VirtualNetwork. Standalone always uses the Bastion subnet of the spoke.')
+param hubBastionSubnetPrefix string = ''
+
+@description('Other sources that may RDP to the jumpbox: the jumpbox subnets of every environment, which the hub firewall lets reach every spoke (rule jumpbox-to-spokes).')
+param jumpboxSubnetRanges string[] = []
+
 var isStandalone = networkMode == 'standalone'
 
 var subnetPrefixes = {
@@ -61,6 +67,46 @@ var appEnvironmentsDelegation = [
   }
 ]
 
+// Where RDP to the jumpbox may come from: Bastion, and the other jumpboxes. VirtualNetwork would also cover every
+// peered VNet and, with the 0.0.0.0/0 route, every address, so it is only the fallback when the Bastion subnet is
+// unknown.
+var bastionSource = isStandalone ? subnetPrefixes.bastion : (empty(hubBastionSubnetPrefix) ? 'VirtualNetwork' : hubBastionSubnetPrefix)
+var rdpSources = bastionSource == 'VirtualNetwork' ? [] : union([ bastionSource ], jumpboxSubnetRanges)
+var jumpboxRules = concat(
+  [
+    {
+      name: 'Allow-Bastion-RDP'
+      properties: union({
+        priority: 100
+        direction: 'Inbound'
+        access: 'Allow'
+        protocol: 'Tcp'
+        sourcePortRange: '*'
+        destinationAddressPrefix: '*'
+        destinationPortRange: '3389'
+      }, empty(rdpSources) ? { sourceAddressPrefix: 'VirtualNetwork' } : { sourceAddressPrefixes: rdpSources })
+    }
+  ],
+  empty(rdpSources)
+    ? []
+    : [
+        {
+          // The default AllowVnetInBound rule would otherwise let any host in the spoke or a peered VNet connect.
+          name: 'Deny-Other-RDP'
+          properties: {
+            priority: 4000
+            direction: 'Inbound'
+            access: 'Deny'
+            protocol: 'Tcp'
+            sourceAddressPrefix: '*'
+            sourcePortRange: '*'
+            destinationAddressPrefix: '*'
+            destinationPortRange: '3389'
+          }
+        }
+      ]
+)
+
 // One NSG per workload subnet. The default rules allow VNet-internal traffic and block inbound from the internet.
 var nsgSubnets = [
   'agent'
@@ -75,23 +121,7 @@ resource nsgs 'Microsoft.Network/networkSecurityGroups@2024-05-01' = [for s in n
   location: location
   tags: tags
   properties: {
-    securityRules: s == 'jumpbox'
-      ? [
-          {
-            name: 'Allow-Bastion-RDP'
-            properties: {
-              priority: 100
-              direction: 'Inbound'
-              access: 'Allow'
-              protocol: 'Tcp'
-              sourceAddressPrefix: 'VirtualNetwork'
-              sourcePortRange: '*'
-              destinationAddressPrefix: '*'
-              destinationPortRange: '3389'
-            }
-          }
-        ]
-      : []
+    securityRules: s == 'jumpbox' ? jumpboxRules : []
   }
 }]
 

@@ -7,8 +7,6 @@
 // same zones to its spoke.
 targetScope = 'resourceGroup'
 
-import { privateDnsZoneNames } from '../modules/dns-zones.bicep'
-
 param vnetName string
 param location string = resourceGroup().location
 param addressSpace string
@@ -107,25 +105,15 @@ resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
   }
 }
 
-var zoneNames = map(objectKeys(privateDnsZoneNames), key => privateDnsZoneNames[key])
-
-resource zones 'Microsoft.Network/privateDnsZones@2024-06-01' = [for zone in zoneNames: {
-  name: zone
-  location: 'global'
-  tags: tags
-}]
-
-resource zoneLinks 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2024-06-01' = [for (zone, i) in zoneNames: {
-  parent: zones[i]
-  name: 'link-${vnet.name}'
-  location: 'global'
-  properties: {
-    registrationEnabled: false
-    virtualNetwork: {
-      id: vnet.id
-    }
+// The private DNS zones for every landing zone private endpoint, linked to the hub (link-<hub VNet name>).
+module dnsZones 'private-dns.bicep' = {
+  name: 'hub-private-dns'
+  params: {
+    createZones: true
+    spokeVnetId: vnet.id
+    tags: tags
   }
-}]
+}
 
 output vnetId string = vnet.id
 output firewallIp string = firewallIp

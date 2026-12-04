@@ -1,7 +1,7 @@
 // Connects the Foundry agents project to the AI Gateway (lab 32, Emerging). Prompt agents in the project then use
 // gateway models by the name <connection>/<alias>, for example aigw-ailz-dev-eus-model-gateway/chat, so agent
 // traffic gets the gateway's limits, budgets, routing and telemetry. The project's managed identity needs AI Gateway
-// Models User on the gateway's default workspace; main.bicep adds it to security/runtime-rbac.bicep.
+// Models User on the gateway's default workspace; layers/environment.bicep adds it to security/runtime-rbac.bicep.
 targetScope = 'resourceGroup'
 
 @description('Name of the Foundry agents account in this resource group.')

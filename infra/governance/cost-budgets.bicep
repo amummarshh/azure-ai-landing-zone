@@ -2,7 +2,7 @@
 //   1. Gateway costLimit (lab 07): a dollar budget per caller on an alias, or across all models at gateway scope.
 //      Callers over budget get 403 LlmCostQuotaExceeded. Use costLimitPolicy() from other templates.
 //   2. Azure Consumption budget on the subscription: emails the contacts at 80% actual and 100% forecast spend.
-//      main.bicep deploys this file as a module at subscription scope.
+//      layers/environment.bicep deploys this file as a module at subscription scope.
 targetScope = 'subscription'
 
 @export()

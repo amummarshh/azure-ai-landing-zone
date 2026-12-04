@@ -29,11 +29,11 @@ A simulation of the script's order on this landing zone's resource groups, not a
 
 | Step | Removes | Why this order |
 |---|---|---|
-| 1 | Hub-side peering and the private DNS zone links of each spoke; on a shared gateway, the environment's aliases, backend models and model provider (`foundry-<env>`); the environment's budget | Things the landing zone added outside its own resource groups |
-| 2 | Each environment's `-ai` and `-ops` resource groups (and the gateway resource group with placement `perEnvironment`) | Foundry, data, identities |
-| 3 | **Purges** the Foundry accounts and waits until the agent subnet is released | Agent Service keeps a `legionservicelink` on the agent subnet until its account is purged; the network can't be deleted before |
-| 4 | Each new spoke's `-network` resource group; with `-All`, the gateway, hub and monitoring resource groups | Network last |
-| 5 | Subnets it created in your existing VNets; purges soft-deleted Key Vaults; deletes the deployment records | Clean state, names reusable |
+| 1 | Hub-side peering and the private DNS zone links of each spoke; in an existing spoke's resource group, the landing zone's private endpoints (`pe-<prefix>-*`) and jumpbox; on a shared gateway, the environment's aliases, backend models and model provider (`foundry-<env>`); the environment's budget. With `-All` and a dedicated gateway VNet: its hub peering and DNS zone links | Things the landing zone added outside its own resource groups |
+| 2 | Each environment's `-ai` and `-ops` resource groups, the gateway resource group with placement `perEnvironment`, and with `-All` the shared gateway's resource group | Foundry, data, identities, gateways |
+| 3 | **Purges** the Foundry accounts and waits until the agent and AI Gateway subnets are released | Agent Service keeps a `legionservicelink` on the agent subnet until its account is purged, and a deleted gateway holds its subnet for a while; the network can't be deleted before |
+| 4 | Each new spoke's `-network` resource group; with `-All`, the hub and monitoring resource groups (monitoring also when you use your own Log Analytics workspace, which lives in your own group) | Network last |
+| 5 | Subnets it created in your existing VNets, with their NSGs and route tables; purges soft-deleted Key Vaults; deletes the deployment records | Clean state, names reusable |
 
 ## What it never deletes
 

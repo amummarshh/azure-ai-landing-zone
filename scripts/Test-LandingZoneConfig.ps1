@@ -19,6 +19,7 @@ param(
 )
 . "$PSScriptRoot/common.ps1"
 . "$PSScriptRoot/lib/Config.ps1"
+. "$PSScriptRoot/lib/Layers.ps1"
 
 $errors = [System.Collections.Generic.List[string]]::new()
 $warnings = [System.Collections.Generic.List[string]]::new()
@@ -67,7 +68,22 @@ if ($g.shared) {
     if ($g.placement -eq 'hub' -and $plan.hub.mode -eq 'new' -and -not (Test-CidrContains $plan.hub.addressSpace $g.subnetPrefix)) {
         Add-Error "The gateway subnet $($g.subnetPrefix) is not inside the hub $($plan.hub.addressSpace)."
     }
-    if ($g.inboundPrivateEndpoint -and $g.placement -eq 'hub') { Add-Warning 'aiGateway.inboundPrivateEndpoint is not supported with hub placement yet; it is ignored.' }
+    if ($g.placement -eq 'dedicated' -and $g.networkMode -eq 'existing') {
+        if (-not $g.vnetId) { Add-Error 'aiGateway.dedicated.network.vnetId is required with network mode existing.' }
+        if (-not $g.subnetPrefix) {
+            Add-Warning 'aiGateway.dedicated.network.subnetAddressPrefix is empty, so the subnet must already exist. Set it anyway: the hub firewall rule for the gateway (TCP 6380, token limits) needs the range.'
+        }
+    }
+}
+if ($g.inboundPrivateEndpoint) {
+    Add-Error 'aiGateway.inboundPrivateEndpoint is not supported yet (preview; the deployment would ignore it). Remove it or set it to false.'
+}
+if ($g.placement -eq 'perEnvironment') {
+    foreach ($e in $plan.environments) {
+        if ($e.gatewayName.Length -gt 24) {
+            Add-Error "AI Gateway name '$($e.gatewayName)' for $($e.name) is longer than 24 characters: shorten workload or the environment name, or use a region in the short-name list in scripts/lib/Config.ps1."
+        }
+    }
 }
 Write-Ok "AI Gateway: $($g.placement)$(if ($g.shared) { " ($($g.name) in $($g.resourceGroup))" })"
 
@@ -88,7 +104,11 @@ foreach ($e in $plan.environments) {
         elseif ((Get-CidrRange $e.addressSpace).Bits -gt 21) { Add-Error "$p.spoke.addressSpace $($e.addressSpace) must be /21 or larger." }
     } else {
         if (-not $e.vnetId) { Add-Error "$p.spoke.existing.vnetId is required." }
-        foreach ($k in 'agent', 'privateEndpoints') {
+        # agent and privateEndpoints always; gateway with a gateway of its own; jumpbox when the jumpbox is on.
+        $needed = @('agent', 'privateEndpoints')
+        if ($g.placement -eq 'perEnvironment') { $needed += 'gateway' }
+        if ([bool](Get-Value $e.features 'jumpbox' $false)) { $needed += 'jumpbox' }
+        foreach ($k in $needed) {
             $s = Get-Value $e.existingSubnets $k @{}
             if (-not (Get-Value $s 'id') -and -not (Get-Value $s 'addressPrefix')) { Add-Error "$p.spoke.existing.subnets.$k needs an id or an addressPrefix." }
         }
@@ -120,7 +140,7 @@ if ($SkipAzureChecks -or $errors.Count) {
 Write-Step 'Access'
 $account = Invoke-AzCli account show
 if ($plan.tenantId -and $account.tenantId -ne $plan.tenantId) { Add-Error "You are signed in to tenant $($account.tenantId), not $($plan.tenantId). Run az login --tenant $($plan.tenantId)." }
-$me = if ($account.user.type -eq 'user') { Invoke-AzCli ad signed-in-user show --query id } else { Invoke-AzCli ad sp show --id $account.user.name --query id }
+$me = (Get-DeployerIdentity).id   # no Microsoft Graph permission needed for a pipeline identity
 # @( ) keeps a list even with one subscription; otherwise $subs[0] is the first character of the ID.
 $subs = @(@($plan.hub.subscriptionId, $g.subscriptionId, $plan.monitoring.subscriptionId) + @($plan.environments | ForEach-Object subscriptionId) |
     Where-Object { $_ } | Select-Object -Unique)
@@ -159,7 +179,8 @@ foreach ($e in ($plan.environments | Where-Object { $_.spokeMode -eq 'existing' 
 
 # ---- Azure: region and capacity -----------------------------------------------------------------------------
 Write-Step 'Regions, capacity and quota'
-$regions = @(@($plan.environments | ForEach-Object region) + @($g.region) | Where-Object { $_ } | Select-Object -Unique)
+# Only regions that host a gateway: the shared gateway's, or every environment's with perEnvironment placement.
+$regions = @($(if ($g.shared) { @($g.region) } else { @($plan.environments | ForEach-Object region) }) | Where-Object { $_ } | Select-Object -Unique)
 $gwRegions = Invoke-AzCli provider show -n Microsoft.ApiManagement --subscription $subs[0] --query "resourceTypes[?resourceType=='aigateways'].locations | [0]"
 $gwNorm = @($gwRegions | ForEach-Object { ($_ -replace ' ', '').ToLower() })
 foreach ($r in $regions) {

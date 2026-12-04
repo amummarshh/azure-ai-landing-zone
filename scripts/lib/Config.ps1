@@ -144,7 +144,7 @@ function Get-LandingZonePlan {
     $hub = [ordered]@{
         mode = $hubMode; subscriptionId = $null; region = $null; resourceGroup = $null; vnetName = $null; vnetId = $null
         addressSpace = $null; firewallPrivateIp = $null; dnsZonesResourceGroupId = $null; firewallName = $null
-        firewallSku = $null; bastionName = $null; bastionSku = $null; firewallSubnet = $null
+        firewallSku = $null; bastionName = $null; bastionSku = $null; firewallSubnet = $null; bastionSubnetPrefix = $null
     }
     switch ($hubMode) {
         'new' {
@@ -162,6 +162,7 @@ function Get-LandingZonePlan {
             $hub.bastionSku = Get-Value $cfg 'hub.new.bastion.sku' 'Basic'
             $hub.firewallSubnet = Get-CidrSubnet $space 26 0
             $hub.firewallPrivateIp = Get-CidrHost $hub.firewallSubnet 3
+            $hub.bastionSubnetPrefix = Get-CidrSubnet $space 26 2
             $hub.vnetId = "/subscriptions/$($hub.subscriptionId)/resourceGroups/$($hub.resourceGroup)/providers/Microsoft.Network/virtualNetworks/$($hub.vnetName)"
             $hub.dnsZonesResourceGroupId = "/subscriptions/$($hub.subscriptionId)/resourceGroups/$($hub.resourceGroup)"
         }
@@ -175,6 +176,7 @@ function Get-LandingZonePlan {
             $hub.firewallPrivateIp = Get-Value $cfg 'hub.existing.firewallPrivateIp'
             $hub.dnsZonesResourceGroupId = Get-Value $cfg 'hub.existing.privateDnsZonesResourceGroupId'
             $hub.addressSpace = Get-Value $cfg 'hub.existing.addressSpace'
+            $hub.bastionSubnetPrefix = Get-Value $cfg 'hub.existing.bastionSubnetPrefix'
         }
         'none' { }
         default { throw "hub.mode must be new, existing or none (found '$hubMode')." }
@@ -185,7 +187,7 @@ function Get-LandingZonePlan {
     $gw = [ordered]@{
         placement = $placement; shared = ($placement -in 'hub', 'dedicated'); subscriptionId = $null; region = $null
         resourceGroup = $null; name = $null; networkMode = $null; vnetName = $null; vnetId = $null; addressSpace = $null
-        subnetName = $null; subnetPrefix = $null; subnetId = $null; peSubnetPrefix = $null; backendIdentityName = $null
+        subnetName = $null; subnetPrefix = $null; subnetId = $null; peSubnetPrefix = $null
     }
     $gw.baseline = [ordered]@{
         tokensPerMinutePerCaller   = [int](Get-Value $cfg 'aiGateway.baseline.tokensPerMinutePerCaller' 50000)
@@ -234,7 +236,6 @@ function Get-LandingZonePlan {
             $gw.vnetId = "/subscriptions/$($gw.subscriptionId)/resourceGroups/$($gw.resourceGroup)/providers/Microsoft.Network/virtualNetworks/$($gw.vnetName)"
         }
         if (-not $gw.subnetId) { $gw.subnetId = "$($gw.vnetId)/subnets/$($gw.subnetName)" }
-        $gw.backendIdentityName = "id-$($gw.name)-backend"
     }
 
     # ---- Environments ---------------------------------------------------------------------------------------
@@ -283,6 +284,14 @@ function Get-LandingZonePlan {
             $x.peerToHub = [bool](Get-Value $e 'spoke.existing.peerToHub' $false)
             $x.linkDnsZones = [bool](Get-Value $e 'spoke.existing.linkPrivateDnsZones' $true)
         }
+        # Name of the hub-side peering (peer-to-<x>) and DNS zone links (link-<x>). Existing spokes in other
+        # subscriptions can share a VNet name, so theirs carries a hash of the VNet ID. Same value in environment.bicep.
+        $x.hubLinkName = if ($spokeMode -eq 'new' -or -not $x.vnetId) { $x.vnetName } else { "$($x.vnetName)-$(Get-UniqueSuffix @($x.vnetId))" }
+        # Prefix for resource names, from the AI resource group (rg-ailz-dev-eus2-ai -> ailz-dev-eus2-ai): lowercase,
+        # only characters every service accepts. Must match resourcePrefix in infra/layers/environment.bicep.
+        $aiRgLower = $x.aiRg.ToLowerInvariant()
+        if ($aiRgLower.StartsWith('rg-')) { $aiRgLower = $aiRgLower.Substring(3) }
+        $x.resourcePrefix = $aiRgLower.Replace('_', '-').Replace('.', '-').Replace('(', '').Replace(')', '')
         $x.modelsAccount = Resolve-Name (Get-Value $e 'foundry.modelsAccountName') "aif-$base-models-$suffix"
         # Default matches the name the agents module has always created (aif-<workload>-<env>-<region>-ai-agents-<suffix>),
         # so existing environments keep their account.
@@ -298,6 +307,7 @@ function Get-LandingZonePlan {
         $x.jumpboxVmSize = Get-Value $e 'jumpbox.vmSize' 'Standard_D2as_v6'
         $x.aliasSuffix = if ($gw.shared) { "-$envName" } else { '' }
         $x.compact = $compact
+        $x.jumpboxVm = ("vm$($compact)jb").Substring(0, [math]::Min(15, ("vm$($compact)jb").Length))
         $x.appInsightsName = "appi-$base"
         if (-not $gw.shared) {
             $x.gatewayName = "aigw-$base"

@@ -22,13 +22,13 @@ param location string
 param suffix string
 param tags object = {}
 
-@description('Names: networkRg, aiRg, opsRg, gatewayRg, vnetName, modelsAccount, agentsAccount, projectName, appInsights, keyVaultBase, jumpboxVm.')
+@description('Names: networkRg, aiRg, opsRg, gatewayRg, gatewayName, vnetName, hubLinkName, modelsAccount, agentsAccount, projectName, appInsights, jumpboxVm.')
 param names object
 
 @description('Spoke: mode (new|existing), addressSpace, vnetId (existing), peerToHub, linkDnsZones, subnets (existing).')
 param spoke object
 
-@description('Hub: mode (new|existing|none), vnetId, firewallIp, dnsZonesResourceGroupId.')
+@description('Hub: mode (new|existing|none), vnetId, firewallIp, dnsZonesResourceGroupId, bastionSubnetPrefix, jumpboxSubnetRanges.')
 param hub object
 
 @description('Gateway: placement, shared, name, resourceGroup, subscriptionId, backendPrincipalIds, backendClientId, mcpServerNames.')
@@ -86,6 +86,16 @@ var providerName = isShared ? 'foundry-${environmentName}' : 'foundry'
 var gatewayRg = isShared ? string(gateway.resourceGroup) : names.gatewayRg
 var gatewaySub = isShared ? string(gateway.subscriptionId) : subscription().subscriptionId
 
+// Prefix for this environment's resource names, from the AI resource group name (rg-ailz-dev-eus2-ai -> ailz-dev-eus2-ai).
+// Lowercased and without characters that Cosmos DB, Search, Storage and Key Vault names reject, so a custom resource
+// group name such as RG-AI_Prod still gives valid names. scripts/lib/Config.ps1 (resourcePrefix) derives the same value.
+var aiRgLower = toLower(string(names.aiRg))
+var resourcePrefix = replace(replace(replace(replace(startsWith(aiRgLower, 'rg-') ? substring(aiRgLower, 3) : aiRgLower, '_', '-'), '.', '-'), '(', ''), ')', '')
+var compactResourcePrefix = replace(resourcePrefix, '-', '')
+// Name of the hub-side peering and DNS zone links for this spoke (peer-to-<x>, link-<x>). The VNet name for a new spoke;
+// for an existing spoke, the VNet name plus a hash of its ID, because spokes in other subscriptions can share a name.
+var hubLinkName = string(names.?hubLinkName ?? names.vnetName)
+
 var tinyTestDeployment = {
   deploymentName: '${models.primary.deploymentName}-tiny'
   modelName: models.primary.modelName
@@ -135,7 +145,7 @@ module identities '../core/identities.bicep' = {
   name: 'identities-${suffix}'
   scope: rgOps
   params: {
-    namePrefix: '${names.vnetName}'
+    namePrefix: names.vnetName
     location: location
     tags: envTags
   }
@@ -166,6 +176,8 @@ module newSpoke '../network/vnet.bicep' = if (isNewSpoke) {
     addressSpace: spokeSpace
     networkMode: isStandalone ? 'standalone' : 'hubSpoke'
     firewallPrivateIp: firewallIp
+    hubBastionSubnetPrefix: string(hub.?bastionSubnetPrefix ?? '')
+    jumpboxSubnetRanges: hub.?jumpboxSubnetRanges ?? []
   }
 }
 
@@ -180,6 +192,8 @@ module spokeFirewall '../network/firewall.bicep' = if (isNewSpoke && isStandalon
     firewallSubnetId: newSpoke!.outputs.firewallSubnetId
     managementSubnetId: newSpoke!.outputs.firewallManagementSubnetId
     sourceAddressRanges: [ spokeSpace ]
+    // No hub means a gateway of its own in this spoke (snet-aigw, /24 #1): only it needs the managed Redis rule.
+    gatewaySourceRanges: isShared ? [] : [ cidrSubnet(spokeSpace, 24, 1) ]
     allowedServiceTags: firewallAzureServiceTags
     adminBrowsingSourceRanges: bool(features.?jumpbox ?? false) ? [ cidrSubnet(spokeSpace, 27, 38) ] : []
     logAnalyticsWorkspaceId: logAnalyticsWorkspaceId
@@ -210,6 +224,8 @@ var subnetSpecs = [
 ]
 var subnetsToCreate = isNewSpoke ? [] : filter(subnetSpecs, s => s.needed && empty(existingSubnets[?s.key].?id ?? '') && !empty(existingSubnets[?s.key].?addressPrefix ?? ''))
 
+// One at a time: Azure rejects concurrent subnet changes on the same VNet (AnotherOperationInProgress).
+@batchSize(1)
 module createdSubnets '../network/subnet.bicep' = [for s in subnetsToCreate: {
   name: 'subnet-${s.key}-${suffix}'
   scope: resourceGroup(networkRgName)
@@ -259,6 +275,7 @@ module hubToSpoke '../network/hub-peering.bicep' = if (peer) {
   params: {
     localVnetName: hasHub ? last(split(hubVnetId, '/')) : ''
     remoteVnetId: vnetId
+    peeringName: 'peer-to-${hubLinkName}'
   }
 }
 
@@ -279,6 +296,7 @@ module dnsHub '../network/private-dns.bicep' = if (hasHub) {
     createZones: false
     spokeVnetId: vnetId
     linkVnet: isNewSpoke || bool(spoke.?linkDnsZones ?? true)
+    linkName: 'link-${hubLinkName}'
     tags: envTags
   }
 }
@@ -311,8 +329,8 @@ module agentData '../data/agent-standard-setup.bicep' = {
   name: 'agent-data-${suffix}'
   scope: rgAi
   params: {
-    namePrefix: replace(names.aiRg, 'rg-', '')
-    compactPrefix: replace(replace(names.aiRg, 'rg-', ''), '-', '')
+    namePrefix: resourcePrefix
+    compactPrefix: compactResourcePrefix
     uniqueSuffix: suffix
     location: location
     tags: envTags
@@ -330,7 +348,7 @@ module agentDataEndpoints '../security/private-networking.bicep' = {
     createdSubnets
   ]
   params: {
-    namePrefix: 'pe-${replace(names.aiRg, 'rg-', '')}'
+    namePrefix: 'pe-${resourcePrefix}'
     location: location
     tags: envTags
     subnetId: peSubnetId
@@ -362,9 +380,9 @@ module agentLandingZone '../core/agent-landing-zone.bicep' = {
     agentDataEndpoints
   ]
   params: {
-    namePrefix: replace(names.aiRg, 'rg-', '')
+    namePrefix: resourcePrefix
     accountNameOverride: names.agentsAccount
-    compactPrefix: replace(replace(names.aiRg, 'rg-', ''), '-', '')
+    compactPrefix: compactResourcePrefix
     uniqueSuffix: suffix
     location: location
     tags: envTags
@@ -392,7 +410,7 @@ module platformEndpoints '../security/private-networking.bicep' = {
     createdSubnets
   ]
   params: {
-    namePrefix: 'pe-${replace(names.aiRg, 'rg-', '')}'
+    namePrefix: 'pe-${resourcePrefix}'
     location: location
     tags: envTags
     subnetId: peSubnetId
@@ -417,6 +435,11 @@ module platformEndpoints '../security/private-networking.bicep' = {
 module ownGateway '../core/ai-gateway.bicep' = if (!isShared) {
   name: 'ai-gateway-${suffix}'
   scope: rgGateway
+  // For an existing spoke, snet-aigw may be created by createdSubnets; gatewaySubnetId is only a string built from
+  // the VNet ID, so it creates no dependency by itself.
+  dependsOn: [
+    createdSubnets
+  ]
   params: {
     gatewayName: names.gatewayName
     location: location
@@ -560,7 +583,8 @@ module gatewayConnection '../integration/agent-gateway-connection.bicep' = if (b
     projectName: agentLandingZone.outputs.projectName
     gatewayId: gatewayId
     gatewayUrl: gatewayUrl
-    gatewayLocation: location
+    // The gateway's own region: a shared gateway can be in another region than this environment.
+    gatewayLocation: isShared ? sharedGateway!.location : location
     aliases: [
       {
         alias: aliases.outputs.chatAlias
@@ -608,7 +632,7 @@ module diagnostics '../observability/diagnostic-settings.bicep' = {
 module budget '../governance/cost-budgets.bicep' = {
   name: 'budget-${environmentName}-${suffix}'
   params: {
-    budgetName: 'budget-${replace(names.aiRg, 'rg-', '')}'
+    budgetName: 'budget-${resourcePrefix}'
     amount: int(governance.?monthlyBudget ?? 0)
     contactEmails: budgetContactEmails
     environmentTag: environmentName

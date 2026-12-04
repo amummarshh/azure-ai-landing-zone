@@ -5,21 +5,30 @@ Set-StrictMode -Version Latest
 
 function Get-DeploymentNameFor($Plan, [string]$Layer) { return "$($Plan.workload)-$Layer" }
 
+function Get-ArmTokenObjectId {
+    # The object ID (oid) in the Azure Resource Manager access token. Needs no Microsoft Graph permission.
+    $token = & az account get-access-token --query accessToken -o tsv 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $token) { return $null }
+    try {
+        $payload = $token.Split('.')[1].Replace('-', '+').Replace('_', '/'); $payload += '=' * ((4 - $payload.Length % 4) % 4)
+        return ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($payload)) | ConvertFrom-Json).oid
+    } catch { return $null }
+}
+
 function Get-DeployerIdentity {
     $account = Invoke-AzCli account show
     if ($account.user.type -eq 'servicePrincipal') {
-        $id = Invoke-AzCli ad sp show --id $account.user.name --query id
+        # A pipeline's workload identity usually can't read the directory (az ad sp show needs Microsoft Graph), so
+        # read the object ID from the sign-in token first.
+        $id = Get-ArmTokenObjectId
+        if (-not $id) { $id = Invoke-AzCli ad sp show --id $account.user.name --query id }
         return [pscustomobject]@{ id = $id; type = 'ServicePrincipal'; name = $account.user.name }
     }
     $id = & az ad signed-in-user show --query id -o tsv 2>$null
     if ($LASTEXITCODE -ne 0 -or -not $id) {
         # Microsoft Graph can refuse a cached token (for example continuous access evaluation:
         # TokenCreatedWithOutdatedPolicies). The Azure Resource Manager token carries the same object ID (oid).
-        $token = & az account get-access-token --query accessToken -o tsv 2>$null
-        if ($token) {
-            $payload = $token.Split('.')[1].Replace('-', '+').Replace('_', '/'); $payload += '=' * ((4 - $payload.Length % 4) % 4)
-            $id = ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($payload)) | ConvertFrom-Json).oid
-        }
+        $id = Get-ArmTokenObjectId
         if (-not $id) { throw 'Could not read your object ID. Sign in again: az logout; az login --tenant <tenant-id>' }
         Write-Warn 'Microsoft Graph refused the cached sign-in; using the object ID from your Azure sign-in token. To clear it: az logout; az login.'
     }
@@ -27,7 +36,16 @@ function Get-DeployerIdentity {
 }
 
 function Get-JumpboxPassword {
-    if ($env:AILZ_JUMPBOX_PASSWORD) { return $env:AILZ_JUMPBOX_PASSWORD }
+    if ($env:AILZ_JUMPBOX_PASSWORD) {
+        # Azure Pipelines passes $(NAME) through literally when the variable doesn't exist: never use that as a password.
+        if ($env:AILZ_JUMPBOX_PASSWORD -match '^\$\(.*\)$') {
+            throw "AILZ_JUMPBOX_PASSWORD is '$($env:AILZ_JUMPBOX_PASSWORD)': the pipeline variable it refers to is not defined. Add it (as a secret) to the variable group."
+        }
+        return $env:AILZ_JUMPBOX_PASSWORD
+    }
+    if (-not [Environment]::UserInteractive -or $env:TF_BUILD) {
+        throw 'No jumpbox password: set AILZ_JUMPBOX_PASSWORD (in a pipeline, as a secret variable).'
+    }
     $secure = Read-Host -AsSecureString 'Jumpbox administrator password (12+ characters: upper, lower, digit, symbol)'
     return [System.Net.NetworkCredential]::new('', $secure).Password
 }
@@ -113,11 +131,12 @@ function Invoke-Layer {
             & az deployment sub create @common @secretArgs --no-wait --only-show-errors -o none
             $submitted = $LASTEXITCODE
         } finally { Remove-LayerSecretFile $secretFile }
-        # Exit code 2 is an Azure CLI usage error (a bad or missing argument): nothing reached Azure and a retry
-        # would fail the same way, so stop now. Other failures (1) may be role assignments still propagating.
+        # Submitting never retries. Exit code 2 is an Azure CLI usage error (a bad or missing argument): nothing
+        # reached Azure.
         if ($submitted -eq 2) { throw "Layer ${Name}: the Azure CLI rejected the command (see the error above); nothing was deployed." }
         # Any other non-zero exit: Azure refused the deployment before it started (invalid template, a policy
         # denial, another deployment of this layer still running). Nothing ran, so a retry would fail the same way.
+        # Only a deployment that started and then failed is retried below (role assignments still propagating).
         if ($submitted -ne 0) { throw "Layer ${Name}: Azure rejected the deployment before it started (see the error above); nothing was deployed." }
         $provisioningState = Wait-LayerDeployment $deployment $SubscriptionId
         if ($provisioningState -eq 'Succeeded') { break }
@@ -210,6 +229,18 @@ function Get-FirewallSnat($Plan) {
     return $Plan.gateway.placement -eq 'dedicated'
 }
 
+function Get-GatewaySubnetRanges($Plan) {
+    # The AI Gateway private routing subnets that egress through the hub firewall: only they need TCP 6380 to the
+    # gateway's managed Redis. Shared gateway: its subnet. perEnvironment: snet-aigw of each spoke (/24 #1 of a new
+    # spoke; the configured prefix of an existing one, else its whole address space).
+    if ($Plan.gateway.shared) { return @($Plan.gateway.subnetPrefix | Where-Object { $_ }) }
+    return @($Plan.environments | ForEach-Object {
+            if ($_.spokeMode -eq 'new' -and $_.addressSpace) { Get-CidrSubnet $_.addressSpace 24 1 }
+            elseif (Get-Value $_.existingSubnets 'gateway.addressPrefix') { Get-Value $_.existingSubnets 'gateway.addressPrefix' }
+            elseif ($_.addressSpace) { $_.addressSpace }
+        } | Where-Object { $_ })
+}
+
 function Get-ConnectivityParameters($Plan, $State) {
     $spokes = @($Plan.environments | Where-Object { $_.addressSpace } | ForEach-Object { $_.addressSpace })
     $gatewayRanges = @()
@@ -217,6 +248,7 @@ function Get-ConnectivityParameters($Plan, $State) {
     elseif ($Plan.gateway.placement -eq 'dedicated' -and $Plan.gateway.addressSpace) { $gatewayRanges = @($Plan.gateway.addressSpace) }
     elseif ($Plan.gateway.placement -eq 'dedicated' -and $Plan.gateway.subnetPrefix) { $gatewayRanges = @($Plan.gateway.subnetPrefix) }
     return @{
+        gatewayRedisSourceRanges = @(Get-GatewaySubnetRanges $Plan)
         location                = $Plan.hub.region
         resourceGroupName       = $Plan.hub.resourceGroup
         vnetName                = $Plan.hub.vnetName
@@ -297,7 +329,10 @@ function Get-EnvironmentParameters($Plan, $Environment, $State, $Deployer) {
     $platform = $State.platform
     $runtime = @($e.runtimePrincipals | Where-Object { $_ -and "$($_.objectId)" } | ForEach-Object {
             @{ objectId = "$($_.objectId)"; type = "$(Get-Value $_ 'type' 'User')" } })
-    if (-not $runtime.Count) { $runtime = @(@{ objectId = $Deployer.id; type = $Deployer.type }) }
+    # A pipeline identity runs the smoke tests after deploying, so it needs the same runtime access.
+    if (-not $runtime.Count -or ($Deployer.type -eq 'ServicePrincipal' -and $Deployer.id -notin @($runtime | ForEach-Object { $_.objectId }))) {
+        $runtime += @{ objectId = $Deployer.id; type = $Deployer.type }
+    }
     $gatewayParam = [ordered]@{ placement = $g.placement; shared = [bool]$g.shared }
     if ($g.shared) {
         if (-not $platform) { throw 'The platform layer has no outputs yet. Deploy it first (-Layer platform).' }
@@ -317,14 +352,15 @@ function Get-EnvironmentParameters($Plan, $Environment, $State, $Deployer) {
             networkRg     = $e.networkRg
             aiRg          = $e.aiRg
             opsRg         = $e.opsRg
-            gatewayRg     = "rg-$($e.base)-gateway"
-            gatewayName   = "aigw-$($e.base)"
+            gatewayRg     = $e.gatewayResourceGroup
+            gatewayName   = $e.gatewayName
             vnetName      = $e.vnetName
+            hubLinkName   = $e.hubLinkName
             modelsAccount = $e.modelsAccount
             agentsAccount = $e.agentsAccount
             projectName   = $e.projectName
             appInsights   = $e.appInsightsName
-            jumpboxVm     = ("vm$($e.compact)jb").Substring(0, [math]::Min(15, ("vm$($e.compact)jb").Length))
+            jumpboxVm     = $e.jumpboxVm
         }
         spoke                = [ordered]@{
             mode         = $e.spokeMode
@@ -339,6 +375,8 @@ function Get-EnvironmentParameters($Plan, $Environment, $State, $Deployer) {
             vnetId                  = "$($Plan.hub.vnetId)"
             firewallIp              = Get-HubFirewallIp $Plan $State
             dnsZonesResourceGroupId = "$($Plan.hub.dnsZonesResourceGroupId)"
+            bastionSubnetPrefix     = "$($Plan.hub.bastionSubnetPrefix)"
+            jumpboxSubnetRanges     = @($Plan.environments | ForEach-Object { Get-JumpboxRange $_ } | Where-Object { $_ })
         }
         gateway              = $gatewayParam
         mcpServers           = $(if ($g.shared) { @() } else { $g.mcpServers })
@@ -385,11 +423,12 @@ function Get-InsightsParameters($Plan, $State) {
     }
 }
 
-function Get-Gateways($Plan, $State) {
+function Get-Gateways($Plan, $State, [object[]]$Environments = $Plan.environments) {
+    # Per-environment gateways: only those of the given environments (Deploy-LandingZone -Environment).
     if ($Plan.gateway.shared) {
         return @([pscustomobject]@{ id = $State.platform.gatewayId; baseline = @($State.platform.baselinePolicies) })
     }
-    return @($Plan.environments | Where-Object { $State.environments[$_.name] } | ForEach-Object {
+    return @($Environments | Where-Object { $State.environments[$_.name] } | ForEach-Object {
             $o = $State.environments[$_.name]
             [pscustomobject]@{ id = $o.AI_GATEWAY_ID; baseline = @($o.AI_GATEWAY_BASELINE_POLICIES) } })
 }

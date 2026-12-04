@@ -1,7 +1,7 @@
 // Layer 1: monitoring foundation. Deployed first so every other layer can send diagnostics here.
 //   - Log Analytics workspace for the whole landing zone (or an existing one)
 //   - Application Insights for the AI Gateway(s), with OTLP ingestion for the gateway's OpenTelemetry export
-//   - Action group that receives the alerts (observability/alerts.bicep)
+//   - Action group that receives the alerts (observability/insights.bicep, deployed by layers/insights.bicep)
 targetScope = 'subscription'
 
 @description('Region.')

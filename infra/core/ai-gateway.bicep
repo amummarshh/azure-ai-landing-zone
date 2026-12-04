@@ -32,6 +32,9 @@ param privateEndpointSubnetId string = ''
 @description('VNets to link to the gateway private DNS zone, for example the spoke and the hub.')
 param privateDnsLinkVnetIds string[] = []
 
+@description('Existing private DNS zone for gateway host names, shared by gateways in the same region. Empty creates one.')
+param privateDnsZoneId string = ''
+
 #disable-next-line BCP081
 resource gateway 'Microsoft.ApiManagement/aigateways@2026-11-01' = {
   name: gatewayName
@@ -63,6 +66,7 @@ module inboundEndpoint '../modules/gateway-private-endpoint.bicep' = if (inbound
     tags: tags
     subnetId: privateEndpointSubnetId
     linkVnetIds: privateDnsLinkVnetIds
+    existingZoneId: privateDnsZoneId
   }
 }
 
