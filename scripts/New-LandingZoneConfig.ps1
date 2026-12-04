@@ -49,7 +49,13 @@ Write-Host 'Answer each question, or press Enter for the default in brackets.'
 Write-Step 'General'
 $cfg = [ordered]@{ version = 1 }
 $cfg.tenantId = Ask 'Microsoft Entra tenant ID' "$($account.tenantId)"
-$cfg.workload = Ask 'Workload short name, used in resource names (2-6 lowercase letters or digits)' 'ailz'
+while ($true) {
+    # Checked here, not only by the pre-check: the name goes into every resource name, and longer names break the
+    # AI Gateway (24) and Key Vault limits.
+    $cfg.workload = Ask 'Workload short name, used in resource names (2-6 lowercase letters or digits)' 'ailz'
+    if ($cfg.workload -cmatch '^[a-z0-9]{2,6}$') { break }
+    Write-Host "    '$($cfg.workload)' has $($cfg.workload.Length) characters. Use 2 to 6 lowercase letters or digits, for example ailz2." -ForegroundColor Yellow
+}
 $cfg.tags = [ordered]@{ costCenter = (Ask 'Cost center tag' 'ai-platform'); owner = (Ask 'Owner tag' 'ai-platform-team') }
 
 # ---- Hub --------------------------------------------------------------------------------------------------------
