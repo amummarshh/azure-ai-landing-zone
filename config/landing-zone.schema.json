@@ -237,6 +237,24 @@
         "alertEmails": { "type": "array", "items": { "type": "string" } }
       }
     },
+    "firewall": {
+      "type": "object",
+      "description": "Policy for every firewall the landing zone creates (the new hub's and each standalone spoke's). An existing hub's firewall is never changed.",
+      "additionalProperties": false,
+      "properties": {
+        "azureServiceTags": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1,
+          "description": "Service tags the workloads may reach on TCP 443. Default: AzureCloud, AzureActiveDirectory, AzureFrontDoor.FirstParty. AzureCloud is every Azure public IP address."
+        },
+        "snatPrivateTraffic": {
+          "oneOf": [ { "type": "boolean" }, { "enum": [ "auto" ] } ],
+          "default": "auto",
+          "description": "Hub firewall: translate the source address of traffic to private addresses. auto = on for a dedicated AI Gateway; set true for a jumpbox that must reach another environment's spoke."
+        }
+      }
+    },
     "environments": {
       "type": "object",
       "properties": {

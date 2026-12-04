@@ -50,8 +50,9 @@ $providers = 'Microsoft.ApiManagement', 'Microsoft.CognitiveServices', 'Microsof
     'Microsoft.Storage', 'Microsoft.KeyVault', 'Microsoft.ContainerRegistry', 'Microsoft.Network', 'Microsoft.Compute',
     'Microsoft.DevTestLab', 'Microsoft.OperationalInsights', 'Microsoft.Insights', 'Microsoft.Monitor', 'Microsoft.AlertsManagement',
     'Microsoft.ManagedIdentity', 'Microsoft.Consumption'
-$subs = @($plan.hub.subscriptionId, $plan.gateway.subscriptionId, $plan.monitoring.subscriptionId) + @($plan.environments | ForEach-Object subscriptionId) |
-    Where-Object { $_ } | Select-Object -Unique
+# @( ) keeps a list even with one subscription (the pre-check uses the same pattern).
+$subs = @(@($plan.hub.subscriptionId, $plan.gateway.subscriptionId, $plan.monitoring.subscriptionId) + @($plan.environments | ForEach-Object subscriptionId) |
+    Where-Object { $_ } | Select-Object -Unique)
 foreach ($s in $subs) {
     $registered = @(Invoke-AzCli provider list --subscription $s --query "[?registrationState=='Registered'].namespace")
     foreach ($ns in $providers | Where-Object { $registered -notcontains $_ }) {

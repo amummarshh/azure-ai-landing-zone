@@ -331,6 +331,16 @@ function Get-LandingZonePlan {
         dashboardName        = Resolve-Name (Get-Value $cfg 'monitoring.dashboard.name') "dash-$workload-$monShort"
     }
 
+    # ---- Firewall policy (every firewall the landing zone creates: the new hub's, and each standalone spoke's) -----
+    $fw = [ordered]@{
+        azureServiceTags   = @(Get-Value $cfg 'firewall.azureServiceTags' @('AzureCloud', 'AzureActiveDirectory', 'AzureFrontDoor.FirstParty') | Where-Object { $_ })
+        snatPrivateTraffic = "$(Get-Value $cfg 'firewall.snatPrivateTraffic' 'auto')".ToLower()
+    }
+    # Checked here, not only in the pre-check: a typo must never silently become auto, and an empty list would only
+    # fail deep inside the firewall deployment.
+    if ($fw.snatPrivateTraffic -notin 'auto', 'true', 'false') { throw "firewall.snatPrivateTraffic must be auto, true or false (found '$($fw.snatPrivateTraffic)')." }
+    if (-not $fw.azureServiceTags.Count) { throw 'firewall.azureServiceTags is empty: the workloads could not reach Microsoft Entra ID or Azure services. Remove the key to use the default.' }
+
     return [pscustomobject]@{
         source       = (Resolve-Path $Path).Path
         tenantId     = Get-Value $cfg 'tenantId'
@@ -339,6 +349,7 @@ function Get-LandingZonePlan {
         hub          = [pscustomobject]$hub
         gateway      = [pscustomobject]$gw
         monitoring   = [pscustomobject]$mon
+        firewall     = [pscustomobject]$fw
         environments = $envs
         raw          = $cfg
     }

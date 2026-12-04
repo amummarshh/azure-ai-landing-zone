@@ -15,6 +15,13 @@ param firewallName string
   'Premium'
 ])
 param firewallSku string = 'Basic'
+
+@description('Service tags the spokes and the AI Gateway may reach on TCP 443 through the firewall (config: firewall.azureServiceTags).')
+@minLength(1)
+param firewallAzureServiceTags string[]
+
+@description('Translate the source address of traffic to private addresses (config: firewall.snatPrivateTraffic). Needed for a dedicated AI Gateway and for a jumpbox reaching other spokes.')
+param firewallSnatPrivateTraffic bool = false
 param bastionName string
 @allowed([
   'Basic'
@@ -93,6 +100,8 @@ module firewall '../network/firewall.bicep' = {
     firewallSubnetId: hubVnet.outputs.firewallSubnetId
     managementSubnetId: hubVnet.outputs.firewallManagementSubnetId
     sourceAddressRanges: concat(spokeAddressRanges, gatewayAddressRanges)
+    allowedServiceTags: firewallAzureServiceTags
+    snatPrivateTraffic: firewallSnatPrivateTraffic
     adminBrowsingSourceRanges: jumpboxSubnetRanges
     lateralRules: lateralRules
     logAnalyticsWorkspaceId: logAnalyticsWorkspaceId

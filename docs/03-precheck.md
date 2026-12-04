@@ -82,14 +82,15 @@ and from the AI Gateway subnet**:
 
 | Rule | Protocol / port | Destination | Why |
 |---|---|---|---|
-| Azure services | TCP 443 | Service tags `AzureCloud`, `AzureActiveDirectory`, `AzureFrontDoor.FirstParty` | Foundry, Agent Service, identity |
+| Azure services | TCP 443 | Service tags `AzureCloud`, `AzureActiveDirectory`, `AzureFrontDoor.FirstParty` (on the firewalls we create: `firewall.azureServiceTags`; `AzureCloud` is every Azure public IP, so narrow it for production, see the example configuration) | Foundry, Agent Service, identity |
 | **AI Gateway token counters** | **TCP 6380** | `AzureCloud` | The gateway keeps token-limit counters in a managed Redis. Without this rule token limits never return 429 |
 | FQDNs | HTTPS 443 / HTTP 80 | `learn.microsoft.com` (MCP), `*.ai.gateway.azure.com`, `mcr.microsoft.com`, `*.data.mcr.microsoft.com`, `login.microsoftonline.com`, `management.azure.com`, `misecfg.msidentity.com`, Windows Update and package sites (full list in `infra/network/firewall.bicep`) | MCP backends, containers, identity, jumpbox tools |
 | NTP | UDP 123 | any | Time sync |
 | Jumpbox portal browsing | HTTPS 443 / HTTP 80 | `adminBrowsingFqdns` in `infra/network/firewall.bicep` (`ai.azure.com`, `*.azure.com`, sign-in, certificate checks) | Engineers using the Foundry and Azure portals on the jumpbox. Source: the jumpbox subnet only |
 | Jumpbox to spokes | TCP 443, 3389 | Every spoke range | One jumpbox can test every environment |
 | Dedicated gateway to spokes | TCP 443 | Every spoke range | Placement `dedicated` only: the gateway reaches each environment's Foundry private endpoint |
+| **SNAT for private ranges** | (setting) | Always translate the source, or include the gateway and jumpbox paths | Placement `dedicated`, or a jumpbox reaching another spoke: the traffic crosses the hub between two VNets that aren't peered with each other, so without SNAT the reply has no route back and is dropped. In an Azure Firewall policy: *Private IP ranges (SNAT)*, set to always perform SNAT |
 
-With `hub.mode: new`, the connectivity layer creates all of these for you.
+With `hub.mode: new`, the connectivity layer creates all of these for you (SNAT: `firewall.snatPrivateTraffic`).
 
 Next: [Deploy](04-deploy.md).

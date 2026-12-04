@@ -109,6 +109,23 @@ monitoring:
     - ${env:AILZ_ALERT_EMAIL}
 
 # ---------------------------------------------------------------------------------------------------------------------
+# FIREWALL POLICY (optional)
+#    Applies to every firewall the landing zone creates: the new hub's, and each standalone spoke's (hub.mode none).
+#    An existing hub's firewall is never changed.
+# ---------------------------------------------------------------------------------------------------------------------
+firewall:
+  # Service tags the workloads may reach on TCP 443. AzureCloud is every Azure public IP address, so with it the
+  # FQDN allow-list barely restricts anything hosted in Azure. For a stricter policy, try in dev first:
+  #   [AzureActiveDirectory, AzureResourceManager, AzureMonitor, AzureFrontDoor.FirstParty, CognitiveServicesManagement,
+  #    AzureMachineLearning, ApiManagement, AzureKeyVault, MicrosoftContainerRegistry]
+  # and add back any tag the firewall logs show as denied (Network workbook, or AZFWNetworkRule in Log Analytics).
+  azureServiceTags: [AzureCloud, AzureActiveDirectory, AzureFrontDoor.FirstParty]
+  # Hub firewall we create (hub.mode new; for an existing hub see docs/03-precheck.md): translate the source address
+  # of traffic between two VNets that are only peered to the hub, so the reply finds its way back. auto = on for a
+  # dedicated AI Gateway (its model calls need it). Set true if a jumpbox must reach another environment's spoke.
+  snatPrivateTraffic: auto        # auto | true | false
+
+# ---------------------------------------------------------------------------------------------------------------------
 # 4. ENVIRONMENTS
 #    Answer one block per environment. Set enabled: false for environments you don't need yet.
 #    Each environment gets its own spoke (new or existing), its own Foundry for models, its own Foundry for agents,

@@ -119,7 +119,8 @@ tags:
   - `subscriptionId`: the connectivity subscription that will hold the hub.
   - `region`: the region, normally the same as your environments.
   - `addressSpace`: a /22 or larger that doesn't overlap any other network.
-  - `firewall.sku`: `Basic` for dev and test, `Standard` or `Premium` for production.
+  - `firewall.sku`: `Basic` for dev and test, `Standard` or `Premium` for production. The firewall's rules can be
+    tuned in the [firewall policy](#firewall-policy-optional) section.
   - `bastion.sku`: `Basic` or `Standard`.
   - Names: leave `auto`, or give your own.
 
@@ -270,6 +271,26 @@ monitoring:
   retentionInDays: 30
   alertEmails:
     - ai-platform-team@contoso.com
+```
+
+#### Firewall policy (optional)
+
+Applies to every firewall the landing zone creates: the new hub's, and each spoke's own firewall with `hub.mode: none`.
+An existing hub's firewall is never changed (see [Pre-check](03-precheck.md#existing-hub-firewall-rules)).
+
+- **`firewall.azureServiceTags`:** the Azure service tags the workloads may reach on TCP 443. The default includes
+  `AzureCloud`, which is every Azure public IP address, so the FQDN allow-list barely restricts anything hosted in
+  Azure. For production, try the stricter list in `config/landing-zone.example.yaml` in dev first, and add back any tag
+  the firewall logs show as denied (the Network workbook, or `AZFWNetworkRule` in Log Analytics).
+- **`firewall.snatPrivateTraffic`** (`auto` | `true` | `false`, new hub only): the hub firewall translates the source
+  address of traffic between two VNets that are only peered to the hub, so the reply finds its way back. `auto` turns it
+  on for a dedicated AI Gateway, whose calls to each environment's Foundry private endpoint depend on it. Set `true` if a
+  jumpbox must reach another environment's spoke.
+
+```yaml
+firewall:
+  azureServiceTags: [AzureCloud, AzureActiveDirectory, AzureFrontDoor.FirstParty]
+  snatPrivateTraffic: auto
 ```
 
 ### 4. Environments

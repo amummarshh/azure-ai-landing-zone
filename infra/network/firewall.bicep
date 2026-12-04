@@ -1,5 +1,5 @@
 // Azure Firewall with a firewall policy that controls egress from the landing zone subnets. Used by the spoke in
-// standalone mode and by bootstrap/hub.bicep for the hub. Basic is enough for dev; use Standard or Premium in
+// standalone mode and by layers/connectivity.bicep for the hub. Basic is enough for dev; use Standard or Premium in
 // production. The firewall always takes the .4 address of AzureFirewallSubnet.
 targetScope = 'resourceGroup'
 
@@ -29,7 +29,8 @@ param managementSubnetId string = ''
 @description('Source address ranges allowed to go out through the firewall, for example the spoke address spaces.')
 param sourceAddressRanges string[]
 
-@description('Service tags the sources may reach on TCP 443.')
+@description('Service tags the sources may reach on TCP 443. AzureCloud is every Azure public IP address, which makes the FQDN list below mostly moot for anything hosted in Azure; see firewall.azureServiceTags in config/landing-zone.example.yaml for a narrower list.')
+@minLength(1)
 param allowedServiceTags string[] = [
   'AzureCloud'
   'AzureActiveDirectory'
@@ -89,6 +90,9 @@ param adminBrowsingFqdns string[] = [
 @description('East-west allow rules: objects with name, sourceAddresses, destinationAddresses and destinationPorts.')
 param lateralRules array = []
 
+@description('Translate the source address of all network-rule traffic, including to private addresses. By default the firewall keeps the original source for private destinations; across two VNets that are only peered to the hub, the reply then has no route back and is dropped.')
+param snatPrivateTraffic bool = false
+
 @description('Resource ID of a Log Analytics workspace for firewall logs. Empty skips diagnostics.')
 param logAnalyticsWorkspaceId string = ''
 
@@ -132,12 +136,19 @@ resource policy 'Microsoft.Network/firewallPolicies@2024-05-01' = {
   name: 'afwp-${firewallName}'
   location: location
   tags: tags
-  properties: {
+  properties: union({
     sku: {
       tier: skuTier
     }
     threatIntelMode: isBasic ? 'Alert' : 'Deny'
-  }
+  }, snatPrivateTraffic ? {
+    // 255.255.255.255/32 means: always translate, whatever the destination.
+    snat: {
+      privateRanges: [
+        '255.255.255.255/32'
+      ]
+    }
+  } : {})
 }
 
 resource ruleCollectionGroup 'Microsoft.Network/firewallPolicies/ruleCollectionGroups@2024-05-01' = {

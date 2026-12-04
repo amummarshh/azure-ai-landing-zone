@@ -121,8 +121,9 @@ Write-Step 'Access'
 $account = Invoke-AzCli account show
 if ($plan.tenantId -and $account.tenantId -ne $plan.tenantId) { Add-Error "You are signed in to tenant $($account.tenantId), not $($plan.tenantId). Run az login --tenant $($plan.tenantId)." }
 $me = if ($account.user.type -eq 'user') { Invoke-AzCli ad signed-in-user show --query id } else { Invoke-AzCli ad sp show --id $account.user.name --query id }
-$subs = @($plan.hub.subscriptionId, $g.subscriptionId, $plan.monitoring.subscriptionId) + @($plan.environments | ForEach-Object subscriptionId) |
-    Where-Object { $_ } | Select-Object -Unique
+# @( ) keeps a list even with one subscription; otherwise $subs[0] is the first character of the ID.
+$subs = @(@($plan.hub.subscriptionId, $g.subscriptionId, $plan.monitoring.subscriptionId) + @($plan.environments | ForEach-Object subscriptionId) |
+    Where-Object { $_ } | Select-Object -Unique)
 foreach ($s in $subs) {
     $roles = @(Invoke-AzCli role assignment list --assignee $me --subscription $s --include-inherited --include-groups --query '[].roleDefinitionName' -AllowFailure)
     $canDeploy = $roles -contains 'Owner' -or $roles -contains 'Contributor'
@@ -141,7 +142,7 @@ if ($plan.hub.mode -eq 'existing') {
         'privatelink.search.windows.net', 'privatelink.blob.core.windows.net', 'privatelink.vaultcore.azure.net', 'privatelink.azconfig.io', 'privatelink.azurecr.io'
     $missing = $needed | Where-Object { $zones -notcontains $_ }
     if ($missing) { Add-Error "Private DNS zones missing in $($plan.hub.dnsZonesResourceGroupId): $($missing -join ', ')" } else { Write-Ok 'All 9 private DNS zones exist' }
-    Add-Warning 'Existing hub: make sure the hub firewall allows, from the spokes and the AI Gateway subnet: TCP 443 to AzureCloud, AzureActiveDirectory, AzureFrontDoor.FirstParty; TCP 6380 to AzureCloud (AI Gateway token counters); the FQDN list in infra/network/firewall.bicep. See docs/02-precheck.md.'
+    Add-Warning 'Existing hub: make sure the hub firewall allows, from the spokes and the AI Gateway subnet: TCP 443 to AzureCloud, AzureActiveDirectory, AzureFrontDoor.FirstParty; TCP 6380 to AzureCloud (AI Gateway token counters); the FQDN list in infra/network/firewall.bicep; with placement dedicated, SNAT for private ranges. See docs/03-precheck.md.'
 }
 foreach ($e in ($plan.environments | Where-Object { $_.spokeMode -eq 'existing' })) {
     Write-Step "Existing spoke for $($e.name)"
@@ -158,7 +159,7 @@ foreach ($e in ($plan.environments | Where-Object { $_.spokeMode -eq 'existing' 
 
 # ---- Azure: region and capacity -----------------------------------------------------------------------------
 Write-Step 'Regions, capacity and quota'
-$regions = @($plan.environments | ForEach-Object region) + @($g.region) | Where-Object { $_ } | Select-Object -Unique
+$regions = @(@($plan.environments | ForEach-Object region) + @($g.region) | Where-Object { $_ } | Select-Object -Unique)
 $gwRegions = Invoke-AzCli provider show -n Microsoft.ApiManagement --subscription $subs[0] --query "resourceTypes[?resourceType=='aigateways'].locations | [0]"
 $gwNorm = @($gwRegions | ForEach-Object { ($_ -replace ' ', '').ToLower() })
 foreach ($r in $regions) {

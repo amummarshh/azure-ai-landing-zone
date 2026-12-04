@@ -78,50 +78,113 @@ function Invoke-Layer {
     foreach ($k in $Parameters.Keys) { $doc.parameters[$k] = @{ value = $Parameters[$k] } }
     $doc | ConvertTo-Json -Depth 30 | Set-Content -Path $paramFile -Encoding utf8
 
-    # Secrets go in a separate temporary file that is deleted right after the call; never in .generated.
-    $secretFile = $null
-    $secretArgs = @()
+    # Secrets (the jumpbox password) never go in .generated. az can't take them on the command line safely: az is a
+    # .cmd file on Windows, so cmd.exe would interpret characters such as & | ^ in the value. They go in a temporary
+    # file that exists only while az submits the request: deployments are sent with --no-wait, the file is deleted as
+    # soon as Azure has accepted them (seconds), and the layer then waits for the result.
     $usesSecrets = @($Secrets.Keys | Where-Object { (Get-Content $Template -Raw) -match "param $_ " })
-    if ($usesSecrets.Count) {
-        $secretFile = New-TemporaryFile
-        $sdoc = [ordered]@{ '$schema' = $doc.'$schema'; contentVersion = '1.0.0.0'; parameters = [ordered]@{} }
-        foreach ($k in $usesSecrets) { $sdoc.parameters[$k] = @{ value = $Secrets[$k] } }
-        $sdoc | ConvertTo-Json -Depth 5 | Set-Content -Path $secretFile -Encoding utf8
-        $secretArgs = @('-p', "@$secretFile")
-    }
+    $common = @('--subscription', $SubscriptionId, '-l', $Location, '-f', $Template, '-n', $deployment, '-p', "@$paramFile")
 
-    $common = @('--subscription', $SubscriptionId, '-l', $Location, '-f', $Template, '-n', $deployment, '-p', "@$paramFile") + $secretArgs
-    try {
-        if ($WhatIf) {
-            Write-Step "What-if: $Name ($deployment in $SubscriptionId)"
-            # Write-Host: show the preview (and let callers capture it) without making it part of this function's return
-            # value, which must be the layer outputs only.
-            & az deployment sub what-if @common --result-format ResourceIdOnly --only-show-errors 2>&1 | ForEach-Object { Write-Host "$_" }
+    if ($WhatIf) {
+        Write-Step "What-if: $Name ($deployment in $SubscriptionId)"
+        $secretFile = New-LayerSecretFile $Secrets $usesSecrets
+        try {
+            $secretArgs = if ($secretFile) { @('-p', "@$secretFile") } else { @() }
+            # Write-Host: show the preview (and let callers capture it) without making it part of this function's
+            # return value, which must be the layer outputs only.
+            & az deployment sub what-if @common @secretArgs --result-format ResourceIdOnly --only-show-errors 2>&1 | ForEach-Object { Write-Host "$_" }
             if ($LASTEXITCODE -ne 0) {
                 Write-Warn 'What-if failed (it can for preview resource types); running preflight validation instead.'
-                & az deployment sub validate @common --only-show-errors -o none
+                & az deployment sub validate @common @secretArgs --only-show-errors -o none
                 if ($LASTEXITCODE -ne 0) { throw "Validation of layer $Name failed." }
                 Write-Ok 'Preflight validation succeeded'
             }
-            # Later layers need this layer's outputs. A preview can't create them, so use the outputs of the existing
-            # deployment when there is one (null on a first deployment: the caller stops the preview there).
-            return Get-LayerOutputs $Plan $Name $SubscriptionId
-        }
-        Write-Step "Deploying layer: $Name ($deployment in $SubscriptionId)"
-        for ($attempt = 1; ; $attempt++) {
-            & az deployment sub create @common --only-show-errors -o none
-            if ($LASTEXITCODE -eq 0) { break }
-            if ($attempt -ge 2) {
-                throw "Layer $Name failed. Failed operations: az deployment operation sub list -n $deployment --subscription $SubscriptionId --query `"[?properties.provisioningState=='Failed'].properties.statusMessage`""
-            }
-            Write-Warn 'The deployment failed; retrying once in 2 minutes (new role assignments can take minutes to apply).'
-            Start-Sleep -Seconds 120
-        }
-        Write-Ok "Layer $Name deployed"
+        } finally { Remove-LayerSecretFile $secretFile }
+        # Later layers need this layer's outputs. A preview can't create them, so use the outputs of the existing
+        # deployment when there is one (null on a first deployment: the caller stops the preview there).
         return Get-LayerOutputs $Plan $Name $SubscriptionId
-    } finally {
-        if ($secretFile) { Remove-Item $secretFile -Force -ErrorAction SilentlyContinue }
     }
+
+    Write-Step "Deploying layer: $Name ($deployment in $SubscriptionId)"
+    for ($attempt = 1; ; $attempt++) {
+        $secretFile = New-LayerSecretFile $Secrets $usesSecrets
+        try {
+            $secretArgs = if ($secretFile) { @('-p', "@$secretFile") } else { @() }
+            & az deployment sub create @common @secretArgs --no-wait --only-show-errors -o none
+            $submitted = $LASTEXITCODE
+        } finally { Remove-LayerSecretFile $secretFile }
+        # Exit code 2 is an Azure CLI usage error (a bad or missing argument): nothing reached Azure and a retry
+        # would fail the same way, so stop now. Other failures (1) may be role assignments still propagating.
+        if ($submitted -eq 2) { throw "Layer ${Name}: the Azure CLI rejected the command (see the error above); nothing was deployed." }
+        # Any other non-zero exit: Azure refused the deployment before it started (invalid template, a policy
+        # denial, another deployment of this layer still running). Nothing ran, so a retry would fail the same way.
+        if ($submitted -ne 0) { throw "Layer ${Name}: Azure rejected the deployment before it started (see the error above); nothing was deployed." }
+        $provisioningState = Wait-LayerDeployment $deployment $SubscriptionId
+        if ($provisioningState -eq 'Succeeded') { break }
+        if ($attempt -ge 2) {
+            throw "Layer $Name failed ($provisioningState). Failed operations: az deployment operation sub list -n $deployment --subscription $SubscriptionId --query `"[?properties.provisioningState=='Failed'].properties.statusMessage`""
+        }
+        Write-Warn 'The deployment failed; retrying once in 2 minutes (new role assignments can take minutes to apply).'
+        Start-Sleep -Seconds 120
+    }
+    Write-Ok "Layer $Name deployed"
+    return Get-LayerOutputs $Plan $Name $SubscriptionId
+}
+
+function Get-LayerSecretFolder { return Join-Path ([IO.Path]::GetTempPath()) 'ailz-deploy-secrets' }
+
+function New-LayerSecretFile([hashtable]$Secrets, [string[]]$Keys) {
+    if (-not $Keys -or -not $Keys.Count) { return $null }
+    $dir = Get-LayerSecretFolder
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    # Windows: %TEMP% is already private to the user. Linux and macOS: /tmp is shared, so only the owner may enter.
+    if (-not $IsWindows) { [IO.File]::SetUnixFileMode($dir, [IO.UnixFileMode]'UserRead, UserWrite, UserExecute') }
+    # A run that was killed (terminal closed, crash) can't delete its file: remove any left over from earlier runs.
+    Get-ChildItem $dir -Filter '*.json' -ErrorAction SilentlyContinue |
+        Where-Object { $_.LastWriteTime -lt (Get-Date).AddMinutes(-10) } | Remove-Item -Force -ErrorAction SilentlyContinue
+    $file = Join-Path $dir "$([guid]::NewGuid()).json"
+    $doc = [ordered]@{
+        '$schema'      = 'https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#'
+        contentVersion = '1.0.0.0'
+        parameters     = [ordered]@{}
+    }
+    foreach ($k in $Keys) { $doc.parameters[$k] = @{ value = $Secrets[$k] } }
+    $doc | ConvertTo-Json -Depth 5 | Set-Content -Path $file -Encoding utf8
+    return $file
+}
+
+function Remove-LayerSecretFile([string]$File) {
+    if ($File) { Remove-Item $File -Force -ErrorAction SilentlyContinue }
+}
+
+function Wait-LayerDeployment([string]$Deployment, [string]$SubscriptionId) {
+    # Polls a deployment sent with --no-wait until it finishes. Returns Succeeded, Failed or Canceled, and prints
+    # the error when it didn't succeed.
+    $start = Get-Date; $lastNote = $start; $misses = 0
+    while ($true) {
+        Start-Sleep -Seconds 20
+        $state = & az deployment sub show -n $Deployment --subscription $SubscriptionId --query properties.provisioningState -o tsv --only-show-errors 2>$null
+        if ($LASTEXITCODE -ne 0 -or -not $state) {
+            if (++$misses -ge 10) { throw "Lost track of deployment $Deployment (az deployment sub show keeps failing)." }
+            continue
+        }
+        $misses = 0
+        if ($state -in 'Succeeded', 'Failed', 'Canceled') { break }
+        if (((Get-Date) - $lastNote).TotalMinutes -ge 5) {
+            Write-Host "    ..  still deploying ($([int]((Get-Date) - $start).TotalMinutes) min, $state)"
+            $lastNote = Get-Date
+        }
+    }
+    if ($state -ne 'Succeeded') {
+        $err = Invoke-AzCli deployment sub show -n $Deployment --subscription $SubscriptionId --query properties.error -AllowFailure
+        if ($err) {
+            Write-Warn "$($err.code): $($err.message)"
+            # StrictMode: details is not always present.
+            $details = if ($err.PSObject.Properties['details']) { @($err.details) } else { @() }
+            foreach ($d in $details | Where-Object { $_ }) { Write-Warn "  $($d.code): $($d.message)" }
+        }
+    }
+    return $state
 }
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -132,6 +195,19 @@ function Get-JumpboxRange($Environment) {
     if (-not [bool](Get-Value $Environment.features 'jumpbox' $false)) { return $null }
     if ($Environment.spokeMode -eq 'new') { return Get-CidrSubnet $Environment.addressSpace 27 38 }
     return Get-Value $Environment.existingSubnets 'jumpbox.addressPrefix' $null
+}
+
+function Get-FirewallSnat($Plan) {
+    # Whether the hub firewall translates the source address of traffic to private addresses. Needed when traffic
+    # crosses the hub between two VNets that aren't peered with each other: the reply has no route back to the
+    # original source, so the firewall must make itself the source. auto turns it on only for a dedicated AI Gateway,
+    # whose calls to the spokes' Foundry private endpoints depend on it. A jumpbox reaching another environment's
+    # spoke needs it too: set firewall.snatPrivateTraffic: true for that.
+    switch ($Plan.firewall.snatPrivateTraffic) {
+        'true' { return $true }
+        'false' { return $false }
+    }
+    return $Plan.gateway.placement -eq 'dedicated'
 }
 
 function Get-ConnectivityParameters($Plan, $State) {
@@ -147,6 +223,8 @@ function Get-ConnectivityParameters($Plan, $State) {
         addressSpace            = $Plan.hub.addressSpace
         firewallName            = $Plan.hub.firewallName
         firewallSku             = $Plan.hub.firewallSku
+        firewallAzureServiceTags = @($Plan.firewall.azureServiceTags)
+        firewallSnatPrivateTraffic = Get-FirewallSnat $Plan
         bastionName             = $Plan.hub.bastionName
         bastionSku              = $Plan.hub.bastionSku
         gatewaySubnetName       = $(if ($Plan.gateway.placement -eq 'hub') { $Plan.gateway.subnetName } else { '' })
@@ -274,6 +352,7 @@ function Get-EnvironmentParameters($Plan, $Environment, $State, $Deployer) {
         searchLocation       = "$($e.searchLocation)"
         jumpboxAdminUsername = $e.jumpboxAdminUsername
         jumpboxVmSize        = $e.jumpboxVmSize
+        firewallAzureServiceTags = @($Plan.firewall.azureServiceTags)
         logAnalyticsWorkspaceId = $State.monitoring.logAnalyticsWorkspaceId
         budgetContactEmails  = @($Plan.monitoring.alertEmails)
     }

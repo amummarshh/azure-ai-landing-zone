@@ -54,6 +54,10 @@ param searchSku string = 'basic'
 param searchLocation string = location
 param firewallSku string = 'Basic'
 
+@description('Service tags the spoke may reach on TCP 443 through its own firewall (standalone spokes; config: firewall.azureServiceTags).')
+@minLength(1)
+param firewallAzureServiceTags string[]
+
 param jumpboxAdminUsername string = 'azureadmin'
 @secure()
 param jumpboxAdminPassword string = ''
@@ -176,6 +180,7 @@ module spokeFirewall '../network/firewall.bicep' = if (isNewSpoke && isStandalon
     firewallSubnetId: newSpoke!.outputs.firewallSubnetId
     managementSubnetId: newSpoke!.outputs.firewallManagementSubnetId
     sourceAddressRanges: [ spokeSpace ]
+    allowedServiceTags: firewallAzureServiceTags
     adminBrowsingSourceRanges: bool(features.?jumpbox ?? false) ? [ cidrSubnet(spokeSpace, 27, 38) ] : []
     logAnalyticsWorkspaceId: logAnalyticsWorkspaceId
   }
