@@ -69,14 +69,37 @@ $hubRegion = 'eastus2'
 if ($hubMode -eq 'new') {
     $hubSub = AskSubscription 'Connectivity subscription ID for the hub' "$($account.id)"
     $hubRegion = Ask 'Hub region' 'eastus2'
+    # The default hub names (rg-hub-<region>, vnet-hub-<region>) don't include the workload. If another landing zone
+    # already has a hub under those names in this subscription, deploying would change it, so suggest names with this
+    # workload in them instead, and re-ask until the names are free.
+    $short = Get-RegionShort $hubRegion
+    $names = [ordered]@{ resourceGroup = 'auto'; vnetName = 'auto'; firewall = 'auto'; bastion = 'auto' }
+    Write-Host "    ..  checking whether rg-hub-$short is free"
+    $owner = Get-HubOwner $hubSub "rg-hub-$short" "vnet-hub-$short" $cfg.workload
+    if ($owner) {
+        Write-Host "    rg-hub-$short/vnet-hub-$short already exists and belongs to $owner." -ForegroundColor Yellow
+        Write-Host '    A new hub with the same names would change that hub, so this landing zone gets its own names:' -ForegroundColor Yellow
+        $names = [ordered]@{ resourceGroup = "rg-$($cfg.workload)-hub-$short"; vnetName = "vnet-$($cfg.workload)-hub-$short"
+            firewall = "afw-$($cfg.workload)-hub-$short"; bastion = "bas-$($cfg.workload)-hub-$short" }
+    }
+    while ($true) {
+        $rg = Ask 'Hub resource group' $names.resourceGroup
+        $vnetName = Ask 'Hub VNet name' $names.vnetName
+        $checkRg = Resolve-Name $rg "rg-hub-$short"; $checkVnet = Resolve-Name $vnetName "vnet-hub-$short"
+        $taken = Get-HubOwner $hubSub $checkRg $checkVnet $cfg.workload
+        if (-not $taken) { break }
+        Write-Host "    $checkRg/$checkVnet already exists and belongs to $taken. Enter other names." -ForegroundColor Yellow
+        $names.resourceGroup = "rg-$($cfg.workload)-hub-$short"; $names.vnetName = "vnet-$($cfg.workload)-hub-$short"
+    }
+    if ($names.firewall -ne 'auto') { $names.firewall = Ask 'Firewall name' $names.firewall; $names.bastion = Ask 'Bastion name' $names.bastion }
     $hub.new = [ordered]@{
         subscriptionId = $hubSub
         region         = $hubRegion
-        resourceGroup  = Ask 'Hub resource group' 'auto'
-        vnetName       = Ask 'Hub VNet name' 'auto'
+        resourceGroup  = $rg
+        vnetName       = $vnetName
         addressSpace   = Ask 'Hub address space (/22 or larger)' '10.0.0.0/22'
-        firewall       = [ordered]@{ name = 'auto'; sku = (AskChoice 'Firewall SKU' @('Basic', 'Standard', 'Premium') 'Standard') }
-        bastion        = [ordered]@{ name = 'auto'; sku = (AskChoice 'Bastion SKU' @('Basic', 'Standard') 'Basic') }
+        firewall       = [ordered]@{ name = $names.firewall; sku = (AskChoice 'Firewall SKU' @('Basic', 'Standard', 'Premium') 'Standard') }
+        bastion        = [ordered]@{ name = $names.bastion; sku = (AskChoice 'Bastion SKU' @('Basic', 'Standard') 'Basic') }
     }
 } elseif ($hubMode -eq 'existing') {
     $vnetId = Ask 'Resource ID of your hub VNet'

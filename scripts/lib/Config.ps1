@@ -77,6 +77,25 @@ function Get-AvailableJumpboxSizes([string]$Region, [string]$SubscriptionId) {
     $available = @($names | Where-Object { $_ })
     return @($script:JumpboxVmSizes | Where-Object { $_ -in $available })
 }
+function Get-HubOwner([string]$SubscriptionId, [string]$ResourceGroup, [string]$VnetName, [string]$Workload) {
+    # Who owns an existing hub VNet, from the <workload>-connectivity deployment records for that resource group.
+    # $null when the VNet doesn't exist, or this workload deployed it (in any state: running, failed or succeeded, so a
+    # landing zone can always re-run its own hub) and no other landing zone deployed it successfully. Otherwise
+    # "landing zone '<other>'", or "another deployment (no landing zone record)". Used by the wizard, the pre-check
+    # and the deploy script.
+    $vnet = & az network vnet show -g $ResourceGroup -n $VnetName --subscription $SubscriptionId --query id -o tsv --only-show-errors 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $vnet) { return $null }
+    $records = @(Invoke-AzCli deployment sub list --subscription $SubscriptionId `
+            --query "[?ends_with(name, '-connectivity')].{name:name, state:properties.provisioningState, rg:properties.parameters.resourceGroupName.value}" -AllowFailure |
+            Where-Object { $_ -and "$($_.rg)" -eq $ResourceGroup })
+    $mine = @($records | Where-Object { $_.name -eq "$Workload-connectivity" })
+    $others = @($records | Where-Object { $_.name -ne "$Workload-connectivity" })
+    $othersDone = @($others | Where-Object { $_.state -eq 'Succeeded' })
+    if ($othersDone.Count) { return "landing zone '$(($othersDone | ForEach-Object { $_.name -replace '-connectivity$', '' }) -join "', '")'" }
+    if ($mine.Count) { return $null }
+    if ($others.Count) { return "landing zone '$(($others | ForEach-Object { $_.name -replace '-connectivity$', '' }) -join "', '")'" }
+    return 'another deployment (no landing zone record)'
+}
 function Get-UniqueSuffix([string[]]$Parts) {
     $bytes = [System.Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes(($Parts -join '|').ToLower()))
     $alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789'
