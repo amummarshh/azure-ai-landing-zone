@@ -1,18 +1,24 @@
-"""Foundry hosted agent: a Microsoft Agent Framework agent whose model calls go through the AI Gateway.
+"""Foundry hosted agent: a Microsoft Agent Framework agent whose model and tool calls go through the AI Gateway.
 
 Foundry runs this container and sends it Responses-protocol requests on port 8088. Each request runs the agent, which
 calls the gateway alias (for example chat-prod) with the hosted agent's own Microsoft Entra identity. The gateway
 applies the landing zone's limits, content safety and failover, and its telemetry feeds the monitoring dashboard.
 
+With MCP_LEARN_URL set, the agent also has the Microsoft Learn MCP server that the gateway publishes (search and read
+official Microsoft documentation), so it can answer about current products instead of only from what the model learned
+in training. Tool calls go through the gateway too (rate limit, blocked tools, telemetry) with the same identity.
+
 Environment variables (set by scripts/agents/Deploy-HostedAgent.ps1):
   GATEWAY_MODELS_ENDPOINT  https://<gateway>/default/models/openai/v1
   MODEL_ALIAS              gateway alias, for example chat-prod
+  MCP_LEARN_URL            optional: https://<gateway>/default/toolservers/learn/mcp
   AGENT_INSTRUCTIONS       optional system instructions
 """
 import asyncio
+import contextlib
 import os
 
-from agent_framework import Agent, Message
+from agent_framework import Agent, MCPStreamableHTTPTool, Message
 from agent_framework.openai import OpenAIChatCompletionClient
 from azure.ai.agentserver.responses import CreateResponse, ResponseContext, ResponsesAgentServerHost, TextResponse
 from azure.identity.aio import DefaultAzureCredential
@@ -20,10 +26,16 @@ from azure.identity.aio import DefaultAzureCredential
 GATEWAY_SCOPE = "https://ai.gateway.azure.com/.default"
 ENDPOINT = os.environ["GATEWAY_MODELS_ENDPOINT"]
 ALIAS = os.environ.get("MODEL_ALIAS", "chat")
+MCP_LEARN_URL = os.environ.get("MCP_LEARN_URL", "")
 INSTRUCTIONS = os.environ.get(
     "AGENT_INSTRUCTIONS",
     "You are the AI Landing Zone hosted agent. Answer briefly and precisely. "
-    "Every model call you make goes through the organization's AI Gateway.",
+    "Every model call you make goes through the organization's AI Gateway. "
+    + ("For any question about Microsoft products, services, Azure or Microsoft Foundry, search the official "
+       "documentation with the Microsoft Learn tools right away (never ask for permission), base your answer on what "
+       "you find, and end with the URL of the page you used. Product names change; trust the documentation over what "
+       "you remember."
+       if MCP_LEARN_URL else ""),
 )
 
 credential = DefaultAzureCredential()
@@ -44,15 +56,28 @@ async def history_messages(context: ResponseContext) -> list[Message]:
 
 
 async def run_agent(messages: list[Message]) -> str:
-    # A fresh token per request: tokens expire after about an hour and hosted sessions can live longer.
+    # A fresh token per request: tokens expire after about an hour and hosted sessions can live longer. The same token
+    # (audience: the AI Gateway) authorizes the model alias and the MCP tool server.
     token = await credential.get_token(GATEWAY_SCOPE)
-    agent = Agent(
-        client=OpenAIChatCompletionClient(model=ALIAS, base_url=ENDPOINT, api_key=token.token),
-        name="ailz-hosted-agent",
-        instructions=INSTRUCTIONS,
-    )
-    result = await agent.run(messages)
-    return result.text
+    client = OpenAIChatCompletionClient(model=ALIAS, base_url=ENDPOINT, api_key=token.token)
+    note = ""
+    async with contextlib.AsyncExitStack() as stack:
+        tools = []
+        if MCP_LEARN_URL:
+            learn = MCPStreamableHTTPTool(
+                name="microsoft_learn",
+                url=MCP_LEARN_URL,
+                description="Search and read official Microsoft documentation on Microsoft Learn.",
+                static_headers={"Authorization": f"Bearer {token.token}"},
+                approval_mode="never_require",
+            )
+            try:
+                tools.append(await stack.enter_async_context(learn))
+            except Exception as e:  # tool server unreachable or refused (for example no Tools User role yet)
+                note = f" [Microsoft Learn search unavailable: {type(e).__name__}: {str(e)[:200]}]"
+        agent = Agent(client=client, name="ailz-hosted-agent", instructions=INSTRUCTIONS, tools=tools or None)
+        # Model refusals (content filter 400, 429) propagate to the handler as before.
+        return (await agent.run(messages)).text + note
 
 
 @app.response_handler

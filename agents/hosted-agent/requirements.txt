@@ -3,3 +3,5 @@ agent-framework-openai>=1.18,<2
 azure-ai-agentserver-responses>=2.4,<3
 azure-identity>=1.19
 aiohttp>=3.9    # async managed identity (azure.identity.aio) needs it in Azure
+mcp>=2.2,<3        # MCP client for the Microsoft Learn tool (MCPStreamableHTTPTool)
+tenacity>=9.1.4,<10 # needed by Agent Framework's MCP session recovery

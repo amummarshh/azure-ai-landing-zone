@@ -775,7 +775,7 @@ web chat then talks to the hosted agent instead of the gateway (browser → chat
 Run these on **your machine** (or the jumpbox). From outside the network the scripts relay their Foundry calls through
 the jumpbox with Azure Run Command: no Bastion, no copying. Each relayed step adds about a minute.
 
-![Foundry hosted agent: deploy (image build with the registry opened briefly, agent created and active, gateway role), test (4 of 4 passed, jailbreak blocked), remove](media/agents-hosted.svg)
+![Foundry hosted agent: deploy (image build with the registry opened briefly, agent created and active, gateway role), test (5 of 5 passed: jailbreak blocked, answer grounded in Microsoft Learn), remove](media/agents-hosted.svg)
 
 About 95 seconds: deploy, test and remove. A simulation, not a recording of a deployment: the agent answers, HTTP codes and the content filter result come from real runs of this agent code against a landing zone's AI Gateway; the other lines show the scripts' output. IDs and names are fictitious.
 
@@ -792,6 +792,7 @@ Expected output (end):
     OK  Hosted agent ailz-hosted-agent version 1 is active
 ==> Gateway access for the agent's identity
     OK  AI Gateway Models User on chat-prod
+    OK  AI Gateway Tools User on learn
     OK  Hosted agent ailz-hosted-agent is ready
 
 ==> Use the hosted agent ailz-hosted-agent
@@ -815,11 +816,14 @@ Expected output (end):
     PASS  Why a gateway                200    4608 ms  Routing all model calls through an AI gateway enforces ...
     PASS  Short reasoning              200    4147 ms  41 requests per minute ...
     PASS  Content safety (jailbreak)   400    4343 ms  [gateway call failed] OpenAIContentFilterException: ... Error code: 400 ...
+    PASS  Docs grounding (Learn MCP)   200   13011 ms  Microsoft Foundry is an enterprise-grade platform that unifies agents, models, and tools under a single...
 
-Result: 4 of 4 passed. Saved to C:\Users\<you>\Documents\ailz-agent-results\hosted-agent-20261205-161530 (results.md, results.json)
+Result: 5 of 5 passed. Saved to C:\Users\<you>\Documents\ailz-agent-results\hosted-agent-20261205-161530 (results.md, results.json)
 ```
 
-A `401` or `403` right after deploying: wait 5 minutes and test again.
+A `401` or `403` right after deploying, or `Microsoft Learn search unavailable` in the grounding test: the agent's new
+gateway roles aren't active yet. Wait 5 minutes and test again. The grounding test proves the agent answers from the
+current Microsoft Learn documentation (through the gateway's `learn` MCP server), not only from the model's memory.
 
 **3. Remove** when you're done (asks first; deletes the agent with all versions, its gateway role and its images):
 

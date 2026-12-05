@@ -105,8 +105,8 @@ If a feature is off, turn it on and run step 4 again for that environment.
 | 8a | A. Prompt agent lab | `./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod` | 5 min | Choose `6` (run all), then `Q`: `Result: 25 of 25 passed`, agent deleted |
 | 8b | B. Deploy the Container App agent | `./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod` | 8 min | `Container app ailz-chat-agent is running` and the web chat URL; `Registry ... closed again` |
 | 8c | B. Test it | `./scripts/agents/Test-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod` | 2 min | `Result: 5 of 5 passed`; the web chat opens in Edge on the jumpbox |
-| 8d | C. Deploy the hosted agent (your machine) | `./scripts/agents/Deploy-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod` | 12 min | `Hosted agent ailz-hosted-agent version 1 is active`; `AI Gateway Models User on chat-<env>` |
-| 8e | C. Test it (your machine, 5 minutes after 8d) | `./scripts/agents/Test-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod` | 3 min | `Result: 4 of 4 passed` |
+| 8d | C. Deploy the hosted agent (your machine) | `./scripts/agents/Deploy-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod` | 12 min | `Hosted agent ailz-hosted-agent version 1 is active`; `AI Gateway Models User on chat-<env>`; `AI Gateway Tools User on learn` |
+| 8e | C. Test it (your machine, 5 minutes after 8d) | `./scripts/agents/Test-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod` | 3 min | `Result: 5 of 5 passed` (includes the Microsoft Learn grounding test) |
 | 8f | Remove when done | `./scripts/agents/Remove-ContainerAppAgent.ps1` and `./scripts/agents/Remove-HostedAgent.ps1`, each with `-Config config/landing-zone.yaml -Environment prod` | 2 min each | `... removed.` (the prompt lab deletes its own agent) |
 
 Rules for the agent layer:

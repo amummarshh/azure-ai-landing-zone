@@ -1,4 +1,4 @@
-{"height":36,"version":2,"timestamp":1764460800,"width":176,"env":{"TERM":"xterm-256color","SHELL":"pwsh"},"title":"Container App agent with web chat"}
+{"env":{"TERM":"xterm-256color","SHELL":"pwsh"},"height":36,"timestamp":1764460800,"version":2,"width":176,"title":"Container App agent with web chat"}
 [1.3,"o","\u001b[1mPS C:\\azure-ai-landing-zone> \u001b[0m"]
 [1.633,"o","\u001b[90m# Container App agent: Microsoft Agent Framework + web chat, on the internal Container Apps environment\u001b[0m"]
 [5.3,"o","\r\n"]

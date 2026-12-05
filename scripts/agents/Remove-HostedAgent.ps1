@@ -31,7 +31,10 @@ try {
     if (-not (Confirm-Step "Delete hosted agent $Name (all versions)$(if (-not $KeepImages) { ' and its images' })?" -Yes:$Yes)) { Write-Host 'Nothing removed.'; return }
     if ($a.status -eq 200) {
         $principal = "$(Get-RV $a 'instance_identity.principal_id')"
-        if ($principal) { Remove-RoleIfPresent $principal (Get-AliasScope $ctx $ctx.ChatAlias) $ctx.GatewaySubscription }
+        if ($principal) {
+            Remove-RoleIfPresent $principal (Get-AliasScope $ctx $ctx.ChatAlias) $ctx.GatewaySubscription
+            Remove-RoleIfPresent $principal (Get-ToolServerScope $ctx 'learn') $ctx.GatewaySubscription
+        }
         $d = (Invoke-ProjectRequests $ctx $access @(@{ method = 'DELETE'; url = $agentUrl }))[0]
         if ($d.status -ge 300 -or $d.status -eq 0) { throw "Deleting the agent returned $($d.status): $($d.error)" }
         Write-Ok "Hosted agent $Name deleted"

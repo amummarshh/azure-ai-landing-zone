@@ -7,7 +7,8 @@ the agent's own Microsoft Entra identity.
   1. Lets the project pull from the environment's private registry (AcrPull; Container Registry Repository Reader on ABAC-mode registries)
   2. Builds the image into the private registry (opens it to the Azure build service for the build only; asks first)
   3. Creates the hosted agent (or a new version of it) and waits until it is active
-  4. Gives the agent's identity AI Gateway Models User on the chat alias
+  4. Gives the agent's identity AI Gateway Models User on the chat alias and, when the gateway publishes the Microsoft
+     Learn MCP server, AI Gateway Tools User on it: the agent then searches current Microsoft documentation
 
 Runs from your machine or the jumpbox. The Foundry project is private: from outside the network its few calls are
 relayed through the environment's jumpbox (Azure Run Command; no sign-in to the jumpbox). Needs
@@ -62,6 +63,9 @@ $definition = @{
     protocol_versions       = @(@{ protocol = 'responses'; version = '2.0.0' })
     environment_variables   = @{ GATEWAY_MODELS_ENDPOINT = $ctx.GatewayEndpoint; MODEL_ALIAS = $ctx.ChatAlias; PYTHONNOUSERSITE = '1' }
 }
+# The Microsoft Learn MCP server the gateway publishes: the agent searches current documentation with it.
+$learnUrl = Get-LearnMcpUrl $ctx
+if ($learnUrl) { $definition.environment_variables.MCP_LEARN_URL = $learnUrl }
 try {
     $agentUrl = "$project/agents/$($Name)?api-version=$ApiVersion"
     $existing = (Invoke-ProjectRequests $ctx $access @(@{ method = 'GET'; url = $agentUrl; select = @('name') }))[0]
@@ -89,7 +93,8 @@ try {
     $principal = "$(Get-RV $results[1] 'instance_identity.principal_id')"
     if (-not $principal) { throw "The agent has no instance_identity.principal_id yet (HTTP $($results[1].status)). Run the deploy again in a few minutes." }
     Grant-RoleOnce $principal 'AI Gateway Models User' (Get-AliasScope $ctx $ctx.ChatAlias) $ctx.GatewaySubscription
-    Write-Ok "Agent identity $principal may call $($ctx.ChatAlias) (role assignments can take a few minutes to apply)"
+    if ($learnUrl) { Grant-RoleOnce $principal 'AI Gateway Tools User' (Get-ToolServerScope $ctx 'learn') $ctx.GatewaySubscription }
+    Write-Ok "Agent identity $principal may call $($ctx.ChatAlias)$(if ($learnUrl) { ' and the Microsoft Learn tools' }) (role assignments can take a few minutes to apply)"
 } finally { Stop-JumpboxIfStarted $ctx }
 
 Write-Ok "Hosted agent $Name is ready"

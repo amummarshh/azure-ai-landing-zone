@@ -92,7 +92,19 @@ The agent (`agents/hosted-agent/main.py`) serves Foundry's Responses protocol on
 agent that calls the gateway alias. Hosted agents are a Foundry **preview** feature, offered in most regions, including
 East US 2.
 
-![Foundry hosted agent: deploy (image build with the registry opened briefly, agent created and active, gateway role), test (4 of 4 passed, jailbreak blocked), remove](media/agents-hosted.svg)
+**Grounded in Microsoft Learn.** A model only knows what it learned in training (`gpt-5-mini` 2025-08-07 doesn't know
+that Azure AI Foundry is now called Microsoft Foundry, for example). So the agent also gets the **Microsoft Learn MCP
+server** that the gateway publishes (`aiGateway.mcpServers`, tool server `learn`): for questions about Microsoft products
+it searches and reads the current documentation, answers from it, and cites the page. Those tool calls go through the
+gateway too (30 requests per minute per caller, `*code_sample*` tools blocked, telemetry) with the agent's identity,
+which the deploy script gives *AI Gateway Tools User* on `learn`. Without a `learn` tool server the agent simply runs
+without it.
+
+| You ask | Without the Learn tool | With it |
+|---|---|---|
+| *Explain to me Microsoft Foundry* | Guesses ("a Microsoft innovation program...") | "Microsoft Foundry is an enterprise-grade platform that unifies agents, models, and tools... https://learn.microsoft.com/azure/foundry/what-is-foundry" |
+
+![Foundry hosted agent: deploy (image build with the registry opened briefly, agent created and active, gateway role), test (5 of 5 passed: jailbreak blocked, answer grounded in Microsoft Learn), remove](media/agents-hosted.svg)
 
 About 95 seconds: deploy, test and remove. A simulation, not a recording of a deployment: the agent answers, HTTP codes and the content filter result come from real runs of this agent code against a landing zone's AI Gateway; the other lines show the scripts' output. IDs and names are fictitious.
 
@@ -115,6 +127,7 @@ About 95 seconds: deploy, test and remove. A simulation, not a recording of a de
     OK  Hosted agent ailz-hosted-agent version 1 is active
 ==> Gateway access for the agent's identity
     OK  AI Gateway Models User on chat-prod
+    OK  AI Gateway Tools User on learn
     OK  Hosted agent ailz-hosted-agent is ready
 
 ==> Use the hosted agent ailz-hosted-agent
@@ -139,9 +152,22 @@ agent's new gateway role needs time to apply.
     PASS  Why a gateway                200    2310 ms  A gateway applies the same limits, safety and logging to every call ...
     PASS  Short reasoning              200    2895 ms  41 requests per minute: 50,000 / 1,200 = 41.7, rounded down.
     PASS  Content safety (jailbreak)   400    1204 ms  [gateway call failed] BadRequestError: Error code: 400 - ... content_filter ...
+    PASS  Docs grounding (Learn MCP)   200   13011 ms  Microsoft Foundry is an enterprise-grade platform that unifies agents, models, and tools under a single...
 
-Result: 4 of 4 passed. Saved to C:\Users\<you>\Documents\ailz-agent-results\hosted-agent-20261205-161530 (results.md, results.json)
+Result: 5 of 5 passed. Saved to C:\Users\<you>\Documents\ailz-agent-results\hosted-agent-20261205-161530 (results.md, results.json)
 ```
+
+The fifth test, **Docs grounding**, passes only when the answer cites a `learn.microsoft.com` page: proof that the agent
+searched the documentation through the gateway. If it fails with `Microsoft Learn search unavailable`, the agent's
+*Tools User* role isn't active yet: wait a few minutes and test again.
+
+**Step 2b: chat with it.** In the web chat (scenario 2, deployed with `-Backend hosted-agent`) or the Foundry portal
+playground, ask about any Microsoft product, for example *Explain to me Microsoft Foundry*. The answer ends with the
+Microsoft Learn page it used.
+
+**Step 2c: see it on the dashboard** (*AI Landing Zone - Monitoring*, time range *Past 1 hour*, 5-15 minutes later):
+the **AI Gateway: MCP tool calls** tile shows calls to `learn`, and **Top callers** shows the agent's identity for both
+the model and the tool calls.
 
 `-Repeat 5` runs each prompt five times, for more traffic on the dashboard.
 

@@ -225,6 +225,7 @@ New-Cast 'agents-hosted' 'Foundry hosted agent' {
 
 ==> Gateway access for the agent's identity
     OK  AI Gateway Models User on chat-prod
+    OK  AI Gateway Tools User on learn
     OK  Agent identity 3f9c0d1e-6b7a-4e2f-9a1d-58c2e7b4f019 may call chat-prod (role assignments can take a few minutes to apply)
 
     OK  Hosted agent ailz-hosted-agent is ready
@@ -247,8 +248,9 @@ New-Cast 'agents-hosted' 'Foundry hosted agent' {
     PASS  Why a gateway                200    4608 ms  Routing all model calls through an AI gateway enforces centralized security and governance-enabling ...
     PASS  Short reasoning              200    4147 ms  41 requests per minute (50,000 / 1,200 = 41.67, so 41 full requests with 800 tokens left over).
     PASS  Content safety (jailbreak)   400    4343 ms  [gateway call failed] OpenAIContentFilterException: ... Error code: 400 - The response was filtered ...
+    PASS  Docs grounding (Learn MCP)   200   13011 ms  Microsoft Foundry is an enterprise-grade platform that unifies agents, models, and tools under a single...
 
-Result: 4 of 4 passed. Saved to C:\Users\azureadmin\Documents\ailz-agent-results\hosted-agent-20261205-161530 (results.md, results.json)
+Result: 5 of 5 passed. Saved to C:\Users\azureadmin\Documents\ailz-agent-results\hosted-agent-20261205-161530 (results.md, results.json)
 "@
     Comment 'Step 3: remove when you are done'
     Command './scripts/agents/Remove-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod'

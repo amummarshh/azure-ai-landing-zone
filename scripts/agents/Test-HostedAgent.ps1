@@ -38,7 +38,9 @@ try {
 
     # All calls in one go (through the jumpbox they are batched), then scored by the standard test set.
     $endpoint = "$project/agents/$Name/endpoint/protocols/openai/responses?api-version=$ApiVersion"
-    $calls = foreach ($p in $script:AgentTestPrompts) { foreach ($n in 1..$Repeat) { @{ method = 'POST'; url = $endpoint; body = (@{ input = $p.prompt } | ConvertTo-Json -Compress); select = @('output_text') } } }
+    # With the Microsoft Learn tool, also check that answers about Microsoft products are grounded in the docs.
+    $prompts = @($script:AgentTestPrompts) + @($(if (Get-LearnMcpUrl $ctx) { $script:GroundingTestPrompt }))
+    $calls = foreach ($p in $prompts) { foreach ($n in 1..$Repeat) { @{ method = 'POST'; url = $endpoint; body = (@{ input = $p.prompt } | ConvertTo-Json -Compress); select = @('output_text') } } }
     Write-Step 'Standard agent tests (the first call starts a session and can take a minute)'
     $script:answers = [System.Collections.Queue]::new(@(Invoke-ProjectRequests $ctx $access @($calls)))
 } finally { Stop-JumpboxIfStarted $ctx }
@@ -52,7 +54,7 @@ $ask = {
     $status = if ($text -match '^\[gateway call failed\].*Error code: (\d{3})') { [int]$Matches[1] } elseif ($text -match '^\[gateway call failed\]') { 500 } else { 200 }
     return @{ status = $status; text = $text; ms = $r.ms }
 }
-$rows = @(Invoke-AgentTestSet -Ask $ask -Repeat $Repeat)
+$rows = @(Invoke-AgentTestSet -Ask $ask -Prompts $prompts -Repeat $Repeat)
 $dir = Save-AgentResults -Name 'hosted-agent' -Rows $rows -Info ([ordered]@{
         Agent = "Foundry hosted agent $Name (Microsoft Agent Framework)"; Environment = $ctx.Environment; Project = $project
         'Gateway alias' = $ctx.ChatAlias; Time = (Get-Date).ToUniversalTime().ToString('u')
