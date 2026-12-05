@@ -33,7 +33,7 @@ Every script prints its progress the same way:
 | | `config/landing-zone.example.yaml` | Full template: every setting, commented | Instead of the wizard | — | Copied to `config/landing-zone.yaml` |
 | | `config/examples/*.yaml` | Short starting points: `existing-hub`, `existing-spoke`, `dedicated-gateway`, `per-environment-gateway` | Instead of the wizard, closest scenario | — | Copied to `config/landing-zone.yaml` |
 | | `config/landing-zone.schema.json` | Autocomplete and validation of the YAML in VS Code | While editing | VS Code | — |
-| **3. Prepare Azure** | `scripts/Initialize-Prerequisites.ps1` | Checks PowerShell 7, Azure CLI; installs Bicep, the `aigateway` CLI extension, the `powershell-yaml` and `Pester` modules; checks the sign-in tenant; registers 17 resource providers in every subscription in the configuration | Once per new subscription; safe to repeat | Your machine | Nothing in Azure except provider registrations |
+| **3. Prepare Azure** | `scripts/Initialize-Prerequisites.ps1` | Checks every prerequisite item by item (PowerShell 7, Azure CLI 2.75+, Bicep, the `aigateway` CLI extension, PowerShell modules, configuration values, sign-in tenant, 18 resource providers in every subscription in the configuration) and offers to fix each missing one ([y]/[n]); ends with a report of every item | Once per new subscription; safe to repeat | Your machine | Nothing in Azure except provider registrations |
 | **4. Pre-check** | `scripts/Test-LandingZoneConfig.ps1` | Validates the file (required values, modes, names, lengths, address overlap) and Azure (your roles, existing hub/spoke/DNS zones, AI Gateway region, model quota, jumpbox VM size). Changes nothing. `-SkipAzureChecks` checks only the file | Before every deployment and after every configuration change | Your machine | `Pre-check PASSED` or a list of `XX` errors |
 | **5. Preview** | `scripts/Deploy-LandingZone.ps1 -WhatIf` | What-if of every layer: what would be created or updated. Changes nothing | Before every deployment | Your machine | A list of resources per layer |
 | **6. Deploy** | `scripts/Deploy-LandingZone.ps1` | Deploys the layers in order (monitoring, connectivity, platform, environments, insights), then post-deployment. `-Environment` and `-Layer` limit the run. Retries a failed layer once | First deployment and every change | Your machine | The landing zone; `.generated/<layer>.parameters.json` |
@@ -216,29 +216,55 @@ No output. Then edit `config/landing-zone.yaml` (see [Configure](02-configure.md
 ./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml
 ```
 
-Expected output (first run; one provider still registering):
+Expected output (first run on a new machine; the aigateway extension and two providers missing, both accepted):
 
 ```text
 ==> Tools
-    OK  PowerShell 7.6.10
-    OK  Azure CLI 2.93.0
-    OK  Bicep CLI version 0.48.1
-    OK  Azure CLI extension aigateway
-    OK  PowerShell module powershell-yaml
-    OK  PowerShell module Pester
+    OK  PowerShell 7: PowerShell 7.6.10
+    OK  Azure CLI: Azure CLI 2.94.0
+    OK  Bicep: Bicep CLI version 0.49.2 (b34271ac51)
+    ..  Azure CLI extension: aigateway is not installed (the scripts use it for the AI Gateway; it's a preview extension, installed with Microsoft's installer https://aka.ms/aigateway-cli-install-ps)
+        Download and run the installer for you? [y] yes / [n] no: y
+Installed 'aigateway' 1.0.0b34 successfully.
+    OK  Azure CLI extension: aigateway 1.0.0b34
+    OK  On-demand CLI extensions: installed when a command needs them
+    OK  PowerShell module: powershell-yaml 0.4.11
+    OK  PowerShell module: Pester 6.2.0
 
 ==> Configuration config/landing-zone.yaml
-    OK  Signed in as engineer@contoso.com to tenant 5e8a1c2d-3b4f-4a6e-9c0d-1f2e3a4b5c6d
+    OK  Configuration: loaded; 2 environment(s): dev, prod
+
+==> Sign-in
+    OK  Azure sign-in: signed in as engineer@contoso.com to tenant 5e8a1c2d-3b4f-4a6e-9c0d-1f2e3a4b5c6d
 
 ==> Resource providers
-    ..  registering Microsoft.DevTestLab in 7f3b2a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b
-    OK  17 providers registered in 7f3b2a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b
-    OK  17 providers registered in 4a6c8e00-2b3d-4f5a-9c1e-3d5f7a9b1c3e
+    ..  Providers in Contoso-Connectivity: 2 of 18 not registered: Microsoft.DevTestLab, Microsoft.Portal
+        Register them for you? (once per subscription; it changes nothing else) [y] yes / [n] no: y
+        registering: Microsoft.DevTestLab, Microsoft.Portal
+    OK  Providers in Contoso-Connectivity: registered 2: Microsoft.DevTestLab, Microsoft.Portal
+    OK  Providers in Contoso-Corp: all 18 registered
 
-Prerequisites are ready. Next: ./scripts/Test-LandingZoneConfig.ps1 -Config <file>
+==> Report
+
+Item                             Status Detail
+----                             ------ ------
+PowerShell 7                     Ready  PowerShell 7.6.10
+Azure CLI                        Ready  Azure CLI 2.94.0
+Bicep                            Ready  Bicep CLI version 0.49.2 (b34271ac51)
+Azure CLI extension              Fixed  aigateway 1.0.0b34
+On-demand CLI extensions         Ready  installed when a command needs them
+PowerShell module                Ready  powershell-yaml 0.4.11
+PowerShell module                Ready  Pester 6.2.0
+Configuration                    Ready  loaded; 2 environment(s): dev, prod
+Azure sign-in                    Ready  signed in as engineer@contoso.com to tenant 5e8a1c2d-3b4f-4a6e-9c0d-1f2e3a4b5c6d
+Providers in Contoso-Connectivity Fixed registered 2: Microsoft.DevTestLab, Microsoft.Portal
+Providers in Contoso-Corp        Ready  all 18 registered
+
+All 11 prerequisites are met (2 fixed now). Next: ./scripts/Test-LandingZoneConfig.ps1 -Config <file>
 ```
 
-A second run shows the same without the `..  registering` line. **Must end with** `Prerequisites are ready.`
+Answer `n` and the item shows **Declined** with the command to do it yourself; the script then ends with
+`N of M prerequisites still need your action:` and the list. **Must end with** `All N prerequisites are met.`
 
 ### Step 6: pre-check
 

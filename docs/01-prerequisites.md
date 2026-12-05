@@ -18,12 +18,13 @@ the wizard needs you signed in to Azure, and the configuration reads its IDs fro
 | Tool | Version | Install |
 |---|---|---|
 | PowerShell | 7.4+ | `winget install Microsoft.PowerShell` |
-| Azure CLI | 2.70+ | `winget install Microsoft.AzureCLI`, then `az upgrade` |
+| Azure CLI | 2.75+ (the `aigateway` extension needs it) | `winget install Microsoft.AzureCLI`, then `az upgrade` |
 | Git | any | `winget install Git.Git` |
 | VS Code + YAML extension | optional | Autocomplete for the configuration file |
 
-The prerequisites script installs the rest (Bicep, the `aigateway` Azure CLI extension, and the `powershell-yaml` and
-`Pester` PowerShell modules) once your configuration exists: see [Prepare Azure and pre-check](03-precheck.md).
+The prerequisites script checks all of these and offers to install whatever is missing, one item at a time (PowerShell 7
+and the Azure CLI included, with `winget` or `brew`), plus Bicep, the `aigateway` Azure CLI extension, and the
+`powershell-yaml` and `Pester` modules: see [Prepare Azure and pre-check](03-precheck.md).
 
 ## Step 1: get the code and sign in
 

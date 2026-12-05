@@ -272,7 +272,7 @@ const STEPS = [
  { id: 'prereq', stage: 'precheck', kind: 'action', title: 'Prepare Azure: run the prerequisites script',
    intro: 'It reads the configuration you just wrote: it checks the tools, confirms you are signed in to the tenant in the configuration, installs Bicep, the aigateway CLI extension and the PowerShell modules, and registers 17 resource providers in every subscription the configuration names. It is safe to run again.',
    cmd: () => `./scripts/Initialize-Prerequisites.ps1 -Config ${CFG}`,
-   checks: () => [{ t: 'The script ends with "Prerequisites are ready."' }], doc: ['03-precheck.md', 'Prepare Azure and pre-check: step 1'] },
+   checks: () => [{ t: 'The script ends with "All N prerequisites are met."' }], doc: ['03-precheck.md', 'Prepare Azure and pre-check: step 1'] },
 
  { id: 'precheck', stage: 'precheck', kind: 'outcome', key: 'precheck', title: 'Run the pre-check',
    intro: 'The pre-check validates the file and your Azure environment before anything is created. It changes nothing. Run it after every change to the configuration.',

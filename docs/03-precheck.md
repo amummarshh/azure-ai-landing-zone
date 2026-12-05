@@ -9,20 +9,41 @@ and your Azure environment.
 ./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml
 ```
 
-![Running the prerequisites script: tools, sign-in, resource providers, then a second run](media/prerequisites.svg)
+It checks every prerequisite **one item at a time**. When an item is missing it says what's missing and asks whether
+to fix it for you:
 
-The animation shows a first run (one provider still to register) and a second run (nothing left to do). IDs are fictitious.
+```text
+    ..  Azure CLI extension: aigateway is not installed (the scripts use it for the AI Gateway; it's a preview extension, installed with Microsoft's installer https://aka.ms/aigateway-cli-install-ps)
+        Download and run the installer for you? [y] yes / [n] no: y
+Installed 'aigateway' 1.0.0b34 successfully.
+    OK  Azure CLI extension: aigateway 1.0.0b34
+```
 
-It needs the configuration, because it reads which subscriptions to prepare. It checks the tools, installs Bicep, the
-`aigateway` CLI extension and the PowerShell modules, confirms you're signed in to the tenant in the configuration, and
-registers these resource providers in **every subscription the configuration names**:
+`y` fixes it and checks that the fix worked; `n` skips it and the report gives you the command to do it yourself.
 
-`Microsoft.ApiManagement`, `Microsoft.CognitiveServices`, `Microsoft.App`, `Microsoft.DocumentDB`, `Microsoft.Search`,
-`Microsoft.Storage`, `Microsoft.KeyVault`, `Microsoft.ContainerRegistry`, `Microsoft.Network`, `Microsoft.Compute`,
-`Microsoft.DevTestLab`, `Microsoft.OperationalInsights`, `Microsoft.Insights`, `Microsoft.Monitor`,
-`Microsoft.AlertsManagement`, `Microsoft.ManagedIdentity`, `Microsoft.Consumption`.
+| Item | Checked | Offered fix |
+|---|---|---|
+| PowerShell 7 | Version (the script starts in Windows PowerShell 5.1 too) | Install with `winget` or `brew`; then open a new terminal, run `pwsh` and the script again |
+| Azure CLI | Installed, version 2.75+ | Install with `winget` or `brew`, or `az upgrade` |
+| Bicep | Installed | `az bicep install` |
+| `aigateway` CLI extension | Installed | Microsoft's installer (preview extension, not in the CLI extension index): downloads a pinned version and checks its SHA-256 |
+| On-demand CLI extensions | The CLI installs extensions a command needs without asking | `az config set extension.use_dynamic_install=yes_without_prompt` |
+| `powershell-yaml`, `Pester` | Installed, minimum version | `Install-Module -Scope CurrentUser` |
+| Configuration | Loads; every `${env:...}` value is set | You fill `config/landing-zone.env` |
+| Azure sign-in | Signed in, to the tenant in the configuration | `az login --tenant <tenant>` (a browser opens) |
+| Subscriptions | Every subscription in the configuration is visible to you | You ask for access |
+| Resource providers | 18 providers registered in **every subscription the configuration names** | Registers the missing ones and waits for Azure (1-5 min). If you lack the permission or a policy blocks it, it says so |
 
-Expected result: `Prerequisites are ready.` It's safe to run again at any time.
+The providers: `Microsoft.ApiManagement`, `Microsoft.CognitiveServices`, `Microsoft.App`, `Microsoft.DocumentDB`,
+`Microsoft.Search`, `Microsoft.Storage`, `Microsoft.KeyVault`, `Microsoft.ContainerRegistry`, `Microsoft.Network`,
+`Microsoft.Compute`, `Microsoft.DevTestLab`, `Microsoft.OperationalInsights`, `Microsoft.Insights`, `Microsoft.Monitor`,
+`Microsoft.AlertsManagement`, `Microsoft.ManagedIdentity`, `Microsoft.Consumption`, `Microsoft.Portal` (the dashboard).
+
+It ends with a report of every item: **Ready** (already fine), **Fixed** (fixed now), **Declined** (you said no),
+**Failed** (the fix didn't work, with the reason) or **Action needed** (only you can do it). Expected result:
+`All N prerequisites are met.` It's safe to run again at any time.
+
+Options: `-Yes` fixes everything without asking (signing in still needs you); `-NonInteractive` only reports.
 
 ## Step 2: run the pre-check
 
