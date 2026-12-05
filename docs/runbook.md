@@ -677,11 +677,12 @@ the repository folder from Step 11, signed in with `az login`. Copy your `config
 **Needs:** `features.gatewayConnection` (prompt agent), `features.containerRegistry` (hosted and Container App agents)
 and `features.containerAppsEnvironment` (Container App agent) set to `true` for the environment, and deployed.
 
-If `git` isn't recognized on the jumpbox (jumpboxes deployed before Git was added), install it once, then open a new
+If `git` isn't recognized on the jumpbox (jumpboxes deployed before Git was added), install it once (accept the administrator
+(UAC) prompt, which may open behind the window; or download it from https://git-scm.com/download/win), then open a new
 PowerShell 7 window:
 
 ```powershell
-Invoke-WebRequest https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/Git-2.56.1.2-64-bit.exe -OutFile $env:TEMP\git.exe; Start-Process $env:TEMP\git.exe '/VERYSILENT /NORESTART /SP-' -Wait
+Invoke-WebRequest https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/Git-2.56.1.2-64-bit.exe -OutFile $env:TEMP\git.exe; Start-Process $env:TEMP\git.exe '/VERYSILENT /NORESTART /SP-' -Verb RunAs -Wait
 ```
 
 #### A. Prompt agent lab (about 5 minutes, nothing to build)

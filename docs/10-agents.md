@@ -49,10 +49,10 @@ the environment from them).
 Jumpbox deployed before Git was added to it (`git` isn't recognized): install Git once.
 
 ```powershell
-Invoke-WebRequest https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/Git-2.56.1.2-64-bit.exe -OutFile $env:TEMP\git.exe; Start-Process $env:TEMP\git.exe '/VERYSILENT /NORESTART /SP-' -Wait
+Invoke-WebRequest https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/Git-2.56.1.2-64-bit.exe -OutFile $env:TEMP\git.exe; Start-Process $env:TEMP\git.exe '/VERYSILENT /NORESTART /SP-' -Verb RunAs -Wait
 ```
 
-Then open a new PowerShell 7 window.
+Accept the administrator (UAC) prompt; it may open behind the PowerShell window. The install is silent and takes about a minute. Then open a new PowerShell 7 window and check with `git --version`. Or, since the jumpbox can browse the web: download it from https://git-scm.com/download/win and run the installer.
 
 ## Building the images: the private registry
 
