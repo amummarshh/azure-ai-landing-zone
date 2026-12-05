@@ -686,6 +686,10 @@ Invoke-WebRequest https://github.com/git-for-windows/git/releases/download/v2.56
 
 #### A. Prompt agent lab (about 5 minutes, nothing to build)
 
+![Prompt agent lab: the menu, Run all (quick test, content safety, conversation, 20-request burst), then Quit: 25 of 25 passed, agent deleted](media/agents-prompt-lab.svg)
+
+About 70 seconds: the menu, Run all, then Quit. A simulation, not a recording of a deployment: the agent answers, HTTP codes and the content filter result come from real runs of this agent code against a landing zone's AI Gateway; the other lines show the scripts' output. IDs and names are fictitious.
+
 **1. Start the lab.** It creates a prompt agent on the gateway model and shows a menu:
 
 ```powershell
@@ -707,6 +711,10 @@ The content safety test passes when the gateway **blocks** the prompt (HTTP 400)
 a gateway limit worked.
 
 #### B. Container App agent with web chat (about 15 minutes)
+
+![Container App agent: deploy (registry access, image build, container app running), test (5 of 5 passed, including two-turn memory), remove](media/agents-container-app.svg)
+
+About 95 seconds: deploy, test and remove. A simulation, not a recording of a deployment: the agent answers, HTTP codes and the content filter result come from real runs of this agent code against a landing zone's AI Gateway; the other lines show the scripts' output. IDs and names are fictitious.
 
 **1. Deploy.** Builds the image (asks before opening the private registry to the Azure build service, and closes it
 again afterwards), then creates the container app:
@@ -750,6 +758,10 @@ Result: 5 of 5 passed. Saved to C:\Users\<you>\Documents\ailz-agent-results\cont
 ```
 
 #### C. Foundry hosted agent (about 15 minutes; Foundry preview)
+
+![Foundry hosted agent: deploy (image build with the registry opened briefly, agent created and active, gateway role), test (4 of 4 passed, jailbreak blocked), remove](media/agents-hosted.svg)
+
+About 95 seconds: deploy, test and remove. A simulation, not a recording of a deployment: the agent answers, HTTP codes and the content filter result come from real runs of this agent code against a landing zone's AI Gateway; the other lines show the scripts' output. IDs and names are fictitious.
 
 **1. Deploy.** Builds the image (asks first, as above), creates the hosted agent, waits until it's active, and gives
 the agent's identity access to the chat alias:

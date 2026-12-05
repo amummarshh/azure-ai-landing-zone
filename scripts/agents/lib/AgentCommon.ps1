@@ -111,7 +111,8 @@ function Invoke-PrivateAcrBuild {
             Where-Object { $_ -and $_ -notmatch ':' })
         if (-not $ranges.Count) { throw "No AzureContainerRegistry service tag ranges found for $region." }
         if ($ranges.Count -gt 100) { throw "The $region build service has $($ranges.Count) address ranges; a registry accepts at most 100 IP rules. Use an ACR agent pool instead." }
-        Write-Warn "Registry $($reg.name) is private. To build, its public endpoint is opened to the Azure Container Registry build service of $region only ($($ranges.Count) address ranges), for the few minutes of the build, then closed again."
+        Write-Warn "Registry $($reg.name) is private, so Azure's build service can't reach it."
+        Write-Warn "For the build only, its public endpoint opens to the $region build service ($($ranges.Count) address ranges), then closes again."
         if (-not (Confirm-Step 'Open the registry to the build service for this build?' -Yes:$Yes)) { throw 'Build cancelled: the registry stays private.' }
     }
     $file = New-TemporaryFile

@@ -66,7 +66,8 @@ The environment's registry is **private**, which Azure's build service can't rea
 4. Closes the registry again: public network access disabled. This runs even when the build fails or you press Ctrl+C.
 
 ```text
-    !!  Registry crailz2prodeus2ai375wk is private. To build, its public endpoint is opened to the Azure Container Registry build service of eastus2 only (14 address ranges), for the few minutes of the build, then closed again.
+    !!  Registry crailz2prodeus2ai375wk is private, so Azure's build service can't reach it.
+    !!  For the build only, its public endpoint opens to the eastus2 build service (14 address ranges), then closes again.
     ??  Open the registry to the build service for this build? [y] yes / [n] no: y
     OK  Registry opened to the build service; waiting 30 s for the rule to apply
 ==> Building agents/container-app-agent:20261205-160203 (az acr build; build log follows)
@@ -82,6 +83,10 @@ Answer `n` and nothing changes. `-Yes` answers yes for you (for repeat runs).
 The agent (`agents/hosted-agent/main.py`) serves Foundry's Responses protocol on port 8088 and runs an Agent Framework
 agent that calls the gateway alias. Hosted agents are a Foundry **preview** feature, offered in most regions, including
 East US 2.
+
+![Foundry hosted agent: deploy (image build with the registry opened briefly, agent created and active, gateway role), test (4 of 4 passed, jailbreak blocked), remove](media/agents-hosted.svg)
+
+About 95 seconds: deploy, test and remove. A simulation, not a recording of a deployment: the agent answers, HTTP codes and the content filter result come from real runs of this agent code against a landing zone's AI Gateway; the other lines show the scripts' output. IDs and names are fictitious.
 
 **Step 1: deploy** (about 10 minutes: build, then Foundry pulls and starts the container):
 
@@ -139,6 +144,10 @@ It removes the agent's gateway role, the agent with all its versions, and its im
 The app (`agents/container-app-agent`) is an Agent Framework agent behind a small web chat (FastAPI). It runs with the
 spoke's workload identity, on the internal Container Apps environment: reachable from the VNet only.
 
+![Container App agent: deploy (registry access, image build, container app running), test (5 of 5 passed, including two-turn memory), remove](media/agents-container-app.svg)
+
+About 95 seconds: deploy, test and remove. A simulation, not a recording of a deployment: the agent answers, HTTP codes and the content filter result come from real runs of this agent code against a landing zone's AI Gateway; the other lines show the scripts' output. IDs and names are fictitious.
+
 **Step 1: deploy** (about 8 minutes):
 
 ```powershell
@@ -195,6 +204,10 @@ environment, the registry and the workload identity stay: they belong to the lan
 
 Creates a prompt agent on the gateway model (`<project gateway connection>/<alias>`), shows a menu, and deletes the
 agent when you quit.
+
+![Prompt agent lab: the menu, Run all (quick test, content safety, conversation, 20-request burst), then Quit: 25 of 25 passed, agent deleted](media/agents-prompt-lab.svg)
+
+About 70 seconds: the menu, Run all, then Quit. A simulation, not a recording of a deployment: the agent answers, HTTP codes and the content filter result come from real runs of this agent code against a landing zone's AI Gateway; the other lines show the scripts' output. IDs and names are fictitious.
 
 ```powershell
 ./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod
