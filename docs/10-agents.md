@@ -62,17 +62,23 @@ The environment's registry is **private**, which Azure's build service can't rea
 1. Asks you to confirm.
 2. Opens the registry's public endpoint **only to the Azure Container Registry build service of its region** (the
    `AzureContainerRegistry.<region>` service tag; 14 address ranges in East US 2).
-3. Builds the image (2-5 minutes).
-4. Closes the registry again: public network access disabled. This runs even when the build fails or you press Ctrl+C.
+3. Builds the image (2-5 minutes). The build runs in Azure; the script follows its status and closes the registry
+   only once the image is pushed. The full build log is saved to your temp folder (`ailz-build-<run>.log`); on a
+   failure the script prints its last lines.
+4. Closes the registry again: public network access disabled. This runs even when the build fails; on Ctrl+C the
+   script also cancels the build, so nothing pushes to the closed registry.
 
 ```text
     !!  Registry crailz2prodeus2ai375wk is private, so Azure's build service can't reach it.
     !!  For the build only, its public endpoint opens to the eastus2 build service (14 address ranges), then closes again.
     ??  Open the registry to the build service for this build? [y] yes / [n] no: y
     OK  Registry opened to the build service; waiting 30 s for the rule to apply
-==> Building agents/container-app-agent:20261205-160203 (az acr build; build log follows)
-    ...
-    OK  Built crailz2prodeus2ai375wk.azurecr.io/agents/container-app-agent:20261205-160203
+==> Building agents/container-app-agent:20261205-160203 (az acr build, runs in Azure)
+    OK  Build run ch2 started
+    ..  Running (15 s)
+    ..  Running (90 s)
+    ..  Succeeded (150 s)
+    OK  Built and pushed crailz2prodeus2ai375wk.azurecr.io/agents/container-app-agent:20261205-160203 (build log: C:\Users\<you>\AppData\Local\Temp\ailz-build-ch2.log)
     OK  Registry crailz2prodeus2ai375wk closed again (public network access disabled)
 ```
 

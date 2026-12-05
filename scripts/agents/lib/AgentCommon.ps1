@@ -116,6 +116,7 @@ function Invoke-PrivateAcrBuild {
         if (-not (Confirm-Step 'Open the registry to the build service for this build?' -Yes:$Yes)) { throw 'Build cancelled: the registry stays private.' }
     }
     $file = New-TemporaryFile
+    $runId = $null; $status = ''
     try {
         if ($isPrivate) {
             $open = @{ properties = @{ publicNetworkAccess = 'Enabled'; networkRuleSet = @{ defaultAction = 'Deny'; ipRules = @($ranges | ForEach-Object { @{ action = 'Allow'; value = $_ } }) } } }
@@ -124,11 +125,32 @@ function Invoke-PrivateAcrBuild {
             Write-Ok 'Registry opened to the build service; waiting 30 s for the rule to apply'
             Start-Sleep -Seconds 30
         }
-        Write-Step "Building $Image (az acr build; build log follows)"
-        & az acr build -r $reg.name --subscription $sub -t $Image --platform linux/amd64 $SourceDir --only-show-errors
-        if ($LASTEXITCODE -ne 0) { throw "The image build failed (see the log above)." }
-        Write-Ok "Built $($reg.loginServer)/$Image"
+        # --no-logs: streaming the log crashes the Azure CLI on a Windows console (pip prints characters the console
+        # code page can't show), and the registry must stay open until the build has pushed. So: start the build,
+        # follow its status, and read the log from Azure afterwards.
+        Write-Step "Building $Image (az acr build, runs in Azure)"
+        $run = Invoke-AzCli acr build -r $reg.name --subscription $sub -t $Image --platform linux/amd64 --no-logs $SourceDir
+        $runId = "$(Get-Prop $run 'runId')"
+        if (-not $runId) { throw 'The build did not start (no run ID returned).' }
+        Write-Ok "Build run $runId started"
+        $started = Get-Date; $status = ''
+        do {
+            Start-Sleep -Seconds 15
+            $status = "$(Invoke-AzCli acr task show-run -r $reg.name --run-id $runId --subscription $sub --query status -AllowFailure)"
+            Write-Host "    ..  $status ($([int]((Get-Date) - $started).TotalSeconds) s)"
+        } while ($status -in @('Queued', 'Started', 'Running', '') -and ((Get-Date) - $started).TotalMinutes -lt 30)
+        $logFile = Save-AcrRunLog $Context $runId
+        if ($status -ne 'Succeeded') {
+            Write-Host '    Last lines of the build log:' -ForegroundColor Yellow
+            if ($logFile) { Get-Content $logFile -Tail 25 | ForEach-Object { Write-Host "      $($_ -replace '[^\x20-\x7E]', '')" } }
+            throw "The image build ended '$status'.$(if ($logFile) { " Full log: $logFile" })"
+        }
+        Write-Ok "Built and pushed $($reg.loginServer)/$Image (build log: $logFile)"
     } finally {
+        # Interrupted (Ctrl+C) while the build still runs: stop it, so nothing pushes to the registry once it's closed.
+        if ($runId -and $status -in @('Queued', 'Started', 'Running', '')) {
+            & az acr task cancel-run -r $reg.name --run-id $runId --subscription $sub --only-show-errors 2>$null | Out-Null
+        }
         if ($isPrivate) {
             $close = @{ properties = @{ publicNetworkAccess = 'Disabled'; networkRuleSet = @{ defaultAction = "$($before.rules.defaultAction)"; ipRules = @($before.rules.ipRules) } } }
             $close | ConvertTo-Json -Depth 6 -Compress | Set-Content $file -Encoding utf8NoBOM
@@ -139,6 +161,14 @@ function Invoke-PrivateAcrBuild {
         Remove-Item $file -ErrorAction SilentlyContinue
     }
     return "$($reg.loginServer)/$Image"
+}
+
+function Save-AcrRunLog($Context, [string]$RunId) {
+    # Downloads a build run's log (ARM listLogSasUrl, so it works with the registry closed) to the temp folder.
+    $link = Invoke-AzCli rest --method post --url "https://management.azure.com$($Context.Registry.id)/runs/$RunId/listLogSasUrl?api-version=2019-06-01-preview" --query logLink -AllowFailure
+    if (-not $link) { return $null }
+    $path = Join-Path ([IO.Path]::GetTempPath()) "ailz-build-$RunId.log"
+    try { Invoke-WebRequest -Uri $link -OutFile $path -UseBasicParsing -TimeoutSec 60 | Out-Null; return $path } catch { return $null }
 }
 
 function Get-Token([string]$Scope) {

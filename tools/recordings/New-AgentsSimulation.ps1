@@ -71,15 +71,13 @@ function Build([string]$Image) {
     Lines @"
     OK  Registry opened to the build service; waiting 30 s for the rule to apply
 
-==> Building $($Image) (az acr build; build log follows)
-2026/12/05 16:02:11 Downloading source code...
-2026/12/05 16:02:13 Launching container with name: build
-Step 1/8 : FROM mcr.microsoft.com/azurelinux/base/python:3.12
-Step 4/8 : RUN (python3 -m pip --version || python3 -m ensurepip --upgrade) && python3 -m pip install --no-cache-dir -r requirements.txt
-Successfully installed agent-framework-core-1.26.0 agent-framework-openai-1.18.2 azure-identity-1.25.1 ...
-Successfully tagged $($f.registry).azurecr.io/$($Image)
-2026/12/05 16:04:52 Successfully pushed image: $($f.registry).azurecr.io/$($Image)
-    OK  Built $($f.registry).azurecr.io/$($Image)
+==> Building $($Image) (az acr build, runs in Azure)
+    OK  Build run ch2 started
+    ..  Running (15 s)
+    ..  Running (60 s)
+    ..  Running (105 s)
+    ..  Succeeded (150 s)
+    OK  Built and pushed $($f.registry).azurecr.io/$($Image) (build log: C:\Users\azureadmin\AppData\Local\Temp\ailz-build-ch2.log)
     OK  Registry $($f.registry) closed again (public network access disabled)
 "@ 0.45
 }
