@@ -202,20 +202,17 @@ function Remove-RegistryImages($Context, [string]$Repository) {
 function Invoke-AcrPurge($Context, [string]$Repository, [int]$Keep) {
     # Deletes all but the newest $Keep images of a repository with ACR's own 'acr purge', run as an ACR task. Called
     # while the registry is open for a build, because the task reaches the registry the same way the build does.
+    # Source '/dev/null': a single command needs no source (a folder would make ACR look for a task file, acb.yaml).
     $reg = $Context.Registry; $sub = $Context.SubscriptionId
-    $empty = Join-Path ([IO.Path]::GetTempPath()) "ailz-purge-$([guid]::NewGuid().ToString('N'))"
-    New-Item -ItemType Directory -Path $empty | Out-Null
-    try {
-        $cmd = "acr purge --filter '$($Repository):.*' --ago 0d --keep $Keep --untagged"
-        $run = Invoke-AzCli acr run -r $reg.name --subscription $sub --cmd $cmd --no-logs $empty -AllowFailure
-        $runId = "$(Get-Prop $run 'runId')"
-        if (-not $runId) { Write-Warn "Old images of $Repository not pruned (the cleanup task didn't start)."; return }
-        $started = Get-Date
-        do { Start-Sleep -Seconds 10; $status = "$(Invoke-AzCli acr task show-run -r $reg.name --run-id $runId --subscription $sub --query status -AllowFailure)" }
-        while ($status -in @('Queued', 'Started', 'Running', '') -and ((Get-Date) - $started).TotalMinutes -lt 5)
-        if ($status -eq 'Succeeded') { Write-Ok "Old images of $Repository pruned (kept the newest $Keep)" }
-        else { Write-Warn "Old images of $Repository not pruned (cleanup run $runId ended '$status'); they cost a few cents a month." }
-    } finally { Remove-Item $empty -Recurse -Force -ErrorAction SilentlyContinue }
+    $cmd = "acr purge --filter '$($Repository):.*' --ago 0d --keep $Keep --untagged"
+    $run = Invoke-AzCli acr run -r $reg.name --subscription $sub --cmd $cmd --no-logs /dev/null -AllowFailure
+    $runId = "$(Get-Prop $run 'runId')"
+    if (-not $runId) { Write-Warn "Old images of $Repository not pruned (the cleanup task didn't start)."; return }
+    $started = Get-Date
+    do { Start-Sleep -Seconds 10; $status = "$(Invoke-AzCli acr task show-run -r $reg.name --run-id $runId --subscription $sub --query status -AllowFailure)" }
+    while ($status -in @('Queued', 'Started', 'Running', '') -and ((Get-Date) - $started).TotalMinutes -lt 5)
+    if ($status -eq 'Succeeded') { Write-Ok "Old images of $Repository pruned (kept the newest $Keep)" }
+    else { Write-Warn "Old images of $Repository not pruned (cleanup run $runId ended '$status'; log: $(Save-AcrRunLog $Context $runId)). They cost a few cents a month." }
 }
 
 function Save-AcrRunLog($Context, [string]$RunId) {
