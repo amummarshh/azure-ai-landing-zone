@@ -43,6 +43,7 @@ $script:tokenTime = Get-Date
 $script:rows = [System.Collections.Generic.List[object]]::new()
 
 Write-Step "Prompt agent lab ($($ctx.Environment))"
+Assert-ProjectReachable $project $script:headers
 try { Invoke-WebRequest -Uri "$project/agents?api-version=$AgentApiVersion" -Headers $script:headers -TimeoutSec 30 -SkipHttpErrorCheck | Out-Null }
 catch { throw "Can't reach the Foundry project ($($_.Exception.Message)). It is private: run this on the jumpbox." }
 

@@ -174,6 +174,16 @@ function Save-AcrRunLog($Context, [string]$RunId) {
     try { Invoke-WebRequest -Uri $link -OutFile $path -UseBasicParsing -TimeoutSec 60 | Out-Null; return $path } catch { return $null }
 }
 
+function Assert-ProjectReachable([string]$Project, [hashtable]$Headers) {
+    # The Foundry project is private. Outside the network it either doesn't resolve or answers 403 "Public access is
+    # disabled": stop before doing anything else (for example building an image) and say where to run.
+    $where = "The Foundry project is private: run this script on the jumpbox (Azure portal > the jumpbox VM > Connect > Bastion)."
+    try { $r = Invoke-WebRequest -Uri "$Project/agents?api-version=v1" -Headers $Headers -TimeoutSec 30 -SkipHttpErrorCheck }
+    catch { throw "Can't reach the Foundry project ($($_.Exception.Message)). $where" }
+    if ([int]$r.StatusCode -eq 403 -and "$($r.Content)" -match 'Public access is disabled|private endpoint') { throw "The project refused the call: public access is disabled. $where" }
+    if ([int]$r.StatusCode -eq 401) { throw "The project refused your sign-in (401). Run az login (as a user in access.runtimePrincipals)." }
+}
+
 function Get-Token([string]$Scope) {
     $t = & az account get-access-token --scope $Scope --query accessToken -o tsv 2>$null
     if (-not $t) { throw "Could not get a token for $Scope. Run az login." }

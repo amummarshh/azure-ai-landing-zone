@@ -23,6 +23,7 @@ $ctx = Get-AgentContext $Config $Environment
 $project = $ctx.ProjectEndpoint
 $headers = @{ Authorization = "Bearer $(Get-Token $script:FoundryScope)" }
 Write-Step "Remove Foundry hosted agent $Name ($($ctx.Environment))"
+Assert-ProjectReachable $project $headers
 try { $a = Invoke-WebRequest -Uri "$project/agents/$($Name)?api-version=$ApiVersion" -Headers $headers -TimeoutSec 30 -SkipHttpErrorCheck }
 catch { throw "Can't reach the Foundry project ($($_.Exception.Message)). It is private: run this on the jumpbox." }
 if (-not (Confirm-Step "Delete hosted agent $Name (all versions)$(if (-not $KeepImages) { ' and its images' })?" -Yes:$Yes)) { Write-Host 'Nothing removed.'; return }

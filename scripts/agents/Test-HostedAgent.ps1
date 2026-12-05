@@ -29,6 +29,7 @@ $ctx = Get-AgentContext $Config $Environment
 $project = $ctx.ProjectEndpoint
 $headers = @{ Authorization = "Bearer $(Get-Token $script:FoundryScope)"; 'Content-Type' = 'application/json' }
 Write-Step "Foundry hosted agent $Name ($project)"
+Assert-ProjectReachable $project $headers
 try { $a = Invoke-WebRequest -Uri "$project/agents/$($Name)?api-version=$ApiVersion" -Headers $headers -TimeoutSec 30 -SkipHttpErrorCheck }
 catch { throw "Can't reach the Foundry project ($($_.Exception.Message)). It is private: run this on the jumpbox." }
 if ([int]$a.StatusCode -ne 200) { throw "Hosted agent $Name not found ($($a.StatusCode)). Run Deploy-HostedAgent.ps1 first." }

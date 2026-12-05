@@ -37,6 +37,7 @@ Write-Ok "Project $project, gateway alias $($ctx.ChatAlias), registry $($ctx.Reg
 # The project endpoint is private: fail early, with the reason, when this isn't run inside the network.
 $token = Get-Token $script:FoundryScope
 $headers = @{ Authorization = "Bearer $token"; 'Content-Type' = 'application/json' }
+Assert-ProjectReachable $project $headers
 try { Invoke-WebRequest -Uri "$project/agents?api-version=$ApiVersion" -Headers $headers -TimeoutSec 30 -SkipHttpErrorCheck | Out-Null }
 catch { throw "Can't reach the Foundry project ($($_.Exception.Message)). It is private: run this on the jumpbox." }
 
