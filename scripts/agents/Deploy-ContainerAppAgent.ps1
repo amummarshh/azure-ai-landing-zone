@@ -111,6 +111,11 @@ if ($state -ne 'Succeeded') { throw "The container app ended in state '$state'. 
 
 $url = "https://$($s.fqdn)"
 Write-Ok "Container app $Name is running (revision $($s.revision))"
-Write-Host ''
-Write-Host "Web chat (private, open it on the jumpbox): $url" -ForegroundColor Green
-Write-Host "Next, on the jumpbox: ./scripts/agents/Test-ContainerAppAgent.ps1 -Config <file> -Environment $($ctx.Environment)" -ForegroundColor Green
+$jumpbox = if ($ctx.Jumpbox) { "Azure portal > VM $($ctx.Jumpbox.name) > Connect > Bastion, then open the URL in Edge" } else { 'from a machine inside the network' }
+Write-UsageBlock 'Your web chat' @(
+    , @('URL', $url)
+    , @('Talks to', $(if ($Backend -eq 'hosted-agent') { "the Foundry hosted agent $HostedAgentName (which calls the AI Gateway)" } else { "the AI Gateway alias $($ctx.ChatAlias)" }))
+    , @('Open it', "on the jumpbox (the address is private): $jumpbox")
+    , @('Test it', "on the jumpbox: ./scripts/agents/Test-ContainerAppAgent.ps1 -Config <file> -Environment $($ctx.Environment)")
+    , @('Remove it', "./scripts/agents/Remove-ContainerAppAgent.ps1 -Config <file> -Environment $($ctx.Environment)")
+)

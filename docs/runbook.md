@@ -730,7 +730,12 @@ Expected output (end):
     OK  Registry crailz2prodeus2ai375wk closed again (public network access disabled)
     OK  Container app ailz-chat-agent is running (revision ailz-chat-agent--abc1234)
 
-Web chat (private, open it on the jumpbox): https://ailz-chat-agent.<environment-domain>.eastus2.azurecontainerapps.io
+==> Your web chat
+    URL        https://ailz-chat-agent.<environment-domain>.eastus2.azurecontainerapps.io
+    Talks to   the AI Gateway alias chat-prod
+    Open it    on the jumpbox (the address is private): Azure portal > VM <jumpbox VM> > Connect > Bastion, then open the URL in Edge
+    Test it    on the jumpbox: ./scripts/agents/Test-ContainerAppAgent.ps1 -Config <file> -Environment prod
+    Remove it  ./scripts/agents/Remove-ContainerAppAgent.ps1 -Config <file> -Environment prod
 ```
 
 **2. Test.** Open the URL in Edge on the jumpbox and chat, and run the test script:
@@ -787,7 +792,13 @@ Expected output (end):
     OK  Hosted agent ailz-hosted-agent version 1 is active
 ==> Gateway access for the agent's identity
     OK  AI Gateway Models User on chat-prod
-Hosted agent ailz-hosted-agent is ready. Next: ./scripts/agents/Test-HostedAgent.ps1 -Config <file> -Environment prod
+    OK  Hosted agent ailz-hosted-agent is ready
+
+==> Use the hosted agent ailz-hosted-agent
+    Test it         in about 5 minutes (gateway role): ./scripts/agents/Test-HostedAgent.ps1 -Config <file> -Environment prod
+    Web chat        not deployed. Deploy one for this agent: ./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config <file> -Environment prod -Backend hosted-agent
+    Foundry portal  on the jumpbox: https://ai.azure.com > project agent2 > Agents > ailz-hosted-agent
+    Remove it       ./scripts/agents/Remove-HostedAgent.ps1 -Config <file> -Environment prod
 ```
 
 **2. Test.** Wait about 5 minutes after deploying (the agent's new gateway role needs time to apply). The first call

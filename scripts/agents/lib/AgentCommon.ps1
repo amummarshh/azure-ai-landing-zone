@@ -310,6 +310,28 @@ function Invoke-ProjectRequests {
     return @($all)
 }
 
+function Write-UsageBlock([string]$Title, [object[]]$Rows) {
+    # The "how to use it" block at the end of a deploy: label / value pairs, the first value highlighted.
+    Write-Host ''
+    Write-Host "==> $Title" -ForegroundColor Cyan
+    $width = ($Rows | ForEach-Object { $_[0].Length } | Measure-Object -Maximum).Maximum
+    $first = $true
+    foreach ($r in $Rows) {
+        Write-Host ("    {0}  " -f $r[0].PadRight($width)) -NoNewline
+        Write-Host $r[1] -ForegroundColor $(if ($first) { 'Green' } else { 'Gray' })
+        $first = $false
+    }
+}
+
+function Get-ChatApp($Context, [string]$Name = 'ailz-chat-agent') {
+    # The web chat container app, if deployed: its URL and what it talks to.
+    $id = "/subscriptions/$($Context.SubscriptionId)/resourceGroups/$($Context.ResourceGroup)/providers/Microsoft.App/containerApps/$Name"
+    $app = Invoke-AzCli resource show --ids $id --api-version 2024-03-01 --query '{fqdn:properties.configuration.ingress.fqdn, env:properties.template.containers[0].env}' -AllowFailure
+    if (-not $app -or -not (Get-Prop $app 'fqdn')) { return $null }
+    $vars = @{}; foreach ($e in @($app.env)) { if ($e) { $vars[$e.name] = "$(Get-Prop $e 'value')" } }
+    return [pscustomobject]@{ url = "https://$($app.fqdn)"; backend = $(if ($vars['BACKEND']) { $vars['BACKEND'] } else { 'gateway' }); hostedAgent = $vars['HOSTED_AGENT_NAME'] }
+}
+
 function Get-Token([string]$Scope) {
     $t = & az account get-access-token --scope $Scope --query accessToken -o tsv 2>$null
     if (-not $t) { throw "Could not get a token for $Scope. Run az login." }

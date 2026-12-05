@@ -92,5 +92,15 @@ try {
     Write-Ok "Agent identity $principal may call $($ctx.ChatAlias) (role assignments can take a few minutes to apply)"
 } finally { Stop-JumpboxIfStarted $ctx }
 
-Write-Host ''
-Write-Host "Hosted agent $Name is ready. Next: ./scripts/agents/Test-HostedAgent.ps1 -Config <file> -Environment $($ctx.Environment)" -ForegroundColor Green
+Write-Ok "Hosted agent $Name is ready"
+# Where the user can talk to it: the web chat (if deployed and pointed at this agent), or how to deploy it.
+$chat = Get-ChatApp $ctx
+$chatRow = if ($chat -and $chat.backend -eq 'hosted-agent' -and $chat.hostedAgent -eq $Name) { @('Web chat', "$($chat.url)  (open it in Edge on the jumpbox)") }
+    elseif ($chat) { @('Web chat', "$($chat.url) talks to the gateway today. Point it at this agent: ./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config <file> -Environment $($ctx.Environment) -Backend hosted-agent -SkipBuild") }
+    else { @('Web chat', "not deployed. Deploy one for this agent: ./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config <file> -Environment $($ctx.Environment) -Backend hosted-agent") }
+Write-UsageBlock "Use the hosted agent $Name" @(
+    , @('Test it', "in about 5 minutes (gateway role): ./scripts/agents/Test-HostedAgent.ps1 -Config <file> -Environment $($ctx.Environment)")
+    , $chatRow
+    , @('Foundry portal', "on the jumpbox: https://ai.azure.com > project $($project.Split('/')[-1]) > Agents > $Name")
+    , @('Remove it', "./scripts/agents/Remove-HostedAgent.ps1 -Config <file> -Environment $($ctx.Environment)")
+)

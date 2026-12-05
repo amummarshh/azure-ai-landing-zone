@@ -29,7 +29,7 @@ $f = @{
     identity = 'id-ailz-prod-eus2-workload'
 }
 
-function New-Cast([string]$Name, [string]$Title, [scriptblock]$Body, [int]$Width = 170, [int]$Height = 36) {
+function New-Cast([string]$Name, [string]$Title, [scriptblock]$Body, [int]$Width = 176, [int]$Height = 36) {
     $script:events = [System.Collections.Generic.List[string]]::new(); $script:clock = 0.3
     & $Body
     $cast = Join-Path $media "$Name.cast"
@@ -156,7 +156,12 @@ New-Cast 'agents-container-app' 'Container App agent with web chat' {
     ..  Succeeded (75 s)
     OK  Container app ailz-chat-agent is running (revision ailz-chat-agent--k2x9m4q)
 
-Web chat (private, open it on the jumpbox): https://ailz-chat-agent.$($f.domain)
+==> Your web chat
+    URL        https://ailz-chat-agent.$($f.domain)
+    Talks to   the AI Gateway alias chat-prod
+    Open it    on the jumpbox (the address is private): Azure portal > VM vmailzprodeus2 > Connect > Bastion, then open the URL in Edge
+    Test it    on the jumpbox: ./scripts/agents/Test-ContainerAppAgent.ps1 -Config <file> -Environment prod
+    Remove it  ./scripts/agents/Remove-ContainerAppAgent.ps1 -Config <file> -Environment prod
 "@
     Comment 'Step 2: test (on the jumpbox; or open the web chat in Edge)'
     Command './scripts/agents/Test-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod'
@@ -222,7 +227,13 @@ New-Cast 'agents-hosted' 'Foundry hosted agent' {
     OK  AI Gateway Models User on chat-prod
     OK  Agent identity 3f9c0d1e-6b7a-4e2f-9a1d-58c2e7b4f019 may call chat-prod (role assignments can take a few minutes to apply)
 
-Hosted agent ailz-hosted-agent is ready. Next: ./scripts/agents/Test-HostedAgent.ps1 -Config <file> -Environment prod
+    OK  Hosted agent ailz-hosted-agent is ready
+
+==> Use the hosted agent ailz-hosted-agent
+    Test it         in about 5 minutes (gateway role): ./scripts/agents/Test-HostedAgent.ps1 -Config <file> -Environment prod
+    Web chat        not deployed. Deploy one for this agent: ./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config <file> -Environment prod -Backend hosted-agent
+    Foundry portal  on the jumpbox: https://ai.azure.com > project agents > Agents > ailz-hosted-agent
+    Remove it       ./scripts/agents/Remove-HostedAgent.ps1 -Config <file> -Environment prod
 "@
     Comment 'Step 2: test, about 5 minutes later (the first call starts a session)'
     Command './scripts/agents/Test-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod'
