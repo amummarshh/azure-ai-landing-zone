@@ -191,7 +191,8 @@ the model and the tool calls.
 ./scripts/agents/Remove-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod
 ```
 
-It removes the agent's gateway role, the agent with all its versions, and its images. `-KeepImages` keeps the images.
+It removes the agent's gateway roles and the agent with all its versions. Its images are deleted only when you run it
+inside the network (the registry is private); from your machine they're kept, and each deploy keeps only the newest 3.
 
 ## Scenario 2: Container App agent with web chat
 
@@ -278,7 +279,9 @@ script takes it away again), and the deploy output says `chat backend hosted age
 ./scripts/agents/Remove-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod
 ```
 
-It deletes the container app, its images, and the AcrPull role the deploy script added. The Container Apps
+It deletes the container app and the roles the deploy script added (AcrPull, and Foundry User for `-Backend
+hosted-agent`). Images are deleted only from inside the network; from your machine they're kept (each deploy keeps the
+newest 3). The Container Apps
 environment, the registry and the workload identity stay: they belong to the landing zone.
 
 ## Scenario 3: prompt agent lab

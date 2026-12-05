@@ -202,7 +202,7 @@ Chat yourself: open https://ailz-chat-agent.$($f.domain) in Edge on the jumpbox 
     Answer 'y'
     Lines @"
     OK  Container app ailz-chat-agent deleted
-    !!  Images kept: the registry is private, so they can only be deleted from inside the network (the jumpbox), or none were left. They cost a few cents a month.
+    OK  Images agents/container-app-agent kept: the registry is private and this machine is outside the network (each deploy keeps only the newest 3; a few cents a month)
     OK  AcrPull for the workload identity removed
     OK  Foundry User for the workload identity removed
 
@@ -275,7 +275,7 @@ Result: 5 of 5 passed. Saved to C:\Users\azureadmin\Documents\ailz-agent-results
     Lines @"
     OK  Removed 1 role assignment(s) on chat-prod
     OK  Hosted agent ailz-hosted-agent deleted
-    OK  Images agents/hosted-agent deleted
+    OK  Images agents/hosted-agent kept: the registry is private and this machine is outside the network (each deploy keeps only the newest 3; a few cents a month)
 
 Hosted agent removed.
 "@

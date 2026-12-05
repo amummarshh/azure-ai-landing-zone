@@ -1,4 +1,4 @@
-{"env":{"TERM":"xterm-256color","SHELL":"pwsh"},"timestamp":1764460800,"title":"Foundry hosted agent","version":2,"height":36,"width":176}
+{"timestamp":1764460800,"env":{"TERM":"xterm-256color","SHELL":"pwsh"},"version":2,"title":"Foundry hosted agent","height":36,"width":176}
 [1.3,"o","\u001b[1mPS C:\\azure-ai-landing-zone> \u001b[0m"]
 [1.633,"o","\u001b[90m# Foundry hosted agent: an Agent Framework container that Foundry runs (preview), on the jumpbox\u001b[0m"]
 [5.3,"o","\r\n"]
@@ -349,7 +349,7 @@
 [93.133,"o","\r\n"]
 [93.633,"o","\u001b[32m    OK  Removed 1 role assignment(s) on chat-prod\u001b[0m\r\n"]
 [94.133,"o","\u001b[32m    OK  Hosted agent ailz-hosted-agent deleted\u001b[0m\r\n"]
-[94.633,"o","\u001b[32m    OK  Images agents/hosted-agent deleted\u001b[0m\r\n"]
+[94.633,"o","\u001b[32m    OK  Images agents/hosted-agent kept: the registry is private and this machine is outside the network (each deploy keeps only the newest 3; a few cents a month)\u001b[0m\r\n"]
 [95.133,"o","\r\n"]
 [95.633,"o","\u001b[32mHosted agent removed.\u001b[0m\r\n"]
 [100.633,"o",""]

@@ -763,7 +763,7 @@ web chat then talks to the hosted agent instead of the gateway (browser → chat
 ./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod -Backend hosted-agent
 ```
 
-**3. Remove** when you're done (asks first; deletes the app, its images and the roles it added):
+**3. Remove** when you're done (asks first; deletes the app and the roles it added):
 
 ```powershell
 ./scripts/agents/Remove-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod
@@ -836,7 +836,7 @@ current Microsoft Learn documentation (through the gateway's `learn` MCP server)
 **Redeploying:** each deploy adds a version and an image and keeps the newest 3 (`-KeepVersions`). After a settings
 change only, add `-SkipBuild`: no build, the registry stays closed.
 
-**3. Remove** when you're done (asks first; deletes the agent with all versions, its gateway role and its images):
+**3. Remove** when you're done (asks first; deletes the agent with all versions and its gateway roles):
 
 ```powershell
 ./scripts/agents/Remove-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod

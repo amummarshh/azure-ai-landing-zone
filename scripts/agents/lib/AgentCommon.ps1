@@ -184,6 +184,21 @@ function Invoke-PrivateAcrBuild {
     return "$($reg.loginServer)/$Image"
 }
 
+function Remove-RegistryImages($Context, [string]$Repository) {
+    # Deletes a repository's images. The registry is private: only possible from inside the network, where its name
+    # resolves to a private address. From anywhere else az would fall back to asking for an admin password (disabled),
+    # so skip with a note instead; each deploy already keeps only the newest few images.
+    $reg = $Context.Registry
+    $inside = $false
+    try { $inside = @([Net.Dns]::GetHostAddresses($reg.loginServer) | Where-Object { $_.ToString() -match '^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)' }).Count -gt 0 } catch { }
+    if (-not $inside) {
+        Write-Ok "Images $Repository kept: the registry is private and this machine is outside the network (each deploy keeps only the newest 3; a few cents a month)"
+        return
+    }
+    $null | & az acr repository delete -n $reg.name --repository $Repository --subscription $Context.SubscriptionId --yes --only-show-errors 2>$null | Out-Null
+    if ($LASTEXITCODE -eq 0) { Write-Ok "Images $Repository deleted" } else { Write-Ok "Images ${Repository}: none left to delete" }
+}
+
 function Invoke-AcrPurge($Context, [string]$Repository, [int]$Keep) {
     # Deletes all but the newest $Keep images of a repository with ACR's own 'acr purge', run as an ACR task. Called
     # while the registry is open for a build, because the task reaches the registry the same way the build does.

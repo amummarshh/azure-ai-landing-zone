@@ -42,9 +42,7 @@ try {
 } finally { Stop-JumpboxIfStarted $ctx }
 
 if (-not $KeepImages -and $ctx.Registry) {
-    & az acr repository delete -n $ctx.Registry.name --repository agents/hosted-agent --subscription $ctx.SubscriptionId --yes --only-show-errors 2>$null | Out-Null
-    if ($LASTEXITCODE -eq 0) { Write-Ok 'Images agents/hosted-agent deleted' }
-    else { Write-Warn 'Images kept: the registry is private, so they can only be deleted from inside the network (the jumpbox), or none were left. They cost a few cents a month.' }
+    Remove-RegistryImages $ctx 'agents/hosted-agent'
 }
 Write-Host ''
 Write-Host 'Hosted agent removed.' -ForegroundColor Green
