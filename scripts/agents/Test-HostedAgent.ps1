@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
 Tests the Foundry hosted agent (Deploy-HostedAgent.ps1) through its Responses endpoint in the project, and saves the
-results. Run it on the jumpbox: the Foundry project is private.
+results. Runs from your machine or the jumpbox: from outside the network the calls are relayed through the jumpbox
+(Azure Run Command).
 
 The standard agent prompts run against the agent: a basic question, a governance question, short reasoning, and a
 jailbreak attempt that the gateway's content safety must block. Calls go project -> hosted agent -> AI Gateway ->
@@ -27,30 +28,30 @@ param(
 
 $ctx = Get-AgentContext $Config $Environment
 $project = $ctx.ProjectEndpoint
-$headers = @{ Authorization = "Bearer $(Get-Token $script:FoundryScope)"; 'Content-Type' = 'application/json' }
+$headers = @{ Authorization = "Bearer $(Get-Token $script:FoundryScope)" }
 Write-Step "Foundry hosted agent $Name ($project)"
-Assert-ProjectReachable $project $headers
-try { $a = Invoke-WebRequest -Uri "$project/agents/$($Name)?api-version=$ApiVersion" -Headers $headers -TimeoutSec 30 -SkipHttpErrorCheck }
-catch { throw "Can't reach the Foundry project ($($_.Exception.Message)). It is private: run this on the jumpbox." }
-if ([int]$a.StatusCode -ne 200) { throw "Hosted agent $Name not found ($($a.StatusCode)). Run Deploy-HostedAgent.ps1 first." }
-Write-Ok 'Agent found'
+$access = Get-ProjectAccess $ctx $headers
+try {
+    $a = (Invoke-ProjectRequests $ctx $access @(@{ method = 'GET'; url = "$project/agents/$($Name)?api-version=$ApiVersion"; select = @('name') }))[0]
+    if ($a.status -ne 200) { throw "Hosted agent $Name not found ($($a.status)). Run Deploy-HostedAgent.ps1 first." }
+    Write-Ok 'Agent found'
 
-function Read-ResponseText($json) {
-    $parts = foreach ($o in @($json.output)) { if ($o.type -eq 'message') { foreach ($c in @($o.content)) { if ($c.type -eq 'output_text') { $c.text } } } }
-    return ($parts -join ' ')
-}
-$endpoint = "$project/agents/$Name/endpoint/protocols/openai/responses?api-version=$ApiVersion"
+    # All calls in one go (through the jumpbox they are batched), then scored by the standard test set.
+    $endpoint = "$project/agents/$Name/endpoint/protocols/openai/responses?api-version=$ApiVersion"
+    $calls = foreach ($p in $script:AgentTestPrompts) { foreach ($n in 1..$Repeat) { @{ method = 'POST'; url = $endpoint; body = (@{ input = $p.prompt } | ConvertTo-Json -Compress); select = @('output_text') } } }
+    Write-Step 'Standard agent tests (the first call starts a session and can take a minute)'
+    $script:answers = [System.Collections.Queue]::new(@(Invoke-ProjectRequests $ctx $access @($calls)))
+} finally { Stop-JumpboxIfStarted $ctx }
+
 $ask = {
     param($prompt)
-    $r = Invoke-WebRequest -Method Post -Uri $endpoint -Headers $headers -Body (@{ input = $prompt } | ConvertTo-Json) -SkipHttpErrorCheck -TimeoutSec 300
-    if ([int]$r.StatusCode -ne 200) { return @{ status = [int]$r.StatusCode; text = $r.Content } }
-    $text = Read-ResponseText ($r.Content | ConvertFrom-Json -Depth 30)
+    $r = $script:answers.Dequeue()
+    if ($r.status -ne 200) { return @{ status = [int]$r.status; text = "$($r.error)"; ms = $r.ms } }
+    $text = "$(Get-RV $r 'output_text')"
     # The agent reports gateway errors (401/403/429, content filter) as text; take the code from it.
     $status = if ($text -match '^\[gateway call failed\].*Error code: (\d{3})') { [int]$Matches[1] } elseif ($text -match '^\[gateway call failed\]') { 500 } else { 200 }
-    return @{ status = $status; text = $text }
+    return @{ status = $status; text = $text; ms = $r.ms }
 }
-
-Write-Step 'Standard agent tests (the first call starts a session)'
 $rows = @(Invoke-AgentTestSet -Ask $ask -Repeat $Repeat)
 $dir = Save-AgentResults -Name 'hosted-agent' -Rows $rows -Info ([ordered]@{
         Agent = "Foundry hosted agent $Name (Microsoft Agent Framework)"; Environment = $ctx.Environment; Project = $project

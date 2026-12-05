@@ -6,12 +6,14 @@ and the traffic shows on the dashboard **AI Landing Zone - Monitoring**.
 
 | Scenario | What it is | Scripts (in `scripts/agents/`) | Run on |
 |---|---|---|---|
-| **1. Foundry hosted agent** | A Microsoft Agent Framework agent in a container that **Foundry runs** in the agents project | `Deploy-HostedAgent.ps1`, `Test-HostedAgent.ps1`, `Remove-HostedAgent.ps1` | Jumpbox |
+| **1. Foundry hosted agent** | A Microsoft Agent Framework agent in a container that **Foundry runs** in the agents project | `Deploy-HostedAgent.ps1`, `Test-HostedAgent.ps1`, `Remove-HostedAgent.ps1` | **Your machine** (Foundry calls relayed through the jumpbox) or the jumpbox |
 | **2. Container App agent** | A Microsoft Agent Framework agent with a **web chat**, on the spoke's internal **Azure Container Apps** environment | `Deploy-ContainerAppAgent.ps1`, `Test-ContainerAppAgent.ps1`, `Remove-ContainerAppAgent.ps1` | Jumpbox (deploy also works from your machine) |
 | **3. Prompt agent lab** | A Foundry **prompt agent** on the gateway model, with a menu of tests | `Start-PromptAgentLab.ps1` (creates and deletes its agent itself) | Jumpbox |
 
 Why the jumpbox: the Foundry project and the Container Apps environment are private, so only machines inside the
 network reach them.
+
+**The hosted agent runs from your machine.** The Foundry project is private, and policies like *Deny-Public-Endpoints* forbid opening it, so from outside the network the hosted agent scripts send their few Foundry calls **through the jumpbox** with Azure Run Command: an Azure API, so no Bastion, no sign-in to the jumpbox and nothing to copy there. Each relayed step adds about a minute; the script starts the jumpbox if it is off and stops it again afterwards. A short-lived Foundry token travels with the relayed call and stays in the VM's Run Command folder (administrators only) until the agent cleans it up.
 
 The outputs below show each script's format. The agent answers are from real runs against a landing zone's gateway;
 your answers, timings and names differ.
@@ -261,7 +263,9 @@ Each test run writes a folder under `Documents\ailz-agent-results\`:
 
 | Message | Cause | Fix |
 |---|---|---|
-| `Can't reach the Foundry project ... run this on the jumpbox` | The project is private | Run the script on the jumpbox |
+| `Can't reach the Foundry project ... run this on the jumpbox` | The project is private (prompt lab) | Run the script on the jumpbox |
+| `The jumpbox relay returned no result` | Run Command failed on the jumpbox (VM agent not ready right after start, or the call timed out) | Run the script again; check the jumpbox is running |
+| `no jumpbox to relay through` | The environment has no jumpbox | Set `features.jumpbox: true` and deploy the environment, or run inside the network |
 | `No container registry` / `No Container Apps environment` | The feature is off | Turn it on in `environments.<env>.features`, deploy the environment |
 | Build fails with `denied` or a timeout pushing the image | The build service used an address outside the service tag | Run the deploy again; the registry is closed again either way |
 | `Could not close registry` | The close call failed | Run the printed `az acr update ... --public-network-enabled false` |

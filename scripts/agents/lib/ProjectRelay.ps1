@@ -1,0 +1,78 @@
+# Runs ON THE JUMPBOX through Azure Run Command (RunPowerShellScript, Windows PowerShell 5.1), sent by
+# Invoke-ProjectRequests in AgentCommon.ps1 when the private Foundry project can't be reached from where the agent
+# scripts run. It makes the Foundry REST calls from inside the network and prints a compact result.
+#
+# __PAYLOAD__ is replaced with base64(gzip(JSON)): { token, requests: [ { method, url, body, select: [paths],
+#   waitPath, waitWhile: [values], waitMinutes } ] }. Run Command returns at most about 4 KB of output, so only the
+# selected fields come back (output_text = the text of a Responses answer), gzipped and base64-encoded.
+# Keep this file Windows PowerShell 5.1-compatible and ASCII.
+
+$ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+function Expand-Text([string]$b64) {
+    $ms = New-Object IO.MemoryStream(, [Convert]::FromBase64String($b64))
+    $gz = New-Object IO.Compression.GZipStream($ms, [IO.Compression.CompressionMode]::Decompress)
+    (New-Object IO.StreamReader($gz, [Text.Encoding]::UTF8)).ReadToEnd()
+}
+function Compress-Text([string]$text) {
+    $ms = New-Object IO.MemoryStream
+    $gz = New-Object IO.Compression.GZipStream($ms, [IO.Compression.CompressionMode]::Compress)
+    $bytes = [Text.Encoding]::UTF8.GetBytes($text); $gz.Write($bytes, 0, $bytes.Length); $gz.Close()
+    [Convert]::ToBase64String($ms.ToArray())
+}
+function Get-PathValue($obj, [string]$path) {
+    if ($path -eq 'output_text') {
+        $parts = @()
+        foreach ($o in @($obj.output)) { if ($o.type -eq 'message') { foreach ($c in @($o.content)) { if ($c.type -eq 'output_text') { $parts += $c.text } } } }
+        $t = $parts -join ' '
+        if ($t.Length -gt 1500) { $t = $t.Substring(0, 1500) }
+        return $t
+    }
+    $cur = $obj
+    foreach ($p in $path.Split('.')) {
+        if ($null -eq $cur) { return $null }
+        $prop = $cur.PSObject.Properties[$p]
+        if (-not $prop) { return $null }
+        $cur = $prop.Value
+    }
+    return $cur
+}
+function Send-Request($r, [string]$token) {
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $status = 0; $content = ''
+    try {
+        $a = @{ Uri = $r.url; Method = $r.method; Headers = @{ Authorization = "Bearer $token" }; UseBasicParsing = $true; TimeoutSec = 300 }
+        if ($r.body) { $a.Body = [Text.Encoding]::UTF8.GetBytes([string]$r.body); $a.ContentType = 'application/json' }
+        $resp = Invoke-WebRequest @a
+        $status = [int]$resp.StatusCode; $content = [string]$resp.Content
+    } catch [System.Net.WebException] {
+        $er = $_.Exception.Response
+        if ($er) { $status = [int]$er.StatusCode; $content = (New-Object IO.StreamReader($er.GetResponseStream())).ReadToEnd() }
+        else { $content = $_.Exception.Message }
+    } catch { $content = $_.Exception.Message }
+    $sw.Stop()
+    $values = @{}
+    $json = $null
+    if ($content) { try { $json = $content | ConvertFrom-Json } catch { $json = $null } }
+    if ($json) { foreach ($s in @($r.select)) { if ($s) { $values[$s] = Get-PathValue $json $s } } }
+    $err = $null
+    if ($status -lt 200 -or $status -ge 300) { $err = $content; if ($err.Length -gt 600) { $err = $err.Substring(0, 600) } }
+    return @{ status = $status; ms = [int]$sw.ElapsedMilliseconds; values = $values; error = $err }
+}
+
+$p = (Expand-Text '__PAYLOAD__') | ConvertFrom-Json
+$results = @()
+foreach ($r in @($p.requests)) {
+    $res = Send-Request $r $p.token
+    if ($r.waitPath) {
+        # Repeat (GET) until the value at waitPath is no longer one of waitWhile, or waitMinutes pass.
+        $deadline = (Get-Date).AddMinutes([double]$r.waitMinutes)
+        while ((Get-Date) -lt $deadline -and $res.status -lt 300 -and (@($r.waitWhile) -contains [string]$res.values[$r.waitPath])) {
+            Start-Sleep -Seconds 15
+            $res = Send-Request $r $p.token
+        }
+    }
+    $results += $res
+}
+Write-Output ('AILZ-RELAY:' + (Compress-Text (ConvertTo-Json @{ results = $results } -Depth 6 -Compress)))

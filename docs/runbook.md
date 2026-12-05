@@ -760,6 +760,9 @@ Result: 5 of 5 passed. Saved to C:\Users\<you>\Documents\ailz-agent-results\cont
 
 #### C. Foundry hosted agent (about 15 minutes; Foundry preview)
 
+Run these on **your machine** (or the jumpbox). From outside the network the scripts relay their Foundry calls through
+the jumpbox with Azure Run Command: no Bastion, no copying. Each relayed step adds about a minute.
+
 ![Foundry hosted agent: deploy (image build with the registry opened briefly, agent created and active, gateway role), test (4 of 4 passed, jailbreak blocked), remove](media/agents-hosted.svg)
 
 About 95 seconds: deploy, test and remove. A simulation, not a recording of a deployment: the agent answers, HTTP codes and the content filter result come from real runs of this agent code against a landing zone's AI Gateway; the other lines show the scripts' output. IDs and names are fictitious.

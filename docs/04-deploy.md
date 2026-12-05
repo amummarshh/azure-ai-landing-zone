@@ -68,7 +68,7 @@ Replace `prod` with each environment name in your configuration. Add `-WhatIf` t
 | 5 | Insights | `./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Layer insights` | 2 min | Dashboard *AI Landing Zone - Monitoring* and the workbooks are in the monitoring resource group |
 | 6 | Post-deployment | `./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Layer postdeploy` | 3–10 min | `OK` lines for the gateway baseline policies and the OpenTelemetry export |
 | 7 | Smoke test | `./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment prod` | 2–5 min | No `Smoke tests: Failed` line; every test passes |
-| 8 | Agents (optional, on the jumpbox) | See [the agent layer](#optional-the-agent-layer) below | 5–30 min | Each test script ends with `Result: N of N passed` |
+| 8 | Agents (optional) | See [the agent layer](#optional-the-agent-layer) below | 5–30 min | Each test script ends with `Result: N of N passed` |
 
 Rules:
 
@@ -86,8 +86,9 @@ Rules:
 
 Step 8 is not part of `Deploy-LandingZone.ps1`: it runs agents **on** the landing zone, to prove that agents reach their
 models only through the AI Gateway and to put agent traffic on the dashboard. Each scenario is independent: deploy,
-test and remove only the ones you need. Run them on the **jumpbox** (the Foundry project and the Container Apps
-environment are private). Full guide: [Agents](10-agents.md).
+test and remove only the ones you need. The hosted agent (C) runs from **your machine**: its Foundry calls are relayed through the jumpbox (Azure Run
+Command). The prompt lab (A) and the Container App agent's test (B) run on the **jumpbox**, because the Foundry
+project and the Container Apps environment are private. Full guide: [Agents](10-agents.md).
 
 **Needs, before step 8:** steps 1–6 done for the environment, and in `environments.<env>.features`:
 
@@ -99,13 +100,13 @@ environment are private). Full guide: [Agents](10-agents.md).
 
 If a feature is off, turn it on and run step 4 again for that environment.
 
-| Step | Scenario | Command (on the jumpbox) | Typical time | Check before moving on |
+| Step | Scenario | Command | Typical time | Check before moving on |
 |---|---|---|---|---|
 | 8a | A. Prompt agent lab | `./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod` | 5 min | Choose `6` (run all), then `Q`: `Result: 25 of 25 passed`, agent deleted |
 | 8b | B. Deploy the Container App agent | `./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod` | 8 min | `Container app ailz-chat-agent is running` and the web chat URL; `Registry ... closed again` |
 | 8c | B. Test it | `./scripts/agents/Test-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod` | 2 min | `Result: 5 of 5 passed`; the web chat opens in Edge on the jumpbox |
-| 8d | C. Deploy the hosted agent | `./scripts/agents/Deploy-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod` | 10 min | `Hosted agent ailz-hosted-agent version 1 is active`; `AI Gateway Models User on chat-<env>` |
-| 8e | C. Test it (5 minutes after 8d) | `./scripts/agents/Test-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod` | 2 min | `Result: 4 of 4 passed` |
+| 8d | C. Deploy the hosted agent (your machine) | `./scripts/agents/Deploy-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod` | 12 min | `Hosted agent ailz-hosted-agent version 1 is active`; `AI Gateway Models User on chat-<env>` |
+| 8e | C. Test it (your machine, 5 minutes after 8d) | `./scripts/agents/Test-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod` | 3 min | `Result: 4 of 4 passed` |
 | 8f | Remove when done | `./scripts/agents/Remove-ContainerAppAgent.ps1` and `./scripts/agents/Remove-HostedAgent.ps1`, each with `-Config config/landing-zone.yaml -Environment prod` | 2 min each | `... removed.` (the prompt lab deletes its own agent) |
 
 Rules for the agent layer:

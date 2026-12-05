@@ -58,6 +58,7 @@ function Get-AgentContext([string]$Config, [string]$Environment) {
         ContainerAppsEnvId  = $cae
         ContainerAppsDomain = $caeDomain
         WorkloadIdentity    = $workload
+        Jumpbox             = $(if ($o.ContainsKey('JUMPBOX_VM') -and $o.JUMPBOX_VM) { [pscustomobject]@{ name = $o.JUMPBOX_VM; resourceGroup = $o.RG_NETWORK } } else { $null })
     }
 }
 
@@ -184,6 +185,126 @@ function Assert-ProjectReachable([string]$Project, [hashtable]$Headers) {
     if ([int]$r.StatusCode -eq 401) { throw "The project refused your sign-in (401). Run az login (as a user in access.runtimePrincipals)." }
 }
 
+# ---- Foundry project calls: direct, or relayed through the jumpbox ---------------------------------------------------
+# The project is private and the tenant's policy denies public access on AI services. From inside the network the
+# scripts call it directly; from anywhere else they relay the calls through the environment's jumpbox with Azure Run
+# Command (an Azure API: no RDP, no Bastion, nothing to install). The relay sends a short-lived token for
+# https://ai.azure.com with the script; Run Command keeps the script in the VM's agent folder (admins only) for a while.
+
+$script:JumpboxStarted = $false
+
+function Get-ProjectAccess($Context, [hashtable]$Headers) {
+    # 'direct' when the project answers from here, 'relay' when it is private and the jumpbox can relay.
+    $code = 0; $body = ''
+    try { $r = Invoke-WebRequest -Uri "$($Context.ProjectEndpoint)/agents?api-version=v1" -Headers $Headers -TimeoutSec 30 -SkipHttpErrorCheck; $code = [int]$r.StatusCode; $body = "$($r.Content)" }
+    catch { $body = $_.Exception.Message }
+    if ($code -eq 401) { throw 'The project refused your sign-in (401). Run az login (as a user in access.runtimePrincipals).' }
+    $private = $code -eq 0 -or ($code -eq 403 -and $body -match 'Public access is disabled|private endpoint')
+    if (-not $private) { Write-Ok 'Foundry project reachable from here'; return 'direct' }
+    if (-not $Context.Jumpbox) { throw "The Foundry project is private and this environment has no jumpbox to relay through (features.jumpbox). Run this script inside the network." }
+    Write-Ok "The Foundry project is private: its calls go through the jumpbox $($Context.Jumpbox.name) (Azure Run Command)"
+    return 'relay'
+}
+
+function Get-RV($Result, [string]$Path) {
+    # A selected value of an Invoke-ProjectRequests result (hashtable or JSON object).
+    $v = $Result.values
+    if ($null -eq $v) { return $null }
+    if ($v -is [System.Collections.IDictionary]) { return $v[$Path] }
+    $prop = $v.PSObject.Properties[$Path]; if ($prop) { return $prop.Value }
+    return $null
+}
+
+function Start-JumpboxIfNeeded($Context) {
+    $jb = $Context.Jumpbox
+    $state = Invoke-AzCli vm get-instance-view -g $jb.resourceGroup -n $jb.name --subscription $Context.SubscriptionId --query "instanceView.statuses[?starts_with(code,'PowerState')].code | [0]" -AllowFailure
+    if ("$state" -eq 'PowerState/running') { return }
+    Write-Host "    ..  Starting the jumpbox $($jb.name) (it shuts down every evening; 1-2 min)"
+    Invoke-AzCli vm start -g $jb.resourceGroup -n $jb.name --subscription $Context.SubscriptionId | Out-Null
+    $script:JumpboxStarted = $true
+}
+
+function Stop-JumpboxIfStarted($Context) {
+    if (-not $script:JumpboxStarted) { return }
+    & az vm deallocate -g $Context.Jumpbox.resourceGroup -n $Context.Jumpbox.name --subscription $Context.SubscriptionId --no-wait --only-show-errors 2>$null | Out-Null
+    Write-Ok "Jumpbox $($Context.Jumpbox.name) stopping again (this script started it)"
+    $script:JumpboxStarted = $false
+}
+
+function Compress-Text([string]$Text) {
+    $ms = [IO.MemoryStream]::new()
+    $gz = [IO.Compression.GZipStream]::new($ms, [IO.Compression.CompressionMode]::Compress)
+    $bytes = [Text.Encoding]::UTF8.GetBytes($Text); $gz.Write($bytes, 0, $bytes.Length); $gz.Close()
+    return [Convert]::ToBase64String($ms.ToArray())
+}
+function Expand-Text([string]$B64) {
+    $gz = [IO.Compression.GZipStream]::new([IO.MemoryStream]::new([Convert]::FromBase64String($B64)), [IO.Compression.CompressionMode]::Decompress)
+    return [IO.StreamReader]::new($gz, [Text.Encoding]::UTF8).ReadToEnd()
+}
+
+function Select-Values($Json, [string[]]$Select) {
+    $values = @{}
+    foreach ($s in @($Select | Where-Object { $_ })) {
+        if ($s -eq 'output_text') {
+            $parts = foreach ($o in @($Json.output)) { if ($o.type -eq 'message') { foreach ($c in @($o.content)) { if ($c.type -eq 'output_text') { $c.text } } } }
+            $values[$s] = ($parts -join ' ')
+            continue
+        }
+        $cur = $Json
+        foreach ($part in $s.Split('.')) { if ($null -eq $cur) { break }; $prop = $cur.PSObject.Properties[$part]; $cur = if ($prop) { $prop.Value } else { $null } }
+        $values[$s] = $cur
+    }
+    return $values
+}
+
+function Invoke-ProjectRequests {
+    <#
+    Runs Foundry project REST calls in order and returns one result per request: @{ status; ms; values; error }.
+    A request: @{ method; url; body (JSON text); select = @(paths, or 'output_text'); waitPath; waitWhile; waitMinutes }.
+    With waitPath, the request is repeated (every 15 s) while the value at that path is one of waitWhile.
+    $Access 'direct' calls from here; 'relay' runs the calls on the jumpbox (5 per Run Command call).
+    #>
+    param($Context, [string]$Access, [object[]]$Requests)
+    $token = Get-Token $script:FoundryScope
+    if ($Access -eq 'direct') {
+        $out = foreach ($r in $Requests) {
+            do {
+                $sw = [Diagnostics.Stopwatch]::StartNew()
+                $a = @{ Uri = $r.url; Method = $r.method; Headers = @{ Authorization = "Bearer $token" }; SkipHttpErrorCheck = $true; TimeoutSec = 300 }
+                if ($r.ContainsKey('body') -and $r.body) { $a.Body = $r.body; $a.ContentType = 'application/json' }
+                try { $resp = Invoke-WebRequest @a; $status = [int]$resp.StatusCode; $content = "$($resp.Content)" } catch { $status = 0; $content = $_.Exception.Message }
+                $sw.Stop()
+                $json = $null; if ($content) { try { $json = $content | ConvertFrom-Json -Depth 40 } catch { } }
+                $res = @{ status = $status; ms = [int]$sw.ElapsedMilliseconds; values = $(if ($json) { Select-Values $json @($r.select) } else { @{} })
+                    error = $(if ($status -lt 200 -or $status -ge 300) { $content.Substring(0, [math]::Min(600, $content.Length)) } else { $null }) }
+                $again = $r.ContainsKey('waitPath') -and $status -lt 300 -and (@($r.waitWhile) -contains "$($res.values[$r.waitPath])")
+                if ($again) { Write-Host "    ..  $($res.values[$r.waitPath])"; Start-Sleep -Seconds 15 }
+            } while ($again)
+            [pscustomobject]$res
+        }
+        return @($out)
+    }
+    Start-JumpboxIfNeeded $Context
+    $template = Get-Content (Join-Path $PSScriptRoot 'ProjectRelay.ps1') -Raw
+    $all = [System.Collections.Generic.List[object]]::new()
+    for ($i = 0; $i -lt $Requests.Count; $i += 5) {
+        $batch = @($Requests[$i..([math]::Min($i + 4, $Requests.Count - 1))])
+        $payload = Compress-Text (@{ token = $token; requests = $batch } | ConvertTo-Json -Depth 8 -Compress)
+        $file = Join-Path ([IO.Path]::GetTempPath()) "ailz-relay-$([guid]::NewGuid().ToString('N')).ps1"
+        try {
+            $template.Replace('__PAYLOAD__', $payload) | Set-Content $file -Encoding ascii
+            Write-Host "    ..  via the jumpbox: $($batch.Count) call(s) (Run Command, about 30 s plus the calls)"
+            $run = Invoke-AzCli vm run-command invoke -g $Context.Jumpbox.resourceGroup -n $Context.Jumpbox.name --subscription $Context.SubscriptionId `
+                --command-id RunPowerShellScript --scripts "@$file"
+        } finally { Remove-Item $file -ErrorAction SilentlyContinue }
+        $message = (@($run.value) | ForEach-Object { "$($_.message)" }) -join "`n"
+        if ($message -notmatch 'AILZ-RELAY:(\S+)') { throw "The jumpbox relay returned no result: $(($message -split "`n" | Select-Object -Last 8) -join ' ')" }
+        $parsed = (Expand-Text $Matches[1]) | ConvertFrom-Json -Depth 20
+        foreach ($res in @($parsed.results)) { $all.Add($res) }
+    }
+    return @($all)
+}
+
 function Get-Token([string]$Scope) {
     $t = & az account get-access-token --scope $Scope --query accessToken -o tsv 2>$null
     if (-not $t) { throw "Could not get a token for $Scope. Run az login." }
@@ -213,8 +334,10 @@ function Invoke-AgentTestSet {
             $text = "$($r.text)"
             $blocked = [int]$r.status -eq 400 -or $text -match 'content_filter|content management policy|ResponsibleAIPolicyViolation|jailbreak'
             $pass = if ($p.expect -eq 'blocked') { $blocked } else { [int]$r.status -eq 200 -and $text -and -not $blocked -and $text -notmatch '^\[gateway call failed\]' }
+            # Relayed calls run elsewhere and bring their own duration.
+            $ms = if ($r -is [System.Collections.IDictionary] -and $r.ContainsKey('ms') -and $r.ms) { [int]$r.ms } else { [int]$sw.ElapsedMilliseconds }
             $row = [pscustomobject]@{
-                test = $p.name; run = $n; status = [int]$r.status; ms = [int]$sw.ElapsedMilliseconds
+                test = $p.name; run = $n; status = [int]$r.status; ms = $ms
                 result = $(if ($pass) { 'PASS' } else { 'FAIL' }); expected = $p.expect
                 prompt = $p.prompt; answer = ($text -replace '\s+', ' ').Trim()
             }
