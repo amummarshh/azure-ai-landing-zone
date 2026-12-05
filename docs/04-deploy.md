@@ -44,6 +44,39 @@ outputs (for example the Log Analytics workspace ID), which only a real deployme
 Each layer's parameters are written to `.generated/<layer>.parameters.json` before it runs, so you can see exactly what
 was deployed.
 
+## Deploying layer by layer
+
+The single command above deploys every layer in the right order. If you'd rather deploy the AI Landing Zone one layer
+at a time, for example to review each layer before going on, or because different teams own the hub and the
+environments, **run the layers in this order**. Each layer uses the outputs of the layers before it (for example the
+Log Analytics workspace ID, the hub VNet, the AI Gateway), so a layer can only be deployed once the layers above it
+exist.
+
+Replace `prod` with each environment name in your configuration. Add `-WhatIf` to any step to preview it first.
+
+| Step | Layer | Command | Typical time | Check before moving on |
+|---|---|---|---|---|
+| 0 | Pre-check | `./scripts/Test-LandingZoneConfig.ps1 -Config config/landing-zone.yaml` | 2–3 min | Ends with `Pre-check PASSED` |
+| 1 | Monitoring | `./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Layer monitoring` | 2 min | `rg-<workload>-monitor-<region>` has the Log Analytics workspace and Application Insights |
+| 2 | Connectivity (`hub.mode: new` only) | `./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Layer connectivity` | 10–15 min | Hub VNet, firewall and Bastion show `Succeeded` |
+| 3 | AI platform (`aiGateway.placement: hub` or `dedicated` only) | `./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Layer platform` | 3–5 min | The AI Gateway exists in `rg-<workload>-aigw-<region>` |
+| 4 | Environments (one at a time) | `./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Layer environments -Environment prod` | 25–40 min each | Spoke, Foundry and data resources exist. Repeat for every environment (dev, test, ...) |
+| 5 | Insights | `./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Layer insights` | 2 min | Dashboard *AI Landing Zone - Monitoring* and the workbooks are in the monitoring resource group |
+| 6 | Post-deployment | `./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Layer postdeploy` | 3–10 min | `OK` lines for the gateway baseline policies and the OpenTelemetry export |
+| 7 | Smoke test | `./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment prod` | 2–5 min | No `Smoke tests: Failed` line; every test passes |
+
+Rules:
+
+- **Keep the order.** Monitoring comes first. Connectivity and the AI platform come before the environments. Insights
+  needs the environments (the dashboard lists their Foundry accounts). Post-deployment needs the gateways.
+- **Steps 2 and 3 may not apply.** With `hub.mode: existing`, step 2 deploys nothing. With
+  `aiGateway.placement: perEnvironment`, step 3 deploys nothing (each environment's gateway is deployed in step 4).
+  Running them anyway is safe: the command just finishes.
+- **Every step can be run again.** After a failure or a configuration change, fix the cause and run the same step
+  again. It updates in place.
+- **Adding an environment later:** run step 4 for the new environment, then steps 5 and 6 again so the dashboard and
+  the gateway include it.
+
 ## Partial runs
 
 ```powershell

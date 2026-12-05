@@ -443,6 +443,9 @@ Failures a retry can't fix (capacity, quota, SKU, policy, names) stop the run at
 assignment that hasn't applied yet) are retried once after 2 minutes. Fix the cause, then run the same
 command again (finished layers are idempotent), or only the remaining layers with `-Layer`.
 
+To deploy one layer at a time instead of all at once, follow the order in
+[Deploying layer by layer](04-deploy.md#deploying-layer-by-layer).
+
 Targeted runs:
 
 ```powershell
