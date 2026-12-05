@@ -9,6 +9,11 @@ and your Azure environment.
 ./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml
 ```
 
+![Running the prerequisites script: a new machine where Bicep and the aigateway extension are missing, each fixed after a yes, then a second run with everything ready](media/prerequisites.svg)
+
+The animation replays real runs (IDs are fictitious): a new machine where Bicep and the `aigateway` extension are
+missing and each is fixed after a `y`, then a second run where everything is ready.
+
 It checks every prerequisite **one item at a time**. When an item is missing it says what's missing and asks whether
 to fix it for you:
 
@@ -61,9 +66,11 @@ every change to the configuration. It changes nothing in your landing zone, with
 Add `-SkipAzureChecks` to check only the file (useful offline or in a pull request), `-SkipCapacityTest` to skip the
 temporary AI Search service, and `-NonInteractive` to never ask (pipelines never ask).
 
-![Running the pre-check: a quick offline check, a full check that finds a restricted VM size, and the full check passing after the fix](media/precheck.svg)
+![Running the pre-check: a quick offline check, a full check that offers an alternative jumpbox size and AI Search region and saves them after a yes, and a rerun that passes](media/precheck.svg)
 
-The animation shows three real runs against this landing zone (IDs are fictitious): the quick offline check, a full check that finds the jumpbox VM size restricted in the region, and the full check passing after changing `jumpbox.vmSize`.
+The animation shows three real runs against this landing zone (IDs are fictitious): the quick offline check; a full
+check where the jumpbox size is restricted and East US 2 is out of AI Search capacity, so it offers an available size
+and tests East US, and saves both after a `y`; and a rerun that passes.
 
 ## What it checks
 

@@ -29,9 +29,9 @@ deployment: prerequisites, deploy, and the dev smoke tests with their report. Ea
 | 8 | Dev environment | `y`, subscription, region, `new`, address space `10.10.0.0/21`, Enter for names and capacity, yes to access, jumpbox, gateway connection and test aliases | "Each environment gets its own spoke and its own Foundry accounts. Test aliases are for the smoke tests in dev only." |
 | 9 | Test and prod | `n` for test; `y` for prod with `10.11.0.0/21`, no jumpbox, no test aliases | "Answer no for environments you don't need yet." |
 | 10 | "Configuration written to config/landing-zone.yaml" | Open the file in VS Code, scroll | "Here's the file. You can still edit it; VS Code checks it against the schema as you type." |
-| 11 | Terminal | `./scripts/Test-LandingZoneConfig.ps1 -Config config/landing-zone.yaml` | "Run the pre-check before deploying. It validates the file and, without -SkipAzureChecks, your Azure environment too." |
-| 12 | Terminal | `./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml` | "Now deploy. First the prerequisites: tools, sign-in, and resource providers in every subscription." |
-| 13 | Terminal | `./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml` | "One command deploys every layer: monitoring, the hub, the AI Gateway, each environment, the insights, then the gateway baseline policies. It takes about an hour; add -WhatIf first to preview." |
+| 11 | Terminal | `./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml` | "First the prerequisites. It checks tools, sign-in and the resource providers in every subscription, one item at a time, and asks before fixing anything that is missing." |
+| 12 | Terminal | `./scripts/Test-LandingZoneConfig.ps1 -Config config/landing-zone.yaml` | "Then the pre-check. It validates the file and your Azure environment, including real capacity. If something has no capacity, it offers the next option and saves it when you say yes." |
+| 13 | Terminal | `./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml` | "Now deploy. One command deploys every layer: monitoring, the hub, the AI Gateway, each environment, the insights, then the gateway baseline policies. It takes about an hour; add -WhatIf first to preview." |
 | 14 | Terminal | `./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment dev` | "The smoke tests prove the gateway, private access, content filter, limits, failover and MCP tools, and write an evidence report." |
 | 15 | The PDF report | Open `test-results/smoke-report-*.pdf` | "Seventeen passed. The report is your deployment evidence. Next: monitoring." |
 
@@ -51,9 +51,9 @@ deployment: prerequisites, deploy, and the dev smoke tests with their report. Ea
 | 4 | VS Code: `config/landing-zone.yaml`, hub section | Ctrl+Space after `mode:` shows `new`, `existing`, `none` | "With the YAML extension, Ctrl+Space shows the allowed values, and hovering explains each setting." |
 | 5 | VS Code: type `mode: exsting` | The red underline appears; hover shows the error; fix it | "Typos are underlined in red before you ever deploy." |
 | 6 | VS Code: aiGateway and environments sections | Change `placement`, an `addressSpace`, a model `capacity` | "Pick the gateway placement, then fill in each environment." |
-| 7 | Terminal | `./scripts/Test-LandingZoneConfig.ps1 -Config config/landing-zone.yaml` | "Finish with the pre-check." |
-| 8 | Terminal | `./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml` | "Now deploy. First the prerequisites: tools, sign-in, and resource providers in every subscription." |
-| 9 | Terminal | `./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml` | "One command deploys every layer: monitoring, the hub, the AI Gateway, each environment, the insights, then the gateway baseline policies. It takes about an hour; add -WhatIf first to preview." |
+| 7 | Terminal | `./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml` | "First the prerequisites. It checks tools, sign-in and the resource providers in every subscription, one item at a time, and asks before fixing anything that is missing." |
+| 8 | Terminal | `./scripts/Test-LandingZoneConfig.ps1 -Config config/landing-zone.yaml` | "Then the pre-check: if something has no capacity, it offers the next option and saves it when you say yes." |
+| 9 | Terminal | `./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml` | "Now deploy. One command deploys every layer: monitoring, the hub, the AI Gateway, each environment, the insights, then the gateway baseline policies. It takes about an hour; add -WhatIf first to preview." |
 | 10 | Terminal | `./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment dev` | "The smoke tests prove the gateway, private access, content filter, limits, failover and MCP tools, and write an evidence report." |
 | 11 | The PDF report | Open `test-results/smoke-report-*.pdf` | "Seventeen passed. The report is your deployment evidence. Next: monitoring." |
 
@@ -72,9 +72,9 @@ deployment: prerequisites, deploy, and the dev smoke tests with their report. Ea
 | 3 | Terminal | `Copy-Item config/examples/existing-hub.yaml config/landing-zone.yaml` | "This customer already has a hub, so we start from existing-hub." |
 | 4 | VS Code: the hub section of the copied file | Replace `vnetId`, `firewallPrivateIp`, `privateDnsZonesResourceGroupId`, `subnetAddressPrefix` | "Replace the hub values with your own: the hub VNet, its firewall IP, the DNS zone resource group, and a free /24 for the gateway." |
 | 5 | Terminal and VS Code | `Copy-Item config/landing-zone.env.example config/landing-zone.env`, fill in | "Fill in the env file with your subscriptions and email." |
-| 6 | Terminal | `./scripts/Test-LandingZoneConfig.ps1 -Config config/landing-zone.yaml` | "Run the pre-check. With an existing hub it also lists the firewall rules your hub must allow." |
-| 7 | Terminal | `./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml` | "Now deploy. First the prerequisites: tools, sign-in, and resource providers in every subscription." |
-| 8 | Terminal | `./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml` | "One command deploys every layer: monitoring, the hub, the AI Gateway, each environment, the insights, then the gateway baseline policies. It takes about an hour; add -WhatIf first to preview." |
+| 6 | Terminal | `./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml` | "First the prerequisites. It checks tools, sign-in and the resource providers in every subscription, one item at a time, and asks before fixing anything that is missing." |
+| 7 | Terminal | `./scripts/Test-LandingZoneConfig.ps1 -Config config/landing-zone.yaml` | "Then the pre-check. With an existing hub it also lists the firewall rules your hub must allow." |
+| 8 | Terminal | `./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml` | "Now deploy. One command deploys every layer: monitoring, the hub, the AI Gateway, each environment, the insights, then the gateway baseline policies. It takes about an hour; add -WhatIf first to preview." |
 | 9 | Terminal | `./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment dev` | "The smoke tests prove the gateway, private access, content filter, limits, failover and MCP tools, and write an evidence report." |
 | 10 | The PDF report | Open `test-results/smoke-report-*.pdf` | "Seventeen passed. The report is your deployment evidence. Next: monitoring." |
 
