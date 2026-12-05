@@ -1,4 +1,4 @@
-{"env":{"TERM":"xterm-256color","SHELL":"pwsh"},"height":36,"timestamp":1764460800,"version":2,"width":176,"title":"Prompt agent lab on the jumpbox"}
+{"timestamp":1764460800,"title":"Prompt agent lab on the jumpbox","width":176,"env":{"TERM":"xterm-256color","SHELL":"pwsh"},"height":36,"version":2}
 [1.3,"o","\u001b[1mPS C:\\azure-ai-landing-zone> \u001b[0m"]
 [1.633,"o","\u001b[90m# Prompt agent lab, on the jumpbox: a prompt agent on the gateway model, with a menu of tests\u001b[0m"]
 [5.3,"o","\r\n"]

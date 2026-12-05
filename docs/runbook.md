@@ -772,6 +772,15 @@ web chat then talks to the hosted agent instead of the gateway (browser → chat
 
 #### C. Foundry hosted agent (about 15 minutes; Foundry preview)
 
+![Topology of the Foundry hosted agent: your laptop, the Azure management API (build service, Run Command, role assignments), the hub (Bastion, firewall, AI Gateway), the spoke (jumpbox, web chat, private endpoints, hosted agent session, Foundry, registry), monitoring and Microsoft Learn, with the deploy path (1-6) and the chat path (A-G)](media/hosted-agent-topology.svg)
+
+**How it fits together.** You deploy from your laptop (orange, 1-6): Azure's build service builds the image into the
+private registry, your laptop's Foundry calls go through the jumpbox with Run Command, and Foundry pulls the image
+privately. At run time (blue, A-G) everything stays inside the network except the AI Gateway endpoint, which only
+accepts Microsoft Entra tokens: the web chat calls the hosted agent through the project's private endpoint, and the
+agent calls the gateway for the model (`chat-prod`) and for Microsoft Learn (`learn`). The gateway's telemetry feeds the
+dashboard. Full explanation: [Agents, scenario 1](10-agents.md#scenario-1-foundry-hosted-agent).
+
 Run these on **your machine** (or the jumpbox). From outside the network the scripts relay their Foundry calls through
 the jumpbox with Azure Run Command: no Bastion, no copying. Each relayed step adds about a minute.
 
@@ -824,6 +833,9 @@ Result: 5 of 5 passed. Saved to C:\Users\<you>\Documents\ailz-agent-results\host
 A `401` or `403` right after deploying, or `Microsoft Learn search unavailable` in the grounding test: the agent's new
 gateway roles aren't active yet. Wait 5 minutes and test again. The grounding test proves the agent answers from the
 current Microsoft Learn documentation (through the gateway's `learn` MCP server), not only from the model's memory.
+
+**Redeploying:** each deploy adds a version and an image and keeps the newest 3 (`-KeepVersions`). After a settings
+change only, add `-SkipBuild`: no build, the registry stays closed.
 
 **3. Remove** when you're done (asks first; deletes the agent with all versions, its gateway role and its images):
 

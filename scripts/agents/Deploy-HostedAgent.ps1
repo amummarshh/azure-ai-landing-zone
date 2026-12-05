@@ -25,6 +25,8 @@ param(
     [string]$Tag = (Get-Date -Format 'yyyyMMdd-HHmmss'),
     [ValidateSet('0.5', '1', '2')][string]$Cpu = '1',
     [string]$ApiVersion = 'v1',
+    [switch]$SkipBuild,                                 # reuse the current version's image: no build, registry stays closed
+    [ValidateRange(0, 50)][int]$KeepVersions = 3,      # keep only the newest N agent versions and images (0 = keep all)
     [switch]$Yes
 )
 . "$PSScriptRoot/../common.ps1"
@@ -51,7 +53,16 @@ $mode = "$(Invoke-AzCli acr show -n $ctx.Registry.name --subscription $ctx.Subsc
 $role = if ($mode -match 'Abac') { 'Container Registry Repository Reader' } else { 'AcrPull' }
 Grant-RoleOnce $ctx.ProjectPrincipalId $role $ctx.Registry.id $ctx.SubscriptionId
 
-$image = Invoke-PrivateAcrBuild -Context $ctx -Image "agents/hosted-agent:$Tag" -SourceDir (Resolve-Path "$PSScriptRoot/../../agents/hosted-agent").Path -Yes:$Yes
+$agentUrl = "$project/agents/$($Name)?api-version=$ApiVersion"
+if ($SkipBuild) {
+    # The image of the agent's latest version; only the settings (environment variables, roles) change.
+    $cur = (Invoke-ProjectRequests $ctx $access @(@{ method = 'GET'; url = $agentUrl; select = @('versions.latest.definition.container_configuration.image') }))[0]
+    $image = "$(Get-RV $cur 'versions.latest.definition.container_configuration.image')"
+    if (-not $image) { Stop-JumpboxIfStarted $ctx; throw "-SkipBuild: agent $Name has no image to reuse (HTTP $($cur.status)). Run without -SkipBuild." }
+    Write-Ok "Reusing image $image (no build; the registry stays closed)"
+} else {
+    $image = Invoke-PrivateAcrBuild -Context $ctx -Image "agents/hosted-agent:$Tag" -SourceDir (Resolve-Path "$PSScriptRoot/../../agents/hosted-agent").Path -Yes:$Yes -KeepImages $KeepVersions
+}
 
 Write-Step "Hosted agent $Name"
 $memory = @{ '0.5' = '1Gi'; '1' = '2Gi'; '2' = '4Gi' }[$Cpu]
@@ -67,7 +78,6 @@ $definition = @{
 $learnUrl = Get-LearnMcpUrl $ctx
 if ($learnUrl) { $definition.environment_variables.MCP_LEARN_URL = $learnUrl }
 try {
-    $agentUrl = "$project/agents/$($Name)?api-version=$ApiVersion"
     $existing = (Invoke-ProjectRequests $ctx $access @(@{ method = 'GET'; url = $agentUrl; select = @('name') }))[0]
     $createUrl = if ($existing.status -eq 200) { "$project/agents/$Name/versions?api-version=$ApiVersion" } else { "$project/agents?api-version=$ApiVersion" }
     $body = if ($existing.status -eq 200) { @{ definition = $definition } } else { @{ name = $Name; definition = $definition } }
@@ -95,6 +105,18 @@ try {
     Grant-RoleOnce $principal 'AI Gateway Models User' (Get-AliasScope $ctx $ctx.ChatAlias) $ctx.GatewaySubscription
     if ($learnUrl) { Grant-RoleOnce $principal 'AI Gateway Tools User' (Get-ToolServerScope $ctx 'learn') $ctx.GatewaySubscription }
     Write-Ok "Agent identity $principal may call $($ctx.ChatAlias)$(if ($learnUrl) { ' and the Microsoft Learn tools' }) (role assignments can take a few minutes to apply)"
+
+    if ($KeepVersions -gt 0) {
+        # Older versions stay in the agent's history and are never started; keep the history short.
+        $list = (Invoke-ProjectRequests $ctx $access @(@{ method = 'GET'; url = "$project/agents/$Name/versions?api-version=$ApiVersion&limit=100"; select = @('data[].version') }))[0]
+        $all = @(Get-RV $list 'data[].version' | Where-Object { "$_" -match '^\d+$' } | ForEach-Object { [int]$_ } | Sort-Object -Descending)
+        $old = @($all | Select-Object -Skip $KeepVersions | Where-Object { $_ -ne [int]$version })
+        if ($old.Count) {
+            $del = Invoke-ProjectRequests $ctx $access @($old | ForEach-Object { @{ method = 'DELETE'; url = "$project/agents/$Name/versions/$($_)?api-version=$ApiVersion" } })
+            $gone = @(for ($i = 0; $i -lt $old.Count; $i++) { if ($del[$i].status -lt 300 -and $del[$i].status -gt 0) { $old[$i] } })
+            Write-Ok "Old versions removed: $($gone -join ', ') (kept the newest $KeepVersions)"
+        }
+    }
 } finally { Stop-JumpboxIfStarted $ctx }
 
 Write-Ok "Hosted agent $Name is ready"

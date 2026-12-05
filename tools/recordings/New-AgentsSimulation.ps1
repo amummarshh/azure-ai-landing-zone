@@ -78,6 +78,7 @@ function Build([string]$Image) {
     ..  Running (105 s)
     ..  Succeeded (150 s)
     OK  Built and pushed $($f.registry).azurecr.io/$($Image) (build log: C:\Users\azureadmin\AppData\Local\Temp\ailz-build-ch2.log)
+    OK  Old images of $($Image.Split(':')[0]) pruned (kept the newest 3)
     OK  Registry $($f.registry) closed again (public network access disabled)
 "@ 0.45
 }
@@ -226,6 +227,7 @@ New-Cast 'agents-hosted' 'Foundry hosted agent' {
 ==> Gateway access for the agent's identity
     OK  AI Gateway Models User on chat-prod
     OK  AI Gateway Tools User on learn
+    OK  Old versions removed: 1 (kept the newest 3)
     OK  Agent identity 3f9c0d1e-6b7a-4e2f-9a1d-58c2e7b4f019 may call chat-prod (role assignments can take a few minutes to apply)
 
     OK  Hosted agent ailz-hosted-agent is ready

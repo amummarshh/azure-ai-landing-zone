@@ -29,6 +29,11 @@ function Get-PathValue($obj, [string]$path) {
         if ($t.Length -gt 1500) { $t = $t.Substring(0, 1500) }
         return $t
     }
+    if ($path -match '^(.+?)\[\]\.(.+)$') {
+        # 'data[].version': that field of every item of a list (keeps the output small).
+        $listPath = $Matches[1]; $rest = $Matches[2]
+        return @(@(Get-PathValue $obj $listPath) | ForEach-Object { Get-PathValue $_ $rest })
+    }
     $cur = $obj
     foreach ($p in $path.Split('.')) {
         if ($null -eq $cur) { return $null }

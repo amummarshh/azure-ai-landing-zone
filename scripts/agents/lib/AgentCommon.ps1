@@ -117,7 +117,7 @@ function Invoke-PrivateAcrBuild {
     endpoint is opened to the AzureContainerRegistry service tag of its region only, then closed again: in a finally
     block, so it is closed even if the build fails or is interrupted.
     #>
-    param($Context, [string]$Image, [string]$SourceDir, [switch]$Yes)
+    param($Context, [string]$Image, [string]$SourceDir, [switch]$Yes, [int]$KeepImages = 0)
     $reg = $Context.Registry
     if (-not $reg) { throw "This environment has no container registry. Set environments.$($Context.Environment).features.containerRegistry: true and deploy the environment." }
     $sub = $Context.SubscriptionId
@@ -166,6 +166,7 @@ function Invoke-PrivateAcrBuild {
             throw "The image build ended '$status'.$(if ($logFile) { " Full log: $logFile" })"
         }
         Write-Ok "Built and pushed $($reg.loginServer)/$Image (build log: $logFile)"
+        if ($KeepImages -gt 0) { Invoke-AcrPurge $Context ($Image.Split(':')[0]) $KeepImages }
     } finally {
         # Interrupted (Ctrl+C) while the build still runs: stop it, so nothing pushes to the registry once it's closed.
         if ($runId -and $status -in @('Queued', 'Started', 'Running', '')) {
@@ -181,6 +182,25 @@ function Invoke-PrivateAcrBuild {
         Remove-Item $file -ErrorAction SilentlyContinue
     }
     return "$($reg.loginServer)/$Image"
+}
+
+function Invoke-AcrPurge($Context, [string]$Repository, [int]$Keep) {
+    # Deletes all but the newest $Keep images of a repository with ACR's own 'acr purge', run as an ACR task. Called
+    # while the registry is open for a build, because the task reaches the registry the same way the build does.
+    $reg = $Context.Registry; $sub = $Context.SubscriptionId
+    $empty = Join-Path ([IO.Path]::GetTempPath()) "ailz-purge-$([guid]::NewGuid().ToString('N'))"
+    New-Item -ItemType Directory -Path $empty | Out-Null
+    try {
+        $cmd = "acr purge --filter '$($Repository):.*' --ago 0d --keep $Keep --untagged"
+        $run = Invoke-AzCli acr run -r $reg.name --subscription $sub --cmd $cmd --no-logs $empty -AllowFailure
+        $runId = "$(Get-Prop $run 'runId')"
+        if (-not $runId) { Write-Warn "Old images of $Repository not pruned (the cleanup task didn't start)."; return }
+        $started = Get-Date
+        do { Start-Sleep -Seconds 10; $status = "$(Invoke-AzCli acr task show-run -r $reg.name --run-id $runId --subscription $sub --query status -AllowFailure)" }
+        while ($status -in @('Queued', 'Started', 'Running', '') -and ((Get-Date) - $started).TotalMinutes -lt 5)
+        if ($status -eq 'Succeeded') { Write-Ok "Old images of $Repository pruned (kept the newest $Keep)" }
+        else { Write-Warn "Old images of $Repository not pruned (cleanup run $runId ended '$status'); they cost a few cents a month." }
+    } finally { Remove-Item $empty -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
 function Save-AcrRunLog($Context, [string]$RunId) {
@@ -258,6 +278,17 @@ function Expand-Text([string]$B64) {
     return [IO.StreamReader]::new($gz, [Text.Encoding]::UTF8).ReadToEnd()
 }
 
+function Get-JsonPath($Obj, [string]$Path) {
+    # 'a.b.c', or 'data[].version' for that field of every item of a list (same rules as lib/ProjectRelay.ps1).
+    if ($Path -match '^(.+?)\[\]\.(.+)$') {
+        $listPath = $Matches[1]; $rest = $Matches[2]
+        return @(@(Get-JsonPath $Obj $listPath) | ForEach-Object { Get-JsonPath $_ $rest })
+    }
+    $cur = $Obj
+    foreach ($part in $Path.Split('.')) { if ($null -eq $cur) { return $null }; $prop = $cur.PSObject.Properties[$part]; $cur = if ($prop) { $prop.Value } else { $null } }
+    return $cur
+}
+
 function Select-Values($Json, [string[]]$Select) {
     $values = @{}
     foreach ($s in @($Select | Where-Object { $_ })) {
@@ -266,9 +297,7 @@ function Select-Values($Json, [string[]]$Select) {
             $values[$s] = ($parts -join ' ')
             continue
         }
-        $cur = $Json
-        foreach ($part in $s.Split('.')) { if ($null -eq $cur) { break }; $prop = $cur.PSObject.Properties[$part]; $cur = if ($prop) { $prop.Value } else { $null } }
-        $values[$s] = $cur
+        $values[$s] = Get-JsonPath $Json $s
     }
     return $values
 }

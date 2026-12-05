@@ -27,6 +27,7 @@ param(
     [ValidateSet('gateway', 'hosted-agent')][string]$Backend = 'gateway',
     [string]$HostedAgentName = 'ailz-hosted-agent',
     [switch]$SkipBuild,
+    [ValidateRange(0, 50)][int]$KeepImages = 3,   # after a build, keep only the newest N images (0 = keep all)
     [switch]$Yes
 )
 . "$PSScriptRoot/../common.ps1"
@@ -56,7 +57,7 @@ if ($SkipBuild) {
     if (-not $image) { throw "-SkipBuild: the app $Name doesn't exist yet, so there is no image to reuse. Run without -SkipBuild." }
     Write-Ok "Reusing image $image"
 } else {
-    $image = Invoke-PrivateAcrBuild -Context $ctx -Image $image -SourceDir (Resolve-Path "$PSScriptRoot/../../agents/container-app-agent").Path -Yes:$Yes
+    $image = Invoke-PrivateAcrBuild -Context $ctx -Image $image -SourceDir (Resolve-Path "$PSScriptRoot/../../agents/container-app-agent").Path -Yes:$Yes -KeepImages $KeepImages
 }
 
 Write-Step "Container app $Name"
