@@ -4,7 +4,7 @@ Deploys a Foundry hosted agent (agents/hosted-agent): a Microsoft Agent Framewor
 container in the environment's agents project. Its model calls go to the AI Gateway alias (for example chat-prod) with
 the agent's own Microsoft Entra identity.
 
-  1. Lets the project pull from the environment's private registry (Container Registry Repository Reader)
+  1. Lets the project pull from the environment's private registry (AcrPull; Container Registry Repository Reader on ABAC-mode registries)
   2. Builds the image into the private registry (opens it to the Azure build service for the build only; asks first)
   3. Creates the hosted agent (or a new version of it) and waits until it is active
   4. Gives the agent's identity AI Gateway Models User on the chat alias
@@ -43,8 +43,11 @@ $access = Get-ProjectAccess $ctx $headers
 
 Write-Step 'Registry access for the project'
 Enable-RegistryArmTokens $ctx
-$role = 'Container Registry Repository Reader'
-if (-not (Invoke-AzCli role definition list --name $role --query '[0].id' -AllowFailure)) { $role = 'AcrPull' }
+# Foundry pulls the image with the project's managed identity. On a registry in the classic permissions mode
+# (LegacyRegistryPermissions) only AcrPull allows a pull; Container Registry Repository Reader works only in the
+# ABAC repository permissions mode (it alone fails with ImageError "Container registry authentication failed").
+$mode = "$(Invoke-AzCli acr show -n $ctx.Registry.name --subscription $ctx.SubscriptionId --query roleAssignmentMode -AllowFailure)"
+$role = if ($mode -match 'Abac') { 'Container Registry Repository Reader' } else { 'AcrPull' }
 Grant-RoleOnce $ctx.ProjectPrincipalId $role $ctx.Registry.id $ctx.SubscriptionId
 
 $image = Invoke-PrivateAcrBuild -Context $ctx -Image "agents/hosted-agent:$Tag" -SourceDir (Resolve-Path "$PSScriptRoot/../../agents/hosted-agent").Path -Yes:$Yes
@@ -70,11 +73,16 @@ try {
     Write-Ok "Version $version created; Foundry is pulling the image and starting it (up to 20 min)"
 
     $results = Invoke-ProjectRequests $ctx $access @(
-        @{ method = 'GET'; url = "$project/agents/$Name/versions/$($version)?api-version=$ApiVersion"; select = @('status'); waitPath = 'status'; waitWhile = @('creating', 'updating'); waitMinutes = 20 }
+        @{ method = 'GET'; url = "$project/agents/$Name/versions/$($version)?api-version=$ApiVersion"; select = @('status', 'error.code', 'error.message'); waitPath = 'status'; waitWhile = @('creating', 'updating'); waitMinutes = 20 }
         @{ method = 'GET'; url = $agentUrl; select = @('instance_identity.principal_id') }
     )
     $status = "$(Get-RV $results[0] 'status')"
-    if ($status -ne 'active') { throw "The hosted agent ended in status '$status' (HTTP $($results[0].status)): $($results[0].error)" }
+    if ($status -ne 'active') {
+        $why = "$(Get-RV $results[0] 'error.code'): $(Get-RV $results[0] 'error.message')".Trim(': ')
+        if (-not $why) { $why = "$($results[0].error)" }
+        $hint = if ("$why" -match 'ImageError|registry') { ' Check the project identity''s pull role on the registry (the script grants AcrPull; role changes can take a few minutes), then deploy again.' } else { '' }
+        throw "The hosted agent version $version ended '$status': $why.$hint"
+    }
     Write-Ok "Hosted agent $Name version $version is active"
 
     Write-Step "Gateway access for the agent's identity"

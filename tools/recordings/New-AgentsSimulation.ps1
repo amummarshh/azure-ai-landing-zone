@@ -206,7 +206,7 @@ New-Cast 'agents-hosted' 'Foundry hosted agent' {
     OK  Project $($f.project), gateway alias chat-prod, registry $($f.registry)
 
 ==> Registry access for the project
-    OK  Container Registry Repository Reader on $($f.registry)
+    OK  AcrPull on $($f.registry)
 "@
     Build 'agents/hosted-agent:20261205-161004'
     Lines @"

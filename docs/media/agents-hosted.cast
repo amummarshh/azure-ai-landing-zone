@@ -1,4 +1,4 @@
-{"env":{"SHELL":"pwsh","TERM":"xterm-256color"},"version":2,"timestamp":1764460800,"width":170,"height":36,"title":"Foundry hosted agent"}
+{"timestamp":1764460800,"height":36,"version":2,"width":170,"title":"Foundry hosted agent","env":{"SHELL":"pwsh","TERM":"xterm-256color"}}
 [1.3,"o","\u001b[1mPS C:\\azure-ai-landing-zone> \u001b[0m"]
 [1.633,"o","\u001b[90m# Foundry hosted agent: an Agent Framework container that Foundry runs (preview), on the jumpbox\u001b[0m"]
 [5.3,"o","\r\n"]
@@ -102,7 +102,7 @@
 [18.967,"o","\u001b[32m    OK  Project https://aif-ailz-prod-eus2-ai-agents-m4xpe.services.ai.azure.com/api/projects/agents, gateway alias chat-prod, registry crailzprodeus2aim4xpe\u001b[0m\r\n"]
 [19.467,"o","\r\n"]
 [20.8,"o","\u001b[36m==> Registry access for the project\u001b[0m\r\n"]
-[21.3,"o","\u001b[32m    OK  Container Registry Repository Reader on crailzprodeus2aim4xpe\u001b[0m\r\n"]
+[21.3,"o","\u001b[32m    OK  AcrPull on crailzprodeus2aim4xpe\u001b[0m\r\n"]
 [21.8,"o","\u001b[33m    !!  Registry crailzprodeus2aim4xpe is private, so Azure's build service can't reach it.\u001b[0m\r\n"]
 [22.3,"o","\u001b[33m    !!  For the build only, its public endpoint opens to the eastus2 build service (14 address ranges), then closes again.\u001b[0m\r\n"]
 [22.8,"o","\u001b[33m    ??  Open the registry to the build service for this build? [y] yes / [n] no:\u001b[0m"]

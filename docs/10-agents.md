@@ -106,7 +106,7 @@ About 95 seconds: deploy, test and remove. A simulation, not a recording of a de
 ==> Foundry hosted agent: ailz-hosted-agent
     OK  Project https://aif-ailz2-prod-eus2-ai-agents-375wk.services.ai.azure.com/api/projects/agent2, gateway alias chat-prod, registry crailz2prodeus2ai375wk
 ==> Registry access for the project
-    OK  Container Registry Repository Reader on crailz2prodeus2ai375wk
+    OK  AcrPull on crailz2prodeus2ai375wk
     (build, as above)
 ==> Hosted agent ailz-hosted-agent
     OK  Version 1 created; Foundry is pulling the image and starting it
@@ -292,6 +292,7 @@ Each test run writes a folder under `Documents\ailz-agent-results\`:
 | Build fails with `denied` or a timeout pushing the image | The build service used an address outside the service tag | Run the deploy again; the registry is closed again either way |
 | `Could not close registry` | The close call failed | Run the printed `az acr update ... --public-network-enabled false` |
 | Hosted agent test: 401 or 403 | The agent's gateway role isn't active yet | Wait 5 minutes, test again |
+| Hosted agent `ended 'failed': ImageError: Container registry authentication failed` | The project identity can't pull from the registry | The deploy script grants AcrPull (Repository Reader on ABAC-mode registries); wait a few minutes after the role is added and deploy again |
 | Hosted agent status `failed` | Image pull or start failure | Foundry portal › project › Agents › the agent › Logs; check the registry role and `authentication-as-arm` (the deploy script sets both) |
 | Container app ends in `Failed` | Image pull (AcrPull not applied yet) or app start | Wait 2 minutes, run the deploy with `-SkipBuild`; logs: Azure portal › the app › Log stream |
 | Web chat doesn't open | Opened outside the network | Open it in Edge on the jumpbox |
