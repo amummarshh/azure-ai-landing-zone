@@ -286,11 +286,17 @@ An existing hub's firewall is never changed (see [Pre-check](03-precheck.md#exis
   address of traffic between two VNets that are only peered to the hub, so the reply finds its way back. `auto` turns it
   on for a dedicated AI Gateway, whose calls to each environment's Foundry private endpoint depend on it. Set `true` if a
   jumpbox must reach another environment's spoke.
+- **`firewall.jumpboxInternetAccess`** (default `true`): the jumpbox may browse **any website** on HTTP/HTTPS through
+  the firewall, to install tools (Git, editors) and read documentation. It applies to the jumpbox subnets only: the
+  workload subnets (agents, apps, AI Gateway) keep the allow-list, and every call is still logged
+  (`AZFWApplicationRule`). Set `false` to limit the jumpbox to the allow-listed sites (portals, sign-in, GitHub, PyPI,
+  PowerShell Gallery, Windows Update).
 
 ```yaml
 firewall:
   azureServiceTags: [AzureCloud, AzureActiveDirectory, AzureFrontDoor.FirstParty]
   snatPrivateTraffic: auto
+  jumpboxInternetAccess: true
 ```
 
 ### 4. Environments

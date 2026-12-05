@@ -339,6 +339,7 @@ function Get-ConnectivityParameters($Plan, $State) {
         firewallName            = $Plan.hub.firewallName
         firewallSku             = $Plan.hub.firewallSku
         firewallAzureServiceTags = @($Plan.firewall.azureServiceTags)
+        firewallJumpboxInternetAccess = [bool]$Plan.firewall.jumpboxInternetAccess
         firewallSnatPrivateTraffic = Get-FirewallSnat $Plan
         bastionName             = $Plan.hub.bastionName
         bastionSku              = $Plan.hub.bastionSku
@@ -482,6 +483,7 @@ function Get-EnvironmentParameters($Plan, $Environment, $State, $Deployer) {
         jumpboxAdminUsername = $e.jumpboxAdminUsername
         jumpboxVmSize        = $e.jumpboxVmSize
         firewallAzureServiceTags = @($Plan.firewall.azureServiceTags)
+        firewallJumpboxInternetAccess = [bool]$Plan.firewall.jumpboxInternetAccess
         logAnalyticsWorkspaceId = $State.monitoring.logAnalyticsWorkspaceId
         budgetContactEmails  = @($Plan.monitoring.alertEmails)
     }

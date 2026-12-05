@@ -255,6 +255,11 @@
           "oneOf": [ { "type": "boolean" }, { "enum": [ "auto" ] } ],
           "default": "auto",
           "description": "Hub firewall: translate the source address of traffic to private addresses. auto = on for a dedicated AI Gateway; set true for a jumpbox that must reach another environment's spoke."
+        },
+        "jumpboxInternetAccess": {
+          "type": "boolean",
+          "default": true,
+          "description": "Let the jumpbox subnets browse any website on HTTP/HTTPS through the firewall (installing tools, documentation). The workload subnets keep the allow-list. false = the jumpbox reaches only the allow-listed sites."
         }
       }
     },

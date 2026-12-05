@@ -59,6 +59,9 @@ param firewallSku string = 'Basic'
 @minLength(1)
 param firewallAzureServiceTags string[]
 
+@description('Let the jumpbox subnets browse any website through the firewall (config: firewall.jumpboxInternetAccess).')
+param firewallJumpboxInternetAccess bool = true
+
 param jumpboxAdminUsername string = 'azureadmin'
 @secure()
 param jumpboxAdminPassword string = ''
@@ -197,6 +200,7 @@ module spokeFirewall '../network/firewall.bicep' = if (isNewSpoke && isStandalon
     // No hub means a gateway of its own in this spoke (snet-aigw, /24 #1): only it needs the managed Redis rule.
     gatewaySourceRanges: isShared ? [] : [ cidrSubnet(spokeSpace, 24, 1) ]
     allowedServiceTags: firewallAzureServiceTags
+    jumpboxInternetAccess: firewallJumpboxInternetAccess
     adminBrowsingSourceRanges: bool(features.?jumpbox ?? false) ? [ cidrSubnet(spokeSpace, 27, 38) ] : []
     logAnalyticsWorkspaceId: logAnalyticsWorkspaceId
   }

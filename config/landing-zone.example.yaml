@@ -125,6 +125,9 @@ firewall:
   # of traffic between two VNets that are only peered to the hub, so the reply finds its way back. auto = on for a
   # dedicated AI Gateway (its model calls need it). Set true if a jumpbox must reach another environment's spoke.
   snatPrivateTraffic: auto        # auto | true | false
+  # The jumpbox may browse any website (HTTP/HTTPS) to install tools and read documentation. Only the jumpbox subnets;
+  # the workloads keep the allow-list above. false = the jumpbox reaches only the allow-listed sites.
+  jumpboxInternetAccess: true
 
 # ---------------------------------------------------------------------------------------------------------------------
 # 4. ENVIRONMENTS

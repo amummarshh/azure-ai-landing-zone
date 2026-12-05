@@ -461,6 +461,8 @@ function Get-LandingZonePlan {
     $fw = [ordered]@{
         azureServiceTags   = @(Get-Value $cfg 'firewall.azureServiceTags' @('AzureCloud', 'AzureActiveDirectory', 'AzureFrontDoor.FirstParty') | Where-Object { $_ })
         snatPrivateTraffic = "$(Get-Value $cfg 'firewall.snatPrivateTraffic' 'auto')".ToLower()
+        # Jumpbox subnets may browse any website (HTTP/HTTPS); workloads keep the allow-list.
+        jumpboxInternetAccess = [bool](Get-Value $cfg 'firewall.jumpboxInternetAccess' $true)
     }
     # Checked here, not only in the pre-check: a typo must never silently become auto, and an empty list would only
     # fail deep inside the firewall deployment.

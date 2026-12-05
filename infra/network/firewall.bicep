@@ -67,6 +67,9 @@ param gatewaySourceRanges string[] = []
 @description('Jumpbox subnet ranges that may browse the Azure and Foundry portals. Workload subnets never get this access.')
 param adminBrowsingSourceRanges string[] = []
 
+@description('Let the jumpbox subnets browse any website on HTTP/HTTPS (config: firewall.jumpboxInternetAccess). The workload subnets keep their allow-list.')
+param jumpboxInternetAccess bool = true
+
 @description('Domains the jumpbox needs for the Azure portal, the Foundry portal, Microsoft sign-in and certificate checks.')
 param adminBrowsingFqdns string[] = [
   'ai.azure.com'
@@ -266,7 +269,7 @@ resource ruleCollectionGroup 'Microsoft.Network/firewallPolicies/ruleCollectionG
         action: {
           type: 'Allow'
         }
-        rules: [
+        rules: concat([
           {
             ruleType: 'ApplicationRule'
             name: 'azure-and-foundry-portals'
@@ -283,7 +286,28 @@ resource ruleCollectionGroup 'Microsoft.Network/firewallPolicies/ruleCollectionG
             sourceAddresses: adminBrowsingSourceRanges
             targetFqdns: adminBrowsingFqdns
           }
-        ]
+        ], jumpboxInternetAccess ? [
+          {
+            // Engineers on the jumpbox install tools and read documentation. Only the jumpbox subnets, only web
+            // traffic, and every call is still logged (AZFWApplicationRule). The workload subnets never get it.
+            ruleType: 'ApplicationRule'
+            name: 'jumpbox-web-browsing'
+            protocols: [
+              {
+                protocolType: 'Https'
+                port: 443
+              }
+              {
+                protocolType: 'Http'
+                port: 80
+              }
+            ]
+            sourceAddresses: adminBrowsingSourceRanges
+            targetFqdns: [
+              '*'
+            ]
+          }
+        ] : [])
       }
     ], empty(lateralRules) ? [] : [
       {

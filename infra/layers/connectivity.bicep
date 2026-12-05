@@ -20,6 +20,9 @@ param firewallSku string = 'Basic'
 @minLength(1)
 param firewallAzureServiceTags string[]
 
+@description('Let the jumpbox subnets browse any website through the firewall (config: firewall.jumpboxInternetAccess).')
+param firewallJumpboxInternetAccess bool = true
+
 @description('Translate the source address of traffic to private addresses (config: firewall.snatPrivateTraffic). Needed for a dedicated AI Gateway and for a jumpbox reaching other spokes.')
 param firewallSnatPrivateTraffic bool = false
 param bastionName string
@@ -105,6 +108,7 @@ module firewall '../network/firewall.bicep' = {
     sourceAddressRanges: concat(spokeAddressRanges, gatewayAddressRanges)
     gatewaySourceRanges: gatewayRedisSourceRanges
     allowedServiceTags: firewallAzureServiceTags
+    jumpboxInternetAccess: firewallJumpboxInternetAccess
     snatPrivateTraffic: firewallSnatPrivateTraffic
     adminBrowsingSourceRanges: jumpboxSubnetRanges
     lateralRules: lateralRules
