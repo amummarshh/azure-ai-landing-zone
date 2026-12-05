@@ -146,7 +146,8 @@ module identities '../core/identities.bicep' = {
   name: 'identities-${suffix}'
   scope: rgOps
   params: {
-    namePrefix: names.vnetName
+    // id-<workload>-<env>-<region>-workload; older environments keep their VNet-based names (scripts/lib/Layers.ps1).
+    namePrefix: string(names.?identityPrefix ?? names.vnetName)
     location: location
     tags: envTags
   }

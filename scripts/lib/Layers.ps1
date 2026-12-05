@@ -416,6 +416,12 @@ function Get-EnvironmentParameters($Plan, $Environment, $State, $Deployer) {
     if (-not $runtime.Count -or ($Deployer.type -eq 'ServicePrincipal' -and $Deployer.id -notin @($runtime | ForEach-Object { $_.objectId }))) {
         $runtime += @{ objectId = $Deployer.id; type = $Deployer.type }
     }
+    # Managed identities are named id-<workload>-<env>-<region>-workload (and -aigw-backend). Environments deployed
+    # before that used the VNet name (id-vnet-<...>-workload); keep it there, because a new name would create new
+    # identities and leave the existing role assignments on the old ones.
+    $identityPrefix = $e.base
+    $legacy = & az identity show -g $e.opsRg -n "id-$($e.vnetName)-workload" --subscription $e.subscriptionId --query id -o tsv --only-show-errors 2>$null
+    if ($LASTEXITCODE -eq 0 -and $legacy) { $identityPrefix = $e.vnetName }
     $gatewayParam = [ordered]@{ placement = $g.placement; shared = [bool]$g.shared }
     if ($g.shared) {
         if (-not $platform) { throw 'The platform layer has no outputs yet. Deploy it first (-Layer platform).' }
@@ -438,6 +444,7 @@ function Get-EnvironmentParameters($Plan, $Environment, $State, $Deployer) {
             gatewayRg     = $e.gatewayResourceGroup
             gatewayName   = $e.gatewayName
             vnetName      = $e.vnetName
+            identityPrefix = $identityPrefix
             hubLinkName   = $e.hubLinkName
             modelsAccount = $e.modelsAccount
             agentsAccount = $e.agentsAccount
