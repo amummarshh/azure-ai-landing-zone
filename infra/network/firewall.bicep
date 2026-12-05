@@ -289,9 +289,11 @@ resource ruleCollectionGroup 'Microsoft.Network/firewallPolicies/ruleCollectionG
       {
         // East-west traffic that crosses the hub: the jumpbox reaching every spoke, and a shared AI Gateway reaching
         // each environment's Foundry private endpoint.
+        // Priorities follow the order Azure Firewall really processes rules in (network before application), or the
+        // portal reports "Invalid rule priority": network collections 100-199, application collections 200 and up.
         ruleCollectionType: 'FirewallPolicyFilterRuleCollection'
         name: 'east-west'
-        priority: 400
+        priority: 150
         action: {
           type: 'Allow'
         }
