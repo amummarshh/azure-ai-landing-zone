@@ -507,6 +507,7 @@ function Get-InsightsParameters($Plan, $State) {
         actionGroupId           = $State.monitoring.actionGroupId
         gatewaySubnetRanges     = @($gatewayRanges)
         modelsAccountIds        = $models
+        alertPrefix             = $Plan.workload
         foundryAccounts         = $foundry
         deployDashboard         = [bool]$Plan.monitoring.dashboard
         dashboardName           = $Plan.monitoring.dashboardName

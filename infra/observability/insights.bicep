@@ -7,6 +7,9 @@ param gatewayAppInsightsId string
 param actionGroupId string
 param gatewaySubnetRanges string[] = []
 param modelsAccountIds string[] = []
+
+@description('Start of every alert name: the workload (scripts/lib/Layers.ps1), so two landing zones never share alert names.')
+param alertPrefix string = 'ailz'
 param tags object = {}
 
 var workbooks = [
@@ -43,7 +46,7 @@ resource workbookResources 'Microsoft.Insights/workbooks@2023-06-01' = [for w in
 // ---- Alerts ------------------------------------------------------------------------------------------------------
 
 resource firewallDenies 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = if (!empty(gatewaySubnetRanges)) {
-  name: 'ailz-firewall-denies-ai-gateway'
+  name: '${alertPrefix}-firewall-denies-ai-gateway'
   location: location
   tags: tags
   properties: {
@@ -84,7 +87,7 @@ resource firewallDenies 'Microsoft.Insights/scheduledQueryRules@2023-03-15-previ
 }
 
 resource gatewayRejections 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'ailz-ai-gateway-rejections'
+  name: '${alertPrefix}-ai-gateway-rejections'
   location: location
   tags: tags
   properties: {
@@ -121,7 +124,7 @@ resource gatewayRejections 'Microsoft.Insights/scheduledQueryRules@2023-03-15-pr
 }
 
 resource throttling 'Microsoft.Insights/metricAlerts@2018-03-01' = [for (id, i) in modelsAccountIds: {
-  name: 'ailz-foundry-throttling-${last(split(id, '/'))}'
+  name: '${alertPrefix}-foundry-throttling-${last(split(id, '/'))}'
   location: 'global'
   tags: tags
   properties: {
@@ -157,7 +160,7 @@ resource throttling 'Microsoft.Insights/metricAlerts@2018-03-01' = [for (id, i) 
 }]
 
 resource serverErrors 'Microsoft.Insights/metricAlerts@2018-03-01' = [for (id, i) in modelsAccountIds: {
-  name: 'ailz-foundry-server-errors-${last(split(id, '/'))}'
+  name: '${alertPrefix}-foundry-server-errors-${last(split(id, '/'))}'
   location: 'global'
   tags: tags
   properties: {
@@ -190,7 +193,7 @@ resource serverErrors 'Microsoft.Insights/metricAlerts@2018-03-01' = [for (id, i
 }]
 
 resource availability 'Microsoft.Insights/metricAlerts@2018-03-01' = [for (id, i) in modelsAccountIds: {
-  name: 'ailz-foundry-availability-${last(split(id, '/'))}'
+  name: '${alertPrefix}-foundry-availability-${last(split(id, '/'))}'
   location: 'global'
   tags: tags
   properties: {

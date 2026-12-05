@@ -20,6 +20,9 @@ param gatewaySubnetRanges string[] = []
 @description('Resource IDs of every environment\'s models Foundry account.')
 param modelsAccountIds string[] = []
 
+@description('Start of every alert name (the workload).')
+param alertPrefix string = 'ailz'
+
 @description('Foundry accounts per environment, for the dashboard: [{ environment, models, agents }].')
 param foundryAccounts array = []
 
@@ -38,6 +41,7 @@ module content '../observability/insights.bicep' = {
   name: 'insights-content'
   scope: rg
   params: {
+    alertPrefix: alertPrefix
     location: location
     logAnalyticsWorkspaceId: logAnalyticsWorkspaceId
     gatewayAppInsightsId: gatewayAppInsightsId
