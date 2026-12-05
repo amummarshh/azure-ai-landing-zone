@@ -2,9 +2,9 @@
 # offered in its region, allowed for the subscription, within quota, and is its global name free? Dot-source after
 # common.ps1 and lib/Config.ps1. Every function only reads from Azure.
 #
-# What Azure doesn't expose in advance can't be checked here: momentary regional capacity (for example AI Search
-# "InsufficientResourcesAvailable"). Deploy-LandingZone.ps1 explains those failures when they happen (lib/Layers.ps1,
-# Show-DeploymentFailures).
+# AI Search capacity has no API: Test-SearchCapacity finds it by creating a temporary service, then deleting it. That is
+# the only function here that creates anything. If capacity runs out between the pre-check and the deployment,
+# Deploy-LandingZone.ps1 explains the failure (lib/Layers.ps1, Show-DeploymentFailures).
 
 Set-StrictMode -Version Latest
 
@@ -138,4 +138,85 @@ function Get-PublicIpHeadroom([string]$SubscriptionId, [string]$Region) {
     $u = @(Invoke-AzCli network list-usages -l $Region --subscription $SubscriptionId --query "[?name.value=='PublicIPAddresses'].{c:currentValue, l:limit}" -AllowFailure)
     if (-not $u -or -not $u[0]) { return $null }
     return [int]$u[0].l - [int]$u[0].c
+}
+
+function Test-Interactive {
+    # Someone at the keyboard who can confirm an alternative. Pipelines (Azure DevOps, GitHub Actions) never are.
+    if ($env:TF_BUILD -or $env:GITHUB_ACTIONS -or $env:CI) { return $false }
+    return [Environment]::UserInteractive -and -not [Console]::IsInputRedirected
+}
+
+function Get-CandidateRegions([string]$Current, [string]$EnvironmentRegion, [string[]]$Alternatives) {
+    # Regions to try for a resource that may live outside the environment's region (AI Search, Cosmos DB): the configured
+    # one first, then the environment's, then data.alternativeRegions (or the nearest regions when that is empty).
+    $alt = if (@($Alternatives | Where-Object { $_ }).Count) { $Alternatives } else { Get-NearbyRegions $EnvironmentRegion }
+    return @(@($Current, $EnvironmentRegion) + @($alt) | Where-Object { $_ } | ForEach-Object { ConvertTo-RegionName $_ } | Select-Object -Unique)
+}
+
+function Get-ExistingResourceLocation([string]$SubscriptionId, [string]$ResourceGroup, [string]$Type, [string]$Name) {
+    # Region of a resource this landing zone already deployed, or $null. Its region can't change after creation.
+    $loc = Invoke-AzCli resource show --ids "/subscriptions/$SubscriptionId/resourceGroups/$ResourceGroup/providers/$Type/$Name" --query location -AllowFailure
+    if ($loc) { return ConvertTo-RegionName "$loc" }
+    return $null
+}
+
+$script:ProbeCacheHours = 12
+function Get-ProbeCachePath { return Join-Path $PSScriptRoot '../../.generated/capacity-tests.json' }
+
+function Remove-CapacityProbeGroups([string]$SubscriptionId, [string]$Workload) {
+    # Test resource groups an interrupted pre-check left behind (tag ailz-capacity-probe=<workload>).
+    $groups = @(Invoke-AzCli group list --subscription $SubscriptionId --tag "ailz-capacity-probe=$Workload" --query '[].name' -AllowFailure | Where-Object { $_ })
+    foreach ($g in $groups) { & az group delete -n $g --subscription $SubscriptionId --yes --no-wait --only-show-errors 2>$null | Out-Null }
+    return $groups.Count
+}
+
+function Test-SearchCapacity([string]$SubscriptionId, [string]$Region, [string]$Sku, [string]$Workload) {
+    # Does the region have AI Search capacity for this SKU? Creates a temporary service (1 replica, 1 partition, no
+    # public access) in its own resource group; Azure accepts or refuses it within seconds. Then deletes the group. Costs a
+    # few cents; takes about 3 minutes. A success is remembered for 12 hours in .generated/capacity-tests.json.
+    # Returns [pscustomobject]@{ ok = $true / $false (no capacity) / $null (couldn't test); detail = '...' }.
+    $region = ConvertTo-RegionName $Region
+    $key = "$SubscriptionId|$region|$Sku"
+    $cachePath = Get-ProbeCachePath
+    $cache = @{}
+    if (Test-Path $cachePath) { try { $cache = Get-Content $cachePath -Raw | ConvertFrom-Json -AsHashtable } catch { $cache = @{} } }
+    if ($cache.ContainsKey($key) -and ((Get-Date) - [datetime]$cache[$key]).TotalHours -lt $script:ProbeCacheHours) {
+        return [pscustomobject]@{ ok = $true; detail = "has capacity (tested $([datetime]$cache[$key]); kept for $($script:ProbeCacheHours) hours)" }
+    }
+
+    $rand = -join ((1..6) | ForEach-Object { 'abcdefghijklmnopqrstuvwxyz0123456789'[(Get-Random -Maximum 36)] })
+    $rg = "rg-$Workload-capacity-test-$rand"
+    $name = "srchtest$Workload$rand"
+    Write-Host "    ..  Testing AI Search ($Sku) capacity in ${region}: creating a temporary service $name, deleted right after (about 3 min)"
+    try {
+        $out = & az group create -n $rg -l $region --subscription $SubscriptionId --tags "ailz-capacity-probe=$Workload" --only-show-errors -o none 2>&1
+        if ($LASTEXITCODE -ne 0) { return [pscustomobject]@{ ok = $null; detail = "could not create the test resource group: $((($out | Out-String).Trim() -split "`n")[0])" } }
+        $out = & az search service create -n $name -g $rg -l $region --sku $Sku --partition-count 1 --replica-count 1 `
+            --public-network-access disabled --subscription $SubscriptionId --no-wait --only-show-errors -o none 2>&1
+        if ($LASTEXITCODE -ne 0) {
+            $msg = ($out | Out-String).Trim()
+            if ($msg -match 'InsufficientResourcesAvailable|out of the resources|capacity') { return [pscustomobject]@{ ok = $false; detail = 'no capacity (InsufficientResourcesAvailable)' } }
+            return [pscustomobject]@{ ok = $null; detail = ($msg -split "`n")[0] }
+        }
+        # Azure refuses the create request itself when the region has no capacity (seen: InsufficientResourcesAvailable
+        # at once). Once accepted, capacity is allocated; a full Standard provisioning can take 20 minutes, so don't wait
+        # for it: watch 2 minutes for an early failure, then count it as capacity.
+        $started = Get-Date
+        while (((Get-Date) - $started).TotalSeconds -lt 120) {
+            Start-Sleep -Seconds 20
+            $st = Invoke-AzCli search service show -n $name -g $rg --subscription $SubscriptionId --query '{p:provisioningState, d:statusDetails}' -AllowFailure
+            $state = "$(Get-Prop $st 'p')"
+            if ($state -eq 'failed') {
+                return [pscustomobject]@{ ok = $false; detail = "no capacity (the test service failed: $("$(Get-Prop $st 'd')".Trim()))" }
+            }
+            if ($state -eq 'succeeded') { break }
+        }
+        $cache[$key] = (Get-Date).ToString('o')
+        New-Item -ItemType Directory -Force -Path (Split-Path $cachePath) | Out-Null
+        $cache | ConvertTo-Json | Set-Content -Path $cachePath -Encoding utf8NoBOM
+        return [pscustomobject]@{ ok = $true; detail = 'has capacity (Azure accepted a test service; deleted again)' }
+    } finally {
+        # Deleting the group deletes the test service. --no-wait: the pre-check doesn't wait for it.
+        & az group delete -n $rg --subscription $SubscriptionId --yes --no-wait --only-show-errors 2>$null | Out-Null
+    }
 }

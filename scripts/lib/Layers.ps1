@@ -197,7 +197,9 @@ function Get-FailureHint($Failure) {
     # (When its resource group is gone, Azure can't return the inner operation, so recognise the module.)
     $isSearch = $t -like 'Microsoft.Search/*' -or ($t -eq 'Microsoft.Resources/deployments' -and "$($Failure.name)" -like 'agent-data-*')
     if ($c -eq 'InsufficientResourcesAvailable' -and $isSearch) {
-        return @{ permanent = $true; hint = 'AI Search has no capacity in that region right now. Set environments.<env>.data.searchLocation to a nearby region (for example eastus, centralus or westus3) and deploy again. The private endpoint stays in the spoke.' } }
+        return @{ permanent = $true; hint = 'AI Search has no capacity in that region right now. Run the pre-check: it tests AI Search capacity in nearby regions and, when you confirm one, sets environments.<env>.data.searchLocation. Then deploy again. The private endpoint stays in the spoke.' } }
+    if ($t -like 'Microsoft.DocumentDB/*' -and ($c -eq 'ServiceUnavailable' -or $m -match 'high demand')) {
+        return @{ permanent = $true; hint = 'Cosmos DB has no capacity for new accounts in that region right now. Run the pre-check: it offers regions where your subscription may create Cosmos DB and, when you confirm one, sets environments.<env>.data.cosmosLocation. Then deploy again.' } }
     if ($c -in 'InsufficientResourcesAvailable', 'ZonalAllocationFailed', 'AllocationFailed', 'OverconstrainedAllocationRequest') {
         return @{ permanent = $true; hint = 'The region has no capacity for this resource right now. Try again later, or use another region (or VM size) for it.' } }
     if ($c -in 'SkuNotAvailable', 'NotAvailableForSubscription') {
@@ -469,6 +471,7 @@ function Get-EnvironmentParameters($Plan, $Environment, $State, $Deployer) {
         runtimePrincipals    = $runtime
         searchSku            = $e.searchSku
         searchLocation       = "$($e.searchLocation)"
+        cosmosLocation       = "$($e.cosmosLocation)"
         jumpboxAdminUsername = $e.jumpboxAdminUsername
         jumpboxVmSize        = $e.jumpboxVmSize
         firewallAzureServiceTags = @($Plan.firewall.azureServiceTags)

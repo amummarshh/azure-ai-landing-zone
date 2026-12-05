@@ -83,7 +83,9 @@
           "type": "object",
           "properties": {
             "searchSku": { "enum": ["basic", "standard"] },
-            "searchLocation": { "type": "string" }
+            "searchLocation": { "type": "string", "description": "AI Search region; empty = the environment region. The pre-check tests capacity and offers alternatives." },
+            "cosmosLocation": { "type": "string", "description": "Cosmos DB region; empty = the environment region. The pre-check checks region access and offers alternatives." },
+            "alternativeRegions": { "type": "array", "items": { "type": "string" }, "description": "Regions the pre-check may offer, in order, when AI Search or Cosmos DB has no capacity. Empty = the nearest regions." }
           }
         },
         "governance": {

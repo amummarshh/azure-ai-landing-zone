@@ -23,6 +23,9 @@ param tags object = {}
 @description('Region for AI Search. Defaults to the landing zone region. Use a nearby region when the main one is out of Search capacity (InsufficientResourcesAvailable); the private endpoint stays in the spoke.')
 param searchLocation string = location
 
+@description('Region for Cosmos DB. Defaults to the landing zone region. Use another region when Cosmos DB does not allow new accounts in the main one for this subscription; the private endpoint stays in the spoke.')
+param cosmosLocation string = location
+
 @description('AI Search SKU. basic is enough for dev; use standard in production.')
 @allowed([
   'basic'
@@ -40,7 +43,7 @@ param storageSku string = 'Standard_LRS'
 resource cosmos 'Microsoft.DocumentDB/databaseAccounts@2025-04-15' = {
   // Global names: the prefix is shortened, never the unique suffix (Cosmos DB max 44, Search max 60, Storage max 24).
   name: 'cosmos-${take(namePrefix, 44 - 8 - length(uniqueSuffix))}-${uniqueSuffix}'
-  location: location
+  location: cosmosLocation
   tags: tags
   kind: 'GlobalDocumentDB'
   properties: {
@@ -50,7 +53,7 @@ resource cosmos 'Microsoft.DocumentDB/databaseAccounts@2025-04-15' = {
     }
     locations: [
       {
-        locationName: location
+        locationName: cosmosLocation
         failoverPriority: 0
         isZoneRedundant: false
       }

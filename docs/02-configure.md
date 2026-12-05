@@ -368,13 +368,23 @@ For each enabled environment, answer the following.
 #### Data services
 
 - **`searchSku`**: `basic` (dev, test) or `standard` (production).
-- **`searchLocation`**: leave empty for the environment's region. Set another region (for example `eastus`) when the
-  main region is out of AI Search capacity.
+- **`searchLocation`**: AI Search region. Leave empty for the environment's region.
+- **`cosmosLocation`**: Cosmos DB region. Leave empty for the environment's region.
+- **`alternativeRegions`**: regions the pre-check may offer, in order, when AI Search or Cosmos DB has no capacity in
+  its region. Leave empty for the regions nearest the environment's.
+
+You rarely set the two locations by hand: the pre-check tests AI Search capacity and Cosmos DB access, and when the
+region has none it offers the next region and, once you confirm, writes it here (see
+[the pre-check](03-precheck.md#when-something-has-no-capacity)). Only these data services can live in another region:
+the Foundry account, the jumpbox and the spoke stay in the environment's region. Their private endpoints stay in the
+spoke, so traffic stays private. A region can't change after the service is created.
 
 ```yaml
     data:
       searchSku: basic
-      searchLocation: ""
+      searchLocation: ""                       # set by the pre-check when you confirm another region
+      cosmosLocation: ""
+      alternativeRegions: [eastus, centralus]  # optional; empty = nearest regions
 ```
 
 #### Limits and budget

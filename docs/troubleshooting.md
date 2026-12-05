@@ -5,7 +5,8 @@ Every entry below happened during real deployments of this landing zone.
 | Symptom | Cause | Fix |
 |---|---|---|
 | `SkuNotAvailable` for the jumpbox | The VM size has no capacity for your subscription in that region | Pick another `jumpbox.vmSize` or region. The pre-check catches it |
-| `InsufficientResourcesAvailable` on `srch-*` | AI Search has no capacity in the region at the moment | Set `data.searchLocation` to a nearby region; the private endpoint stays in the spoke |
+| `InsufficientResourcesAvailable` on `srch-*` | AI Search has no capacity in the region at the moment | Run the pre-check: it tests capacity in nearby regions and sets `data.searchLocation` when you confirm one. The private endpoint stays in the spoke |
+| `ServiceUnavailable` / "high demand" on `cosmos-*` | Cosmos DB doesn't take new accounts in the region at the moment | Run the pre-check: it offers regions that allow it and sets `data.cosmosLocation` when you confirm one |
 | `InsufficientQuota` on a model deployment | Not enough free capacity | Lower `capacity`, or request quota. Environments in the same subscription and region share quota |
 | **Token limits never return 429** (cost limits work) | The gateway's token counters live in a managed Redis on **TCP 6380**, and the firewall blocks it | Allow TCP 6380 to `AzureCloud` from the gateway subnet (rule `aigw-managed-redis`). Look for denies from the gateway subnet in the Network workbook |
 | The Foundry portal doesn't load on the jumpbox | The portal website and sign-in are public sites reached through the firewall | Allow the jumpbox subnet to the portal FQDNs (rule `jumpbox-portal-browsing`) |

@@ -292,12 +292,20 @@ Configuration checks passed (Azure checks skipped).
 
 ==> Deployable resources: regions, subscription access, zones, names, quota
     OK  Hub rg-hub-eus2: firewall and Bastion offered in eastus2, zones available, 995 public IPs free
-    OK  Environment dev: every resource is offered and allowed in its region; names are free or already this landing zone's; quota is enough
-    ..  Environment dev: AI Search capacity in eastus is only known when it is created. If the deployment reports InsufficientResourcesAvailable, set environments.dev.data.searchLocation to a nearby region (eastus2, centralus, northcentralus).
-    OK  Environment prod: every resource is offered and allowed in its region; names are free or already this landing zone's; quota is enough
+    OK  Environment dev: Foundry, Storage, Key Vault and Agent Service are offered in eastus2; names are free or already this landing zone's
+    OK  Environment dev (Cosmos DB) in eastus2: new Cosmos DB accounts are allowed for this subscription
+    ..  Testing AI Search (basic) capacity in eastus: creating a temporary service srchtestailzk3m9qa, deleted right after (about 3 min)
+    OK  Environment dev (AI Search) in eastus: has capacity (Azure accepted a test service; deleted again)
+    OK  Environment prod: Foundry, Storage, Key Vault and Agent Service are offered in eastus2; names are free or already this landing zone's
+    OK  Environment prod (Cosmos DB) in eastus2: new Cosmos DB accounts are allowed for this subscription
+    OK  Environment prod (AI Search) in eastus: has capacity (tested 12/05/2026 10:14:02; kept for 12 hours)
 
 Pre-check PASSED. Next: ./scripts/Deploy-LandingZone.ps1 -Config <file> -WhatIf
 ```
+
+When AI Search, Cosmos DB, the jumpbox size or model quota has no capacity, the pre-check offers alternatives and asks
+you to confirm (`y` saves it to the configuration file, `n` tries the next one). See
+[When something has no capacity](03-precheck.md#when-something-has-no-capacity).
 
 **Must end with** `Pre-check PASSED`. A failure looks like this; fix the file and run again:
 
@@ -311,17 +319,17 @@ Pre-check FAILED: 1 error(s) to fix before deploying.
 |---|---|
 | `These variables are used by the configuration but not set: ...` | Fill them in `config/landing-zone.env` |
 | `Address overlap: ...` | Change one `addressSpace` |
-| `... needs N, only M free in <region>` | Lower `capacity` in `foundry.models`, or request quota |
-| `VM size ... is restricted` | Change `jumpbox.vmSize` or the region |
+| `... no alternative was accepted (...). Don't deploy yet: ...` | Nothing with capacity was confirmed: follow the advice printed (request quota or capacity), or add regions to `data.alternativeRegions`, then run again |
+| `... works (...): set ... in <file>, or run the pre-check in a terminal to confirm it` | Non-interactive run (pipeline): set the printed value, or run the pre-check yourself to confirm it |
+| `... is already deployed in <region> and can't move` | Set `searchLocation` / `cosmosLocation` back to the region shown |
 | `you need Owner, or Contributor plus ...` | Get the role on that subscription |
 | `Private DNS zones missing in ...` | Existing hub: create the listed `privatelink.*` zones |
 | `aiGateway.inboundPrivateEndpoint is not supported yet` | Set it to `false` |
-| `... is not offered in <region> for this subscription. Nearby regions that offer it: ...` | Use one of the listed regions for that environment (AI Search: `data.searchLocation`) |
-| `Cosmos DB doesn't allow new accounts in <region> for this subscription` | Use one of the listed regions, or ask Azure support for access |
+| `... is not offered in <region> for this subscription. Nearby regions that offer it: ...` | Use one of the listed regions for that environment |
 | `the name ... is already taken` | Global name used elsewhere in Azure: change `resourceGroups.ai` (it drives the names) |
 | `Foundry account ... is soft-deleted and blocks the name. Purge it: az cognitiveservices account purge ...` | Run the printed command |
 | `Key Vault ... is soft-deleted with purge protection` | Azure keeps the name until the date shown: change `resourceGroups.ai` |
-| `not enough vCPU quota for the jumpbox` / `only N public IP addresses left` | Request a quota increase, or pick another size |
+| `only N public IP addresses left` | Request a quota increase |
 | `hub.mode new: ... already exists and belongs to landing zone '...'` | Give this landing zone its own hub names, or use `hub.mode: existing` |
 
 ### Step 7: preview (what-if)

@@ -52,6 +52,7 @@ param runtimePrincipals array = []
 
 param searchSku string = 'basic'
 param searchLocation string = location
+param cosmosLocation string = location
 param firewallSku string = 'Basic'
 
 @description('Service tags the spoke may reach on TCP 443 through its own firewall (standalone spokes; config: firewall.azureServiceTags).')
@@ -336,6 +337,7 @@ module agentData '../data/agent-standard-setup.bicep' = {
     tags: envTags
     searchSku: searchSku
     searchLocation: searchLocation
+    cosmosLocation: cosmosLocation
     storageSku: environmentName == 'prod' ? 'Standard_ZRS' : 'Standard_LRS'
   }
 }

@@ -166,7 +166,9 @@ environments:
         embeddings: { deploymentName: text-embedding-3-large, modelName: text-embedding-3-large, modelVersion: "1",          skuName: GlobalStandard,   capacity: 50 }
     data:
       searchSku: basic            # basic | standard
-      searchLocation: eastus      # AI Search region (East US 2 was out of Search capacity); empty = environment region
+      searchLocation: eastus      # AI Search region; empty = environment region. The pre-check tests capacity and offers alternatives
+      cosmosLocation: ""          # Cosmos DB region; empty = environment region. The pre-check checks access and offers alternatives
+      alternativeRegions: []      # regions the pre-check may offer, in order; empty = the nearest regions
     governance:                   # per caller, on this environment's aliases and models
       tokensPerMinutePerCaller: 20000
       tokensPerDayPerCaller: 1000000

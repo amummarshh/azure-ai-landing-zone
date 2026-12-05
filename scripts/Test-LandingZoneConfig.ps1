@@ -8,14 +8,31 @@ Nothing is created or changed. Ends with PASS, or a list of what to fix.
   Existing       existing hub, DNS zone resource group and spoke VNets/subnets exist; delegations
   Access         you can deploy and assign roles in every subscription the file names
   Region         AI Gateway is offered; VM capacity for the jumpbox; model quota per environment
+  Resources      every deployable resource: offered, allowed, names free, quota, and capacity
   Firewall       for an existing hub: the rules the AI Gateway and the spokes need
+
+When something has no capacity or quota (AI Search, Cosmos DB, the jumpbox size, model quota), the pre-check looks for
+alternatives in order (other regions, sizes, deployment types or capacity) and asks you to confirm each one it finds.
+A confirmed alternative is written to the configuration file. If you decline them all, the pre-check fails and says how
+to request capacity. AI Search capacity can only be found by creating a service: the pre-check creates a temporary one
+and deletes it (a few cents, about 3 minutes per region; skipped once AI Search is deployed).
+
+Nothing else is created or changed.
+
+.PARAMETER NonInteractive
+Don't ask: report the first alternative found as an error with the value to set (pipelines are always non-interactive).
+
+.PARAMETER SkipCapacityTest
+Don't create the temporary AI Search service.
 
 .EXAMPLE
 ./scripts/Test-LandingZoneConfig.ps1 -Config config/landing-zone.yaml
 #>
 param(
     [string]$Config = "$PSScriptRoot/../config/landing-zone.yaml",
-    [switch]$SkipAzureChecks
+    [switch]$SkipAzureChecks,
+    [switch]$NonInteractive,
+    [switch]$SkipCapacityTest
 )
 . "$PSScriptRoot/common.ps1"
 . "$PSScriptRoot/lib/Config.ps1"
@@ -27,6 +44,47 @@ $warnings = [System.Collections.Generic.List[string]]::new()
 function Add-Error([string]$m) { $script:errors.Add($m); Write-Host "    XX  $m" -ForegroundColor Red }
 function Add-Warning([string]$m) { $script:warnings.Add($m); Write-Warn $m }
 function Test-Guid([string]$v) { return $v -match '^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$' }
+$interactive = -not $NonInteractive -and (Test-Interactive)
+
+function Resolve-Alternative {
+    <#
+    The configured value failed ($Problem). Try each option in order; for each one that works, ask to use it. A yes
+    writes it to the configuration file and returns the option. When every option fails or is declined, add an error
+    with $Advice (how to get capacity) and return $null. Non-interactive: report the first working option as an error.
+    Option: @{ name = 'centralus'; check = { param($o) @{ ok = $true/$false/$null; detail = '...' } }; save = @(@{ keys = @(...); value = '...' }) }
+    check gets the option itself (scriptblocks see variables when they run, not when they were made).
+    #>
+    param([string]$Label, [string]$Problem, [object[]]$Options, [string]$Advice)
+    Write-Warn "${Label}: $Problem. Looking for an alternative."
+    $declined = @(); $failed = @()
+    foreach ($o in $Options) {
+        $r = & $o.check $o
+        if ($r.ok -ne $true) {
+            $failed += "$($o.name) ($($r.detail))"
+            Write-Host "    ..  $($o.name): $($r.detail)"
+            continue
+        }
+        $saves = ($o.save | ForEach-Object { "$($_.keys -join '.') = $($_.value)" }) -join '; '
+        if (-not $interactive) {
+            Add-Error "${Label}: $Problem. $($o.name) works ($($r.detail)): set $saves in $Config, or run the pre-check in a terminal to confirm it."
+            return $null
+        }
+        Write-Host "    ->  $($o.name): $($r.detail)" -ForegroundColor Cyan
+        $answer = Read-Host "        Use it? This sets $saves in $Config. [y] yes / [n] no, look for another"
+        if ($answer -match '^\s*y(es)?\s*$') {
+            try { foreach ($item in $o.save) { Write-Ok "Saved: $(Set-ConfigValue -Path $Config -Keys $item.keys -Value $item.value)" } }
+            catch { Add-Error "${Label}: you chose $($o.name), but it couldn't be saved: $($_.Exception.Message) Set $saves yourself and run the pre-check again."; return $null }
+            return $o
+        }
+        $declined += $o.name
+    }
+    $tried = @()
+    if ($failed.Count) { $tried += "not available: $($failed -join ', ')" }
+    if ($declined.Count) { $tried += "declined: $($declined -join ', ')" }
+    if (-not $Options.Count) { $tried += 'no alternative to try' }
+    Add-Error "${Label}: $Problem, and no alternative was accepted ($($tried -join '; ')). Don't deploy yet: $Advice"
+    return $null
+}
 
 Write-Step "Configuration: $Config"
 try { $plan = Get-LandingZonePlan -Path $Config } catch { Add-Error $_.Exception.Message; exit 1 }
@@ -201,35 +259,97 @@ $gwNorm = @($gwRegions | ForEach-Object { ($_ -replace ' ', '').ToLower() })
 foreach ($r in $regions) {
     if ($gwNorm -contains $r.ToLower()) { Write-Ok "AI Gateway is offered in $r" } else { Add-Error "AI Gateway is not offered in $r." }
 }
+$modelSlots = 'primary', 'failover', 'embeddings'
+$skuMeaning = @{ GlobalStandard = 'processed in any Azure region'; DataZoneStandard = 'processed within the data zone, for example the US or the EU' }
+function Get-ModelKey($Model) { return "OpenAI.$($Model.skuName).$($Model.modelName)" }
+function Get-ModelNeed([object[]]$Envs, [string]$Key) {
+    # Capacity the landing zone asks for under one quota key, across the environments that share the quota.
+    $n = 0
+    foreach ($o in $Envs) { foreach ($slot in $modelSlots) { if ((Get-ModelKey $o.models[$slot]) -eq $Key) { $n += [int]$o.models[$slot].capacity } } }
+    return $n
+}
+$ownModelUse = @{}   # per subscription|region: capacity this landing zone's own deployments already use, per quota key
+function Get-ModelFree($Usage, [string]$Key, [object[]]$Envs) {
+    # Free quota for a key, counting this landing zone's own deployments as free (a rerun redeploys them). $null: no quota entry.
+    $row = @($Usage) | Where-Object { $_ -and $_.name.value -eq $Key } | Select-Object -First 1
+    if (-not $row) { return $null }
+    $own = 0
+    foreach ($o in $Envs) {
+        $cacheKey = "$($o.subscriptionId)|$($o.modelsAccount)"
+        if (-not $ownModelUse.ContainsKey($cacheKey)) {
+            $ownModelUse[$cacheKey] = @(Invoke-AzCli cognitiveservices account deployment list -g $o.aiRg -n $o.modelsAccount --subscription $o.subscriptionId `
+                    --query '[].{sku:sku.name, model:properties.model.name, cap:sku.capacity}' -AllowFailure | Where-Object { $_ })
+        }
+        foreach ($d in $ownModelUse[$cacheKey]) { if ("OpenAI.$($d.sku).$($d.model)" -eq $Key) { $own += [int]$d.cap } }
+    }
+    return [double]$row.limit - [double]$row.currentValue + $own
+}
+function Test-JumpboxSize($Environment, [string]$Size) {
+    $sku = Invoke-AzCli vm list-skus -l $Environment.region --size $Size --resource-type virtualMachines --subscription $Environment.subscriptionId --query "[?name=='$Size'] | [0]" -AllowFailure
+    if (-not $sku) { return @{ ok = $false; detail = "not offered in $($Environment.region) for this subscription" } }
+    if ($sku.restrictions) { return @{ ok = $false; detail = "restricted in $($Environment.region) ($($sku.restrictions[0].reasonCode))" } }
+    $h = Get-VmFamilyHeadroom $Environment.subscriptionId $Environment.region $Size
+    if ($h -and ($h.familyFree -lt $h.vcpus -or $h.totalFree -lt $h.vcpus)) {
+        return @{ ok = $false; detail = "not enough vCPU quota ($($h.vcpus) needed: $($h.familyFree) free in $($h.family), $($h.totalFree) in the region)" }
+    }
+    return @{ ok = $true; detail = "available$(if ($h) { ", $($h.familyFree) vCPUs free in $($h.family)" })" }
+}
+
 foreach ($e in $plan.environments) {
     $usage = Invoke-AzCli cognitiveservices usage list -l $e.region --subscription $e.subscriptionId -AllowFailure
-    $need = @{}
-    foreach ($m in 'primary', 'failover', 'embeddings') {
-        $model = $e.models[$m]
-        $key = "OpenAI.$($model.skuName).$($model.modelName)"
-        $need[$key] = [int]$(if ($need.ContainsKey($key)) { $need[$key] } else { 0 }) + [int]$model.capacity
-    }
     # Environments in the same subscription and region share quota.
     $same = @($plan.environments | Where-Object { $_.subscriptionId -eq $e.subscriptionId -and $_.region -eq $e.region })
-    foreach ($key in $need.Keys) {
-        $total = 0
-        foreach ($o in $same) { foreach ($m in 'primary', 'failover', 'embeddings') { if ("OpenAI.$($o.models[$m].skuName).$($o.models[$m].modelName)" -eq $key) { $total += [int]$o.models[$m].capacity } } }
-        $row = $usage | Where-Object { $_.name.value -eq $key }
-        if (-not $row) { Add-Error "$($e.name): no quota entry $key in $($e.region)."; continue }
-        $free = [double]$row.limit - [double]$row.currentValue
-        if ($free -ge $total) { Write-Ok "$($e.name): $key needs $total (all environments in this subscription and region), $free free" }
-        else { Add-Error "$($e.name): $key needs $total, only $free free in $($e.region). Lower capacity or request quota." }
+    foreach ($key in @($modelSlots | ForEach-Object { Get-ModelKey $e.models[$_] } | Select-Object -Unique)) {
+        $total = Get-ModelNeed $same $key
+        $free = Get-ModelFree $usage $key $same
+        if ($null -ne $free -and $free -ge $total) { Write-Ok "$($e.name): $key needs $total (all environments in this subscription and region), $free free"; continue }
+
+        # Short: offer the other deployment type, then a lower capacity.
+        $slots = @($modelSlots | Where-Object { (Get-ModelKey $e.models[$_]) -eq $key })
+        $model = $e.models[$slots[0]]
+        $mine = 0; foreach ($slot in $slots) { $mine += [int]$e.models[$slot].capacity }
+        $options = @()
+        foreach ($alt in 'GlobalStandard', 'DataZoneStandard') {
+            if ($alt -eq $model.skuName) { continue }
+            $altKey = "OpenAI.$alt.$($model.modelName)"
+            $altFree = Get-ModelFree $usage $altKey $same
+            $altNeed = (Get-ModelNeed $same $altKey) + $mine
+            $options += @{
+                name   = "$($model.modelName) as $alt"
+                result = if ($null -eq $altFree) { @{ ok = $false; detail = "not offered as $alt in $($e.region)" } }
+                         elseif ($altFree -ge $altNeed) { @{ ok = $true; detail = "$altFree free, needs $altNeed; $alt is $($skuMeaning[$alt])" } }
+                         else { @{ ok = $false; detail = "only $altFree free, needs $altNeed" } }
+                check  = { param($o) $o.result }
+                save   = @($slots | ForEach-Object { @{ keys = @('environments', $e.name, 'foundry', 'models', $_, 'skuName'); value = $alt } })
+                apply  = { param($o) foreach ($item in $o.save) { $e.models[$item.keys[4]].skuName = $item.value } }
+            }
+        }
+        if ($slots.Count -eq 1 -and $null -ne $free) {
+            $lower = [int][math]::Floor($free - ($total - $mine))
+            $options += @{
+                name   = "$($model.modelName) ($($slots[0])) with capacity $lower instead of $mine"
+                result = if ($lower -ge 1) { @{ ok = $true; detail = "fits the free quota; fewer tokens per minute ($lower thousand)" } } else { @{ ok = $false; detail = 'no free quota left' } }
+                check  = { param($o) $o.result }
+                save   = @(@{ keys = @('environments', $e.name, 'foundry', 'models', $slots[0], 'capacity'); value = "$lower" })
+                apply  = { param($o) $e.models[$o.save[0].keys[4]].capacity = [int]$o.save[0].value }
+            }
+        }
+        $problem = if ($null -eq $free) { "no quota for $key in $($e.region)" } else { "$key needs $total, only $free free in $($e.region)" }
+        $chosen = Resolve-Alternative "$($e.name) models" $problem $options `
+            "request quota for $($model.modelName) ($($model.skuName)) in $($e.region): Foundry portal > Operate > Quota, or https://aka.ms/oai/stuquotarequest. Then run the pre-check again."
+        if ($chosen) { & $chosen.apply $chosen }
     }
     if ([bool](Get-Value $e.features 'jumpbox' $false)) {
-        $size = $e.jumpboxVmSize
-        $sku = Invoke-AzCli vm list-skus -l $e.region --size $size --resource-type virtualMachines --subscription $e.subscriptionId --query "[?name=='$size'] | [0]" -AllowFailure
-        if (-not $sku) { Add-Error "$($e.name): VM size $size is not offered in $($e.region) for this subscription. Set jumpbox.vmSize." }
-        elseif ($sku.restrictions) {
-            $alternatives = @(Get-AvailableJumpboxSizes $e.region $e.subscriptionId)
-            $hint = if ($alternatives.Count) { "Set environments.$($e.name).jumpbox.vmSize to one that is available, for example $($alternatives -join ', ')." } else { 'Pick another jumpbox.vmSize or region.' }
-            Add-Error "$($e.name): VM size $size is restricted in $($e.region) ($($sku.restrictions[0].reasonCode)). $hint"
+        $r = Test-JumpboxSize $e $e.jumpboxVmSize
+        if ($r.ok) { Write-Ok "$($e.name): jumpbox size $($e.jumpboxVmSize) is $($r.detail)" }
+        else {
+            $options = @(Get-AvailableJumpboxSizes $e.region $e.subscriptionId | Where-Object { $_ -ne $e.jumpboxVmSize } | ForEach-Object {
+                    @{ name = "jumpbox size $_"; size = $_; check = { param($o) Test-JumpboxSize $e $o.size }
+                       save = @(@{ keys = @('environments', $e.name, 'jumpbox', 'vmSize'); value = $_ }) } })
+            $chosen = Resolve-Alternative "$($e.name) jumpbox" "size $($e.jumpboxVmSize) is $($r.detail)" $options `
+                "request vCPU quota in $($e.region) (Azure portal > Quotas > Compute), or turn the jumpbox off (environments.$($e.name).features.jumpbox: false)."
+            if ($chosen) { $e.jumpboxVmSize = $chosen.size }
         }
-        else { Write-Ok "$($e.name): jumpbox size $size is available" }
     }
 }
 
@@ -284,27 +404,59 @@ foreach ($s in @($plan.environments | ForEach-Object { $_.subscriptionId } | Sel
     $deletedVaults[$s] = @(Invoke-AzCli keyvault list-deleted --subscription $s --resource-type vault --query '[].{name:name, protected:properties.purgeProtectionEnabled, purgeDate:properties.scheduledPurgeDate}' -AllowFailure | Where-Object { $_ })
 }
 
+foreach ($s in @($plan.environments | ForEach-Object { $_.subscriptionId } | Select-Object -Unique)) {
+    $left = Remove-CapacityProbeGroups $s $plan.workload
+    if ($left) { Write-Warn "Deleting $left AI Search capacity-test resource group(s) an interrupted pre-check left behind" }
+}
+
+# AI Search and Cosmos DB may live outside the environment's region (the Foundry account and the VNet may not). Each
+# check gets the candidate as $o; it runs right away, so $s and $e are the current environment's.
+$searchCheck = {
+    param($o)
+    if ((Test-ResourceOffered $s 'Microsoft.Search' 'searchServices' $o.region) -eq $false) { return @{ ok = $false; detail = 'AI Search is not offered there for this subscription' } }
+    $t = Test-SearchCapacity $s $o.region $e.searchSku $plan.workload
+    return @{ ok = $t.ok; detail = $t.detail }
+}
+$cosmosCheck = {
+    param($o)
+    if ((Test-ResourceOffered $s 'Microsoft.DocumentDB' 'databaseAccounts' $o.region) -eq $false) { return @{ ok = $false; detail = 'Cosmos DB is not offered there for this subscription' } }
+    $access = Get-CosmosRegionAccess $s $o.region
+    if ($access -eq $false) { return @{ ok = $false; detail = "Cosmos DB doesn't allow new accounts there for this subscription right now" } }
+    if ($null -eq $access) { return @{ ok = $null; detail = 'could not read Cosmos DB region access' } }
+    return @{ ok = $true; detail = 'new Cosmos DB accounts are allowed for this subscription' }
+}
+function Resolve-DataRegion($Environment, [string]$What, [string]$Type, [string]$Name, [string]$Setting, [scriptblock]$Check, [string]$Advice) {
+    # AI Search or Cosmos DB: already deployed (its region can't change), or capacity in the configured region, or an
+    # alternative region you confirm. Returns the region to use.
+    $label = "Environment $($Environment.name) ($What)"
+    $configured = ConvertTo-RegionName "$($Environment.$Setting)"
+    $deployedAt = Get-ExistingResourceLocation $Environment.subscriptionId $Environment.aiRg $Type $Name
+    if ($deployedAt) {
+        if ($deployedAt -ne $configured) { Add-Error "${label}: $Name is already deployed in $deployedAt and can't move. Set environments.$($Environment.name).data.$Setting to $deployedAt." }
+        else { Write-Ok "${label}: already deployed in $deployedAt" }
+        return $deployedAt
+    }
+    $first = & $Check @{ region = $configured }
+    if ($first.ok -eq $true) { Write-Ok "${label} in ${configured}: $($first.detail)"; return $configured }
+    if ($null -eq $first.ok) { Add-Warning "${label} in ${configured}: $($first.detail)"; return $configured }
+    $options = @(Get-CandidateRegions $configured $Environment.region $Environment.alternativeRegions | Where-Object { $_ -ne $configured } | ForEach-Object {
+            @{ name = "$What in $_"; region = $_; check = $Check; save = @(@{ keys = @('environments', $Environment.name, 'data', $Setting); value = $_ }) } })
+    $chosen = Resolve-Alternative $label "${configured}: $($first.detail)" $options $Advice
+    if ($chosen) { return $chosen.region }
+    return $configured
+}
+
 foreach ($e in $plan.environments) {
     $s = $e.subscriptionId; $r = $e.region; $label = "Environment $($e.name)"
     $errorsBefore = $errors.Count
-    $searchRegion = if ($e.searchLocation) { $e.searchLocation } else { $r }
     $offered = @(
         Test-Offered $s 'Microsoft.CognitiveServices' 'accounts' $r "$label (Foundry)"
-        Test-Offered $s 'Microsoft.DocumentDB' 'databaseAccounts' $r "$label (Cosmos DB)"
-        Test-Offered $s 'Microsoft.Search' 'searchServices' $searchRegion "$label (AI Search)"
         Test-Offered $s 'Microsoft.Storage' 'storageAccounts' $r "$label (Storage)"
         Test-Offered $s 'Microsoft.KeyVault' 'vaults' $r "$label (Key Vault)"
         Test-Offered $s 'Microsoft.App' 'managedEnvironments' $r "$label (Agent Service network injection)"
     )
     $registry = [bool](Get-Value $e.features 'containerRegistry' $false)
     if ($registry) { $offered += Test-Offered $s 'Microsoft.ContainerRegistry' 'registries' $r "$label (Container Registry)" }
-
-    # Cosmos DB restricts new accounts per subscription in busy regions.
-    $cosmos = Get-CosmosRegionAccess $s $r
-    if ($cosmos -eq $false) {
-        $alt = @(Get-CosmosAllowedRegions $s | Where-Object { $_ -in (Get-NearbyRegions $r) })
-        Add-Error "${label}: Cosmos DB doesn't allow new accounts in $r for this subscription right now.$(if ($alt.Count) { " Nearby regions that allow it: $($alt -join ', ')." }) Use another region for this environment, or ask Azure support for access."
-    }
 
     # Global names: Foundry accounts (custom subdomains), Key Vault, Storage, Cosmos DB, AI Search, registry.
     $n = $e.globalNames
@@ -325,16 +477,18 @@ foreach ($e in $plan.environments) {
     if ($v -and $v.protected) { Add-Error "${label}: Key Vault $($n.keyVault) is soft-deleted with purge protection; Azure keeps the name until $($v.purgeDate). Set resourceGroups.ai to another name to get a new Key Vault name." }
     elseif ($v) { Add-Error "${label}: Key Vault $($n.keyVault) is soft-deleted and blocks the name. Purge it: az keyvault purge -n $($n.keyVault) --subscription $s" }
 
-    # vCPU quota for the jumpbox.
-    if ([bool](Get-Value $e.features 'jumpbox' $false)) {
-        $h = Get-VmFamilyHeadroom $s $r $e.jumpboxVmSize
-        if ($h -and ($h.familyFree -lt $h.vcpus -or $h.totalFree -lt $h.vcpus)) {
-            Add-Error "${label}: not enough vCPU quota for the jumpbox ($($e.jumpboxVmSize), $($h.vcpus) vCPUs): $($h.familyFree) free in $($h.family), $($h.totalFree) free in $r. Request a quota increase or pick another jumpbox.vmSize."
-        }
+    if ($errors.Count -eq $errorsBefore -and $offered -notcontains $false) { Write-Ok "${label}: Foundry, Storage, Key Vault and Agent Service are offered in $r; names are free or already this landing zone's" }
+
+    # Cosmos DB limits new accounts per subscription in busy regions; there is an API for it.
+    $e.cosmosLocation = Resolve-DataRegion $e 'Cosmos DB' 'Microsoft.DocumentDB/databaseAccounts' $n.cosmos 'cosmosLocation' $cosmosCheck `
+        "ask Azure support for Cosmos DB access in $(ConvertTo-RegionName $e.cosmosLocation) (Azure portal > Help + support > Create a support request > Service and subscription limits (quotas) > Azure Cosmos DB), or add regions to environments.$($e.name).data.alternativeRegions. Then run the pre-check again."
+    # AI Search capacity has no API: a temporary service is created and deleted (unless -SkipCapacityTest).
+    if ($SkipCapacityTest -and -not (Get-ExistingResourceLocation $s $e.aiRg 'Microsoft.Search/searchServices' $n.search)) {
+        Write-Host "    ..  ${label} (AI Search): capacity test skipped (-SkipCapacityTest). If the deployment reports InsufficientResourcesAvailable, run the pre-check without it."
+    } else {
+        $e.searchLocation = Resolve-DataRegion $e 'AI Search' 'Microsoft.Search/searchServices' $n.search 'searchLocation' $searchCheck `
+            "open an Azure support request for AI Search capacity (Azure portal > Help + support > Create a support request > Service and subscription limits (quotas) > Azure AI Search) naming the region and the SKU ($($e.searchSku)), or add regions to environments.$($e.name).data.alternativeRegions. Then run the pre-check again."
     }
-    if ($errors.Count -eq $errorsBefore -and $offered -notcontains $false) { Write-Ok "${label}: every resource is offered and allowed in its region; names are free or already this landing zone's; quota is enough" }
-    # Momentary capacity can't be read in advance: say where to change it if it happens.
-    Write-Host "    ..  ${label}: AI Search capacity in $searchRegion is only known when it is created. If the deployment reports InsufficientResourcesAvailable, set environments.$($e.name).data.searchLocation to a nearby region ($((Get-NearbyRegions $searchRegion) -join ', '))."
 }
 
 Write-Host ''

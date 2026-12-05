@@ -26,14 +26,19 @@ Expected result: `Prerequisites are ready.` It's safe to run again at any time.
 
 ## Step 2: run the pre-check
 
-The pre-check validates your configuration **and** your Azure environment before anything is created. It changes
-nothing. Run it after every change to the configuration.
+The pre-check validates your configuration **and** your Azure environment before anything is created. Run it after
+every change to the configuration. It changes nothing in your landing zone, with two exceptions that it announces:
+
+- To find AI Search capacity it creates a temporary AI Search service and deletes it right away (there is no other way
+  to know; see [When something has no capacity](#when-something-has-no-capacity)).
+- When you confirm an alternative it offers, it writes that value to your configuration file.
 
 ```powershell
 ./scripts/Test-LandingZoneConfig.ps1 -Config config/landing-zone.yaml
 ```
 
-Add `-SkipAzureChecks` to check only the file (useful offline or in a pull request).
+Add `-SkipAzureChecks` to check only the file (useful offline or in a pull request), `-SkipCapacityTest` to skip the
+temporary AI Search service, and `-NonInteractive` to never ask (pipelines never ask).
 
 ![Running the pre-check: a quick offline check, a full check that finds a restricted VM size, and the full check passing after the fix](media/precheck.svg)
 
@@ -50,8 +55,11 @@ The animation shows three real runs against this landing zone (IDs are fictitiou
 | Existing hub | The VNet exists; all 9 `privatelink.*` zones exist in the DNS zone resource group |
 | Existing spokes | The VNet exists; an existing agent subnet is delegated to `Microsoft.App/environments` |
 | Region | AI Gateway is offered in every region used |
-| Quota | Model capacity of **all environments in the same subscription and region together** fits the free quota |
-| VM capacity | The jumpbox size is offered and not restricted for your subscription in that region |
+| Quota | Model capacity of **all environments in the same subscription and region together** fits the free quota (the landing zone's own deployments count as free, so a rerun passes) |
+| VM capacity | The jumpbox size is offered, not restricted for your subscription in that region, and within vCPU quota |
+| Resources | Every resource the deployment creates is offered in its region, global names are free, nothing soft-deleted blocks a name |
+| Cosmos DB | New accounts are allowed for your subscription in its region |
+| AI Search capacity | A temporary service can be created in its region (skipped once AI Search is deployed) |
 
 ## Reading the result
 
@@ -70,10 +78,50 @@ Errors are marked `XX` and stop the deployment; warnings (`!!`) are things to re
 | Common error | Fix |
 |---|---|
 | `Address overlap` | Change the `addressSpace` of one of the ranges |
-| `needs N, only M free` | Lower `capacity` in `foundry.models`, or request quota in the Foundry portal |
-| `VM size ... is restricted` | Set `jumpbox.vmSize` to another size, or use another region |
+| `... Looking for an alternative.` | Answer `y` to the alternative you want (see [When something has no capacity](#when-something-has-no-capacity)) |
+| `no alternative was accepted ... Don't deploy yet` | Request the capacity or quota as printed, or add `data.alternativeRegions`, then run again |
 | `you need Owner, or Contributor plus ...` | Ask for the role on that subscription |
 | `Private DNS zones missing` | Create the listed zones in your hub's DNS resource group |
+
+## When something has no capacity
+
+Some resources can run out of capacity or quota in a region, and the pre-check doesn't stop at the first "no". It looks
+for an alternative, in order, and asks you to confirm each one it finds:
+
+| Resource | How the pre-check knows | Alternatives it offers, in order | Saved to |
+|---|---|---|---|
+| AI Search | Creates a temporary service (refused at once when the region is full), deletes it | The environment's region, then `data.alternativeRegions` (empty: the nearest regions) | `data.searchLocation` |
+| Cosmos DB | Region access for your subscription (Azure API) | Same as AI Search | `data.cosmosLocation` |
+| Jumpbox | Size restrictions and vCPU quota | The next available 2 vCPU size | `jumpbox.vmSize` |
+| Models | Quota per deployment type | The other deployment type (Global ↔ Data zone), then a lower capacity | `foundry.models.<model>.skuName` / `capacity` |
+
+Only AI Search and Cosmos DB can move to another region: the Foundry account must be in the VNet's region. Their
+private endpoints stay in the spoke, so traffic stays private. Once a service is deployed its region is fixed and the
+check is skipped.
+
+```text
+    !!  Environment prod (AI Search): eastus2: no capacity (InsufficientResourcesAvailable). Looking for an alternative.
+    ..  Testing AI Search (standard) capacity in eastus: creating a temporary service srchtestailz26p0bs0, deleted right after (about 3 min)
+    ->  AI Search in eastus: has capacity (Azure accepted a test service; deleted again)
+        Use it? This sets environments.prod.data.searchLocation = eastus in config/landing-zone.yaml. [y] yes / [n] no, look for another: y
+    OK  Saved: searchLocation: eastus
+```
+
+- **`y`**: the value is written to your configuration file (comments and layout are kept) and the pre-check goes on.
+- **`n`**: it tests the next option. When you've declined (or Azure refused) every option, the pre-check fails and says
+  how to get capacity. Don't deploy until it passes:
+
+```text
+    XX  Environment prod (AI Search): eastus2: no capacity, and no alternative was accepted (not available: AI Search in westus (no capacity); declined: AI Search in centralus, AI Search in northcentralus). Don't deploy yet: open an Azure support request for AI Search capacity (Azure portal > Help + support > Create a support request > Service and subscription limits (quotas) > Azure AI Search) naming the region and the SKU (standard), or add regions to environments.prod.data.alternativeRegions. Then run the pre-check again.
+```
+
+In a pipeline (or with `-NonInteractive`) nothing is asked: the first working alternative is reported as an error
+with the value to set.
+
+The AI Search test costs a few cents and takes about 3 minutes per region tried. A region that had capacity is
+remembered for 12 hours (`.generated/capacity-tests.json`), so running the pre-check again doesn't repeat the test.
+Capacity can still run out between the pre-check and the deployment; the deploy script then says so and points back
+to the pre-check.
 
 ## Existing hub: firewall rules
 

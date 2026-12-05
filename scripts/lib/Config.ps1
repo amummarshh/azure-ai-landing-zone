@@ -153,6 +153,76 @@ function Get-Value($Object, [string]$Path, $Default = $null) {
     if ($null -eq $cur -or ($cur -is [string] -and $cur -eq '')) { return $Default }
     return $cur
 }
+function Set-ConfigValue {
+    <#
+    .SYNOPSIS
+    Sets one value in the YAML configuration file in place, keeping comments and layout. Adds the key (and missing
+    parent keys) when it isn't there. Returns the line as written. Used by the pre-check when you confirm an alternative.
+    .EXAMPLE
+    Set-ConfigValue -Path config/landing-zone.yaml -Keys environments, prod, data, searchLocation -Value centralus
+    #>
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string[]]$Keys, [Parameter(Mandatory)][string]$Value)
+    $raw = Get-Content -Path $Path -Raw
+    $nl = if ($raw -match "`r`n") { "`r`n" } else { "`n" }
+    $lines = [System.Collections.Generic.List[string]]::new([string[]]($raw -split "`r?`n"))
+    if ($lines.Count -and $lines[$lines.Count - 1] -eq '') { $lines.RemoveAt($lines.Count - 1) }
+    $isContent = { param($l) $l -match '\S' -and $l -notmatch '^\s*#' }
+    $indentOf = { param($l) $l.Length - $l.TrimStart().Length }
+    $start = 0; $end = $lines.Count; $parentIndent = -2
+    for ($k = 0; $k -lt $Keys.Count; $k++) {
+        $key = $Keys[$k]; $found = -1; $childIndent = -1
+        for ($i = $start; $i -lt $end; $i++) {
+            if (-not (& $isContent $lines[$i])) { continue }
+            $ind = & $indentOf $lines[$i]
+            if ($childIndent -lt 0) { $childIndent = $ind }
+            if ($ind -eq $childIndent -and $lines[$i] -match "^\s*$([regex]::Escape($key))\s*:(\s|$)") { $found = $i; break }
+        }
+        if ($found -lt 0) {
+            # Missing: add it (and the keys below it) at the end of the parent block.
+            if ($childIndent -lt 0) { $childIndent = $parentIndent + 2 }
+            $at = $end
+            while ($at -gt $start -and -not (& $isContent $lines[$at - 1])) { $at-- }
+            $new = @()
+            for ($j = $k; $j -lt $Keys.Count; $j++) {
+                $pad = ' ' * ($childIndent + 2 * ($j - $k))
+                $new += if ($j -eq $Keys.Count - 1) { "$pad$($Keys[$j]): $Value" } else { "$pad$($Keys[$j]):" }
+            }
+            $lines.InsertRange($at, [string[]]$new)
+            $written = $new[-1]
+            break
+        }
+        $line = $lines[$found]
+        if ($k -eq $Keys.Count - 1) {
+            $m = [regex]::Match($line, '^(\s*[^:#]+:\s*)(.*?)(\s+#.*)?$')
+            if ($m.Groups[2].Value -match '\$\{env:') {
+                throw "$($Keys -join '.') comes from $($m.Groups[2].Value) in $Path. Set that variable in landing-zone.env instead."
+            }
+            $written = "$($m.Groups[1].Value.TrimEnd()) $Value$($m.Groups[3].Value)"
+            $lines[$found] = $written
+            break
+        }
+        if ($line -match ':\s*[\{\[]') {
+            # One-line mapping (primary: { ..., skuName: GlobalStandard, ... }): only its own keys can be set.
+            $leaf = [regex]::Escape($Keys[-1])
+            if ($k -eq $Keys.Count - 2 -and $line -match "[\{,]\s*$leaf\s*:") {
+                $mm = [regex]::Match($line, "([\{,]\s*$leaf\s*:\s*)(""[^""]*""|[^,\}]*?)(\s*[,\}])")
+                $lines[$found] = $line.Substring(0, $mm.Index) + $mm.Groups[1].Value + $Value + $mm.Groups[3].Value + $line.Substring($mm.Index + $mm.Length)
+                $written = $lines[$found]
+                break
+            }
+            throw "$($Keys[0..$k] -join '.') in $Path is written on one line ({ ... }); change $($Keys -join '.') there by hand."
+        }
+        # The block of this key: the lines after it that are indented deeper.
+        $parentIndent = & $indentOf $line
+        $start = $found + 1; $end = $start
+        while ($end -lt $lines.Count -and (-not (& $isContent $lines[$end]) -or (& $indentOf $lines[$end]) -gt $parentIndent)) { $end++ }
+        # Trailing comments and blank lines belong to the next block.
+        while ($end -gt $start -and -not (& $isContent $lines[$end - 1])) { $end-- }
+    }
+    Set-Content -Path $Path -Value (($lines -join $nl) + $nl) -NoNewline -Encoding utf8NoBOM
+    return $written.Trim()
+}
+
 function Read-LandingZoneConfig([string]$Path) {
     Import-YamlModule
     if (-not (Test-Path $Path)) { throw "Configuration file not found: $Path. Run ./scripts/New-LandingZoneConfig.ps1 to create one." }
@@ -342,6 +412,10 @@ function Get-LandingZonePlan {
         $x.models = Get-Value $e 'foundry.models'
         $x.searchSku = Get-Value $e 'data.searchSku' 'basic'
         $x.searchLocation = Get-Value $e 'data.searchLocation' $region
+        $x.cosmosLocation = Get-Value $e 'data.cosmosLocation' $region
+        # Regions the pre-check may offer when AI Search or Cosmos DB has no capacity in theirs, in order. Empty = the
+        # regions nearest the environment's (Get-NearbyRegions in lib/Checks.ps1).
+        $x.alternativeRegions = @(Get-Value $e 'data.alternativeRegions' @())
         $x.governance = Get-Value $e 'governance' @{}
         $x.features = Get-Value $e 'features' @{}
         $x.runtimePrincipals = @(Get-Value $e 'access.runtimePrincipals' @())
