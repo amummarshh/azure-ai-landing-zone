@@ -2,3 +2,4 @@ agent-framework-core>=1.26,<2
 agent-framework-openai>=1.18,<2
 azure-ai-agentserver-responses>=2.4,<3
 azure-identity>=1.19
+aiohttp>=3.9    # async managed identity (azure.identity.aio) needs it in Azure
