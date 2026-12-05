@@ -1,5 +1,5 @@
 // Windows Server jumpbox in the spoke for testing private endpoints. No public IP: connect through Bastion. The VM
-// shuts down every evening to save cost, and installs the Azure CLI and PowerShell 7 on first boot.
+// shuts down every evening to save cost, and installs the Azure CLI, PowerShell 7 and Git on first boot.
 targetScope = 'resourceGroup'
 
 @description('VM name, max 15 characters.')
@@ -124,7 +124,7 @@ resource tools 'Microsoft.Compute/virtualMachines/extensions@2024-07-01' = {
     protectedSettings: {
       // Runs under cmd.exe. Each download is a plain PowerShell call with no nested quotes; the trailing exit /b 0
       // keeps a blocked download (for example by the firewall) from failing the whole deployment.
-      commandToExecute: 'cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -Command Invoke-WebRequest -UseBasicParsing -Uri https://aka.ms/installazurecliwindowsx64 -OutFile C:\\azcli.msi && start /wait msiexec /i C:\\azcli.msi /quiet /norestart && powershell -NoProfile -ExecutionPolicy Bypass -Command Invoke-WebRequest -UseBasicParsing -Uri https://github.com/PowerShell/PowerShell/releases/download/v7.4.6/PowerShell-7.4.6-win-x64.msi -OutFile C:\\pwsh.msi && start /wait msiexec /i C:\\pwsh.msi /quiet /norestart & exit /b 0"'
+      commandToExecute: 'cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -Command Invoke-WebRequest -UseBasicParsing -Uri https://aka.ms/installazurecliwindowsx64 -OutFile C:\\azcli.msi && start /wait msiexec /i C:\\azcli.msi /quiet /norestart && powershell -NoProfile -ExecutionPolicy Bypass -Command Invoke-WebRequest -UseBasicParsing -Uri https://github.com/PowerShell/PowerShell/releases/download/v7.4.6/PowerShell-7.4.6-win-x64.msi -OutFile C:\\pwsh.msi && start /wait msiexec /i C:\\pwsh.msi /quiet /norestart && powershell -NoProfile -ExecutionPolicy Bypass -Command Invoke-WebRequest -UseBasicParsing -Uri https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/Git-2.56.1.2-64-bit.exe -OutFile C:\\git.exe && start /wait C:\\git.exe /VERYSILENT /NORESTART /NOCANCEL /SP- & exit /b 0"'
     }
   }
 }

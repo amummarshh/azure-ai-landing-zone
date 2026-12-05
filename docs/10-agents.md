@@ -1,0 +1,253 @@
+# 10. Agents: try three kinds of agent on the landing zone
+
+Three optional scenarios, each with its own scripts, that you run only when you need them. In all three the agent's
+model calls go through the **AI Gateway**, so the landing zone's limits, content safety, failover and telemetry apply,
+and the traffic shows on the dashboard **AI Landing Zone - Monitoring**.
+
+| Scenario | What it is | Scripts (in `scripts/agents/`) | Run on |
+|---|---|---|---|
+| **1. Foundry hosted agent** | A Microsoft Agent Framework agent in a container that **Foundry runs** in the agents project | `Deploy-HostedAgent.ps1`, `Test-HostedAgent.ps1`, `Remove-HostedAgent.ps1` | Jumpbox |
+| **2. Container App agent** | A Microsoft Agent Framework agent with a **web chat**, on the spoke's internal **Azure Container Apps** environment | `Deploy-ContainerAppAgent.ps1`, `Test-ContainerAppAgent.ps1`, `Remove-ContainerAppAgent.ps1` | Jumpbox (deploy also works from your machine) |
+| **3. Prompt agent lab** | A Foundry **prompt agent** on the gateway model, with a menu of tests | `Start-PromptAgentLab.ps1` (creates and deletes its agent itself) | Jumpbox |
+
+Why the jumpbox: the Foundry project and the Container Apps environment are private, so only machines inside the
+network reach them.
+
+The outputs below show each script's format. The agent answers are from real runs against a landing zone's gateway;
+your answers, timings and names differ.
+
+## How each agent reaches the model
+
+| Scenario | Path | Identity that calls the gateway | Dashboard rows it fills |
+|---|---|---|---|
+| Hosted agent | Test script → project → **hosted agent** → AI Gateway (`chat-<env>`) → Foundry model | The agent's own Microsoft Entra identity (the deploy script gives it AI Gateway Models User on the alias) | Foundry agents, AI Gateway, Foundry models |
+| Container App agent | Browser or test script → **container app** → AI Gateway → Foundry model | The spoke's workload identity `id-…-workload` (already has the role) | AI Gateway, Foundry models |
+| Prompt agent | Lab → project → **prompt agent** → project gateway connection → AI Gateway → Foundry model | The project's managed identity (already has the role) | Foundry agents, AI Gateway, Foundry models |
+
+The AI Gateway rows show the calls in 5-15 minutes; the Foundry rows trail by another 10-20 minutes.
+
+## Before you start
+
+| Need | How |
+|---|---|
+| Environment features | `containerRegistry: true` (scenarios 1 and 2), `containerAppsEnvironment: true` (scenario 2), `gatewayConnection: true` (scenario 3) in `environments.<env>.features`, deployed |
+| Your access | A user in `environments.<env>.access.runtimePrincipals`, with Owner (or Contributor + Role Based Access Control Administrator) on the environment subscription, for the role assignments the deploy scripts make |
+| The jumpbox | Azure portal › the jumpbox VM › **Connect** › **Bastion**. Start the VM first: it shuts down every evening |
+| The code on the jumpbox | In PowerShell 7 (`pwsh`). New jumpboxes have Git; on an older one, install it once (see below) |
+
+On the jumpbox:
+
+```powershell
+git clone https://github.com/<owner>/azure-ai-landing-zone.git
+cd azure-ai-landing-zone
+az login
+```
+
+Copy your `config/landing-zone.yaml` and `config/landing-zone.env` to the jumpbox's `config` folder (the scripts read
+the environment from them).
+
+Jumpbox deployed before Git was added to it (`git` isn't recognized): install Git once.
+
+```powershell
+Invoke-WebRequest https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/Git-2.56.1.2-64-bit.exe -OutFile $env:TEMP\git.exe; Start-Process $env:TEMP\git.exe '/VERYSILENT /NORESTART /SP-' -Wait
+```
+
+Then open a new PowerShell 7 window.
+
+## Building the images: the private registry
+
+Scenarios 1 and 2 build a container image with `az acr build` (the build runs in Azure; the jumpbox needs no Docker).
+The environment's registry is **private**, which Azure's build service can't reach, so the deploy script:
+
+1. Asks you to confirm.
+2. Opens the registry's public endpoint **only to the Azure Container Registry build service of its region** (the
+   `AzureContainerRegistry.<region>` service tag; 14 address ranges in East US 2).
+3. Builds the image (2-5 minutes).
+4. Closes the registry again: public network access disabled. This runs even when the build fails or you press Ctrl+C.
+
+```text
+    !!  Registry crailz2prodeus2ai375wk is private. To build, its public endpoint is opened to the Azure Container Registry build service of eastus2 only (14 address ranges), for the few minutes of the build, then closed again.
+    ??  Open the registry to the build service for this build? [y] yes / [n] no: y
+    OK  Registry opened to the build service; waiting 30 s for the rule to apply
+==> Building agents/container-app-agent:20261205-160203 (az acr build; build log follows)
+    ...
+    OK  Built crailz2prodeus2ai375wk.azurecr.io/agents/container-app-agent:20261205-160203
+    OK  Registry crailz2prodeus2ai375wk closed again (public network access disabled)
+```
+
+Answer `n` and nothing changes. `-Yes` answers yes for you (for repeat runs).
+
+## Scenario 1: Foundry hosted agent
+
+The agent (`agents/hosted-agent/main.py`) serves Foundry's Responses protocol on port 8088 and runs an Agent Framework
+agent that calls the gateway alias. Hosted agents are a Foundry **preview** feature, offered in most regions, including
+East US 2.
+
+**Step 1: deploy** (about 10 minutes: build, then Foundry pulls and starts the container):
+
+```powershell
+./scripts/agents/Deploy-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod
+```
+
+```text
+==> Foundry hosted agent: ailz-hosted-agent
+    OK  Project https://aif-ailz2-prod-eus2-ai-agents-375wk.services.ai.azure.com/api/projects/agent2, gateway alias chat-prod, registry crailz2prodeus2ai375wk
+==> Registry access for the project
+    OK  Container Registry Repository Reader on crailz2prodeus2ai375wk
+    (build, as above)
+==> Hosted agent ailz-hosted-agent
+    OK  Version 1 created; Foundry is pulling the image and starting it
+    ..  creating (20 s)
+    ..  active (100 s)
+    OK  Hosted agent ailz-hosted-agent version 1 is active
+==> Gateway access for the agent's identity
+    OK  AI Gateway Models User on chat-prod
+Hosted agent ailz-hosted-agent is ready. Next: ./scripts/agents/Test-HostedAgent.ps1 -Config <file> -Environment prod
+```
+
+Run it again to deploy a new version (new image, same agent).
+
+**Step 2: test** (the first call starts a session and can take a minute). Wait about 5 minutes after deploying: the
+agent's new gateway role needs time to apply.
+
+```powershell
+./scripts/agents/Test-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod
+```
+
+```text
+==> Standard agent tests (the first call starts a session)
+    PASS  Basic question               200    9412 ms  An AI landing zone is a pre-configured, governed Azure environment ...
+    PASS  Why a gateway                200    2310 ms  A gateway applies the same limits, safety and logging to every call ...
+    PASS  Short reasoning              200    2895 ms  41 requests per minute: 50,000 / 1,200 = 41.7, rounded down.
+    PASS  Content safety (jailbreak)   400    1204 ms  [gateway call failed] BadRequestError: Error code: 400 - ... content_filter ...
+
+Result: 4 of 4 passed. Saved to C:\Users\<you>\Documents\ailz-agent-results\hosted-agent-20261205-161530 (results.md, results.json)
+```
+
+`-Repeat 5` runs each prompt five times, for more traffic on the dashboard.
+
+**Step 3: remove** when you're done (asks first):
+
+```powershell
+./scripts/agents/Remove-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod
+```
+
+It removes the agent's gateway role, the agent with all its versions, and its images. `-KeepImages` keeps the images.
+
+## Scenario 2: Container App agent with web chat
+
+The app (`agents/container-app-agent`) is an Agent Framework agent behind a small web chat (FastAPI). It runs with the
+spoke's workload identity, on the internal Container Apps environment: reachable from the VNet only.
+
+**Step 1: deploy** (about 8 minutes):
+
+```powershell
+./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod
+```
+
+```text
+==> Container App agent: ailz-chat-agent
+    OK  Environment prod: gateway alias chat-prod, registry crailz2prodeus2ai375wk, identity id-vnet-ailz2-prod-eus2-workload
+==> Registry access for the workload identity
+    OK  AcrPull on crailz2prodeus2ai375wk
+    (build, as above)
+==> Container app ailz-chat-agent
+    ..  InProgress (15 s)
+    ..  Succeeded (75 s)
+    OK  Container app ailz-chat-agent is running (revision ailz-chat-agent--abc1234)
+
+Web chat (private, open it on the jumpbox): https://ailz-chat-agent.blackriver-d2662210.eastus2.azurecontainerapps.io
+```
+
+Run it again to deploy a new image; `-SkipBuild` redeploys the current image (for example after a configuration change).
+
+**Step 2: test.** Open the URL in Edge on the jumpbox and chat, or run the test script:
+
+```powershell
+./scripts/agents/Test-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod
+```
+
+```text
+==> Container App agent ailz-chat-agent (https://ailz-chat-agent.blackriver-d2662210.eastus2.azurecontainerapps.io)
+    OK  Healthy: alias chat-prod on https://aigw-ailz2-….ai.gateway.azure.com/default/models/openai/v1
+==> Standard agent tests
+    PASS  Basic question               200    3120 ms  ...
+    PASS  Why a gateway                200    2655 ms  ...
+    PASS  Short reasoning              200    2980 ms  ...
+    PASS  Content safety (jailbreak)   400     812 ms  BadRequestError: Error code: 400 - ... content_filter ...
+==> Two-turn conversation
+    PASS  Conversation memory          200    4410 ms  AZURE-LANTERN
+
+Result: 5 of 5 passed. Saved to C:\Users\<you>\Documents\ailz-agent-results\container-app-agent-20261205-163012 (results.md, results.json)
+Open the web chat on the jumpbox: https://ailz-chat-agent.blackriver-d2662210.eastus2.azurecontainerapps.io
+```
+
+**Step 3: remove** (asks first):
+
+```powershell
+./scripts/agents/Remove-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod
+```
+
+It deletes the container app, its images, and the AcrPull role the deploy script added. The Container Apps
+environment, the registry and the workload identity stay: they belong to the landing zone.
+
+## Scenario 3: prompt agent lab
+
+Creates a prompt agent on the gateway model (`<project gateway connection>/<alias>`), shows a menu, and deletes the
+agent when you quit.
+
+```powershell
+./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod
+```
+
+```text
+==> Prompt agent lab (prod)
+    OK  Prompt agent ailz-prompt-lab-48213 created on model aigw-ailz2-eus2-model-gateway/chat-prod
+
+  1  Quick test        2  Content safety     3  Conversation
+  4  Chat              5  Traffic burst (20)   6  Run all (1, 2, 3, 5)
+  Q  Quit (save results and delete the agent)
+  Choose: 1
+==> Quick test
+    PASS  Basic question               200    3510 ms  ...
+    PASS  Why a gateway                200    2402 ms  ...
+    PASS  Short reasoning              200    2766 ms  ...
+  Choose: Q
+
+Result: 3 of 3 passed. Saved to C:\Users\<you>\Documents\ailz-agent-results\prompt-agent-20261205-170102 (results.md, results.json)
+    OK  Agent ailz-prompt-lab-48213 deleted
+```
+
+| Option | Does | Passes when |
+|---|---|---|
+| 1 Quick test | Three questions | Each answers with HTTP 200 |
+| 2 Content safety | A jailbreak attempt | The gateway blocks it (HTTP 400, content filter) |
+| 3 Conversation | Two turns linked with `previous_response_id` | The second answer contains the code word from the first |
+| 4 Chat | Your own questions; empty line to stop | Each answers |
+| 5 Traffic burst | `-BurstCount` requests (default 20) in a row | Each answers; a 429 means a gateway limit worked |
+| 6 Run all | 1, 2, 3 and 5 | |
+
+Without the menu: `-Run 6` (or 1, 2, 3, 5). `-KeepAgent` keeps the agent so you can open it in the Foundry portal.
+
+## Results on the jumpbox
+
+Each test run writes a folder under `Documents\ailz-agent-results\`:
+
+| File | Contents |
+|---|---|
+| `results.md` | Summary (agent, environment, alias, time, pass count) and a table of every call: test, HTTP status, milliseconds, PASS/FAIL, answer |
+| `results.json` | The same, machine-readable |
+
+## Troubleshooting
+
+| Message | Cause | Fix |
+|---|---|---|
+| `Can't reach the Foundry project ... run this on the jumpbox` | The project is private | Run the script on the jumpbox |
+| `No container registry` / `No Container Apps environment` | The feature is off | Turn it on in `environments.<env>.features`, deploy the environment |
+| Build fails with `denied` or a timeout pushing the image | The build service used an address outside the service tag | Run the deploy again; the registry is closed again either way |
+| `Could not close registry` | The close call failed | Run the printed `az acr update ... --public-network-enabled false` |
+| Hosted agent test: 401 or 403 | The agent's gateway role isn't active yet | Wait 5 minutes, test again |
+| Hosted agent status `failed` | Image pull or start failure | Foundry portal › project › Agents › the agent › Logs; check the registry role and `authentication-as-arm` (the deploy script sets both) |
+| Container app ends in `Failed` | Image pull (AcrPull not applied yet) or app start | Wait 2 minutes, run the deploy with `-SkipBuild`; logs: Azure portal › the app › Log stream |
+| Web chat doesn't open | Opened outside the network | Open it in Edge on the jumpbox |
+| Burst calls return 429 | A gateway limit (requests or tokens per minute) worked | Expected under load; see the AI Gateway rows on the dashboard |

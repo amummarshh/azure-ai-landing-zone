@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Landing Zone agent chat</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1b1f24; --muted:#5c6570; --line:#dde1e6; --accent:#0f6cbd; --user:#e8f1fb; --err:#b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#16181b; --card:#1f2226; --ink:#e7e9ec; --muted:#9aa3ad; --line:#30353b; --accent:#5aa9e6; --user:#1d2d3d; --err:#f2b8b5; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:820px; margin:0 auto; padding:24px 16px; display:flex; flex-direction:column; height:100vh; }
+  header h1 { font-size:20px; margin:0; }
+  header p { margin:4px 0 16px; color:var(--muted); font-size:13px; }
+  #log { flex:1; overflow-y:auto; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  .msg { margin:0 0 12px; padding:10px 12px; border-radius:8px; white-space:pre-wrap; }
+  .user { background:var(--user); margin-left:15%; }
+  .agent { border:1px solid var(--line); margin-right:15%; }
+  .agent.error { color:var(--err); }
+  .meta { font-size:12px; color:var(--muted); margin-top:4px; }
+  form { display:flex; gap:8px; margin-top:12px; }
+  input { flex:1; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--ink); font:inherit; }
+  button { padding:10px 18px; border:0; border-radius:8px; background:var(--accent); color:#fff; font:inherit; cursor:pointer; }
+  button:disabled { opacity:.6; cursor:wait; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>AI Landing Zone agent chat</h1>
+    <p>Microsoft Agent Framework on Azure Container Apps. Every answer comes from a model behind the AI Gateway (<span id="alias">…</span>), so limits, content safety and telemetry apply.</p>
+  </header>
+  <div id="log" aria-live="polite"></div>
+  <form id="f">
+    <input id="q" autocomplete="off" placeholder="Ask the agent…" aria-label="Message" required>
+    <button id="send">Send</button>
+  </form>
+</main>
+<script>
+  let sessionId = null;
+  const log = document.getElementById('log');
+  fetch('healthz').then(r => r.json()).then(h => document.getElementById('alias').textContent = h.alias).catch(() => {});
+  function add(text, cls, meta) {
+    const d = document.createElement('div'); d.className = 'msg ' + cls; d.textContent = text;
+    if (meta) { const m = document.createElement('div'); m.className = 'meta'; m.textContent = meta; d.appendChild(m); }
+    log.appendChild(d); log.scrollTop = log.scrollHeight;
+  }
+  document.getElementById('f').addEventListener('submit', async e => {
+    e.preventDefault();
+    const q = document.getElementById('q'), b = document.getElementById('send'), text = q.value.trim();
+    if (!text) return;
+    add(text, 'user'); q.value = ''; b.disabled = true;
+    try {
+      const r = await fetch('api/chat', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ message:text, session_id:sessionId }) });
+      const j = await r.json(); sessionId = j.session_id;
+      add(j.answer, 'agent' + (j.status === 'ok' ? '' : ' error'), `${j.alias} · ${j.elapsed_ms} ms`);
+    } catch (err) { add('Request failed: ' + err, 'agent error'); }
+    b.disabled = false; q.focus();
+  });
+</script>
+</body>
+</html>

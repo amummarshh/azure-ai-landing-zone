@@ -114,6 +114,7 @@ Copy-Item config/landing-zone.env.example config/landing-zone.env
 | 7 | [Operate](docs/07-operate.md) | Onboarding app teams, changing limits and models, adding environments |
 | 8 | [Delete](docs/08-delete.md) | Removing one environment or everything, safely |
 | 9 | [Demo](docs/09-demo.md) | A 40-minute customer demo with commands and expected results |
+| 10 | [Agents](docs/10-agents.md) | Optional: deploy, test and remove a Foundry hosted agent, a Container App agent with web chat, and a prompt agent lab, all through the AI Gateway |
 | | [Troubleshooting](docs/troubleshooting.md) | Every problem met in real deployments, and its fix |
 | | [Demos](docs/videos.md) | Configure (three ways) and deploy, as terminal animations, with narration scripts |
 
