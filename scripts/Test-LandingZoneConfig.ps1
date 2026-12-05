@@ -20,6 +20,7 @@ param(
 . "$PSScriptRoot/common.ps1"
 . "$PSScriptRoot/lib/Config.ps1"
 . "$PSScriptRoot/lib/Layers.ps1"
+. "$PSScriptRoot/lib/Checks.ps1"
 
 $errors = [System.Collections.Generic.List[string]]::new()
 $warnings = [System.Collections.Generic.List[string]]::new()
@@ -230,6 +231,110 @@ foreach ($e in $plan.environments) {
         }
         else { Write-Ok "$($e.name): jumpbox size $size is available" }
     }
+}
+
+# ---- Azure: every resource the deployment creates -----------------------------------------------------------
+# Offered in its region, allowed for the subscription, availability zones, global names free (or already this
+# landing zone's), no soft-deleted resource blocking the name, and quota.
+function Test-Offered([string]$Sub, [string]$Namespace, [string]$Type, [string]$Region, [string]$Label) {
+    $ok = Test-ResourceOffered $Sub $Namespace $Type $Region
+    if ($null -eq $ok) { Add-Warning "${Label}: could not read $Namespace in $Sub (provider not registered yet? run Initialize-Prerequisites.ps1)" }
+    elseif (-not $ok) {
+        $alt = @(Get-NearbyRegions $Region | Where-Object { Test-ResourceOffered $Sub $Namespace $Type $_ })
+        Add-Error "${Label}: $Namespace/$Type is not offered in $Region for this subscription.$(if ($alt.Count) { " Nearby regions that offer it: $($alt -join ', ')." })"
+    }
+    return [bool]$ok
+}
+function Test-Name([string]$Sub, [string]$ResourceGroup, [string]$Kind, [string]$Type, [string]$Name, [string]$Label) {
+    $r = Test-GlobalName $Sub $Kind $Name
+    if ($r.available -eq $true) { return }
+    if ($null -eq $r.available) { Add-Warning "${Label}: could not check whether the name $Name is free"; return }
+    # Taken: fine when it's this landing zone's own resource (a redeployment, or a deployment that stopped halfway).
+    $own = Invoke-AzCli resource show --ids "/subscriptions/$Sub/resourceGroups/$ResourceGroup/providers/$Type/$Name" --query id -AllowFailure
+    if ($own) { return }
+    if ($Kind -eq 'foundry' -and ($deletedFoundry[$Sub] | Where-Object { $_.name -eq $Name })) { return }
+    if ($Kind -eq 'keyVault' -and ($deletedVaults[$Sub] | Where-Object { $_.name -eq $Name })) { return }
+    Add-Error "${Label}: the name $Name is already taken ($($r.reason)). It is global across Azure: set resourceGroups.ai (it drives the names) or the account name to something else."
+}
+
+Write-Step 'Deployable resources: regions, subscription access, zones, names, quota'
+$m = $plan.monitoring
+Test-Offered $m.subscriptionId 'Microsoft.OperationalInsights' 'workspaces' $m.region 'Monitoring' | Out-Null
+Test-Offered $m.subscriptionId 'Microsoft.Insights' 'components' $m.region 'Monitoring' | Out-Null
+
+# Hubs and standalone spokes: firewall, Bastion and their public IPs (zone-redundant).
+$edges = @()
+if ($plan.hub.mode -eq 'new') { $edges += [pscustomobject]@{ label = "Hub $($plan.hub.resourceGroup)"; sub = $plan.hub.subscriptionId; region = $plan.hub.region } }
+foreach ($e in ($plan.environments | Where-Object { $_.standalone -and $_.spokeMode -eq 'new' })) {
+    $edges += [pscustomobject]@{ label = "Spoke of $($e.name)"; sub = $e.subscriptionId; region = $e.region }
+}
+foreach ($x in $edges) {
+    $a = Test-Offered $x.sub 'Microsoft.Network' 'azureFirewalls' $x.region $x.label
+    $b = Test-Offered $x.sub 'Microsoft.Network' 'bastionHosts' $x.region $x.label
+    if (-not (Test-RegionHasZones $x.sub $x.region)) { Add-Error "$($x.label): $($x.region) has no availability zones, but the firewall and its public IPs are deployed in zones 1, 2 and 3. Use a region with zones." }
+    $pip = Get-PublicIpHeadroom $x.sub $x.region
+    if ($null -ne $pip -and $pip -lt 3) { Add-Error "$($x.label): only $pip public IP addresses left in $($x.region) (needs 3: firewall, firewall management, Bastion). Request a quota increase." }
+    if ($a -and $b) { Write-Ok "$($x.label): firewall and Bastion offered in $($x.region), zones available$(if ($null -ne $pip) { ", $pip public IPs free" })" }
+}
+
+# Soft-deleted resources that would block a name, per subscription.
+$deletedFoundry = @{}; $deletedVaults = @{}
+foreach ($s in @($plan.environments | ForEach-Object { $_.subscriptionId } | Select-Object -Unique)) {
+    $deletedFoundry[$s] = @(Invoke-AzCli cognitiveservices account list-deleted --subscription $s --query '[].{name:name, location:location}' -AllowFailure | Where-Object { $_ })
+    $deletedVaults[$s] = @(Invoke-AzCli keyvault list-deleted --subscription $s --resource-type vault --query '[].{name:name, protected:properties.purgeProtectionEnabled, purgeDate:properties.scheduledPurgeDate}' -AllowFailure | Where-Object { $_ })
+}
+
+foreach ($e in $plan.environments) {
+    $s = $e.subscriptionId; $r = $e.region; $label = "Environment $($e.name)"
+    $errorsBefore = $errors.Count
+    $searchRegion = if ($e.searchLocation) { $e.searchLocation } else { $r }
+    $offered = @(
+        Test-Offered $s 'Microsoft.CognitiveServices' 'accounts' $r "$label (Foundry)"
+        Test-Offered $s 'Microsoft.DocumentDB' 'databaseAccounts' $r "$label (Cosmos DB)"
+        Test-Offered $s 'Microsoft.Search' 'searchServices' $searchRegion "$label (AI Search)"
+        Test-Offered $s 'Microsoft.Storage' 'storageAccounts' $r "$label (Storage)"
+        Test-Offered $s 'Microsoft.KeyVault' 'vaults' $r "$label (Key Vault)"
+        Test-Offered $s 'Microsoft.App' 'managedEnvironments' $r "$label (Agent Service network injection)"
+    )
+    $registry = [bool](Get-Value $e.features 'containerRegistry' $false)
+    if ($registry) { $offered += Test-Offered $s 'Microsoft.ContainerRegistry' 'registries' $r "$label (Container Registry)" }
+
+    # Cosmos DB restricts new accounts per subscription in busy regions.
+    $cosmos = Get-CosmosRegionAccess $s $r
+    if ($cosmos -eq $false) {
+        $alt = @(Get-CosmosAllowedRegions $s | Where-Object { $_ -in (Get-NearbyRegions $r) })
+        Add-Error "${label}: Cosmos DB doesn't allow new accounts in $r for this subscription right now.$(if ($alt.Count) { " Nearby regions that allow it: $($alt -join ', ')." }) Use another region for this environment, or ask Azure support for access."
+    }
+
+    # Global names: Foundry accounts (custom subdomains), Key Vault, Storage, Cosmos DB, AI Search, registry.
+    $n = $e.globalNames
+    Test-Name $s $e.aiRg 'foundry' 'Microsoft.CognitiveServices/accounts' $e.modelsAccount "$label (Foundry models)"
+    Test-Name $s $e.aiRg 'foundry' 'Microsoft.CognitiveServices/accounts' $e.agentsAccount "$label (Foundry agents)"
+    Test-Name $s $e.aiRg 'keyVault' 'Microsoft.KeyVault/vaults' $n.keyVault "$label (Key Vault)"
+    Test-Name $s $e.aiRg 'storage' 'Microsoft.Storage/storageAccounts' $n.storage "$label (Storage)"
+    Test-Name $s $e.aiRg 'cosmos' 'Microsoft.DocumentDB/databaseAccounts' $n.cosmos "$label (Cosmos DB)"
+    Test-Name $s $e.aiRg 'search' 'Microsoft.Search/searchServices' $n.search "$label (AI Search)"
+    if ($registry) { Test-Name $s $e.aiRg 'registry' 'Microsoft.ContainerRegistry/registries' $n.registry "$label (Container Registry)" }
+
+    # Soft-deleted resources with the same name block creation until they're purged.
+    foreach ($acct in $e.modelsAccount, $e.agentsAccount) {
+        $d = $deletedFoundry[$s] | Where-Object { $_.name -eq $acct } | Select-Object -First 1
+        if ($d) { Add-Error "${label}: Foundry account $acct is soft-deleted and blocks the name. Purge it: az cognitiveservices account purge -l $($d.location) -g $($e.aiRg) -n $acct --subscription $s" }
+    }
+    $v = $deletedVaults[$s] | Where-Object { $_.name -eq $n.keyVault } | Select-Object -First 1
+    if ($v -and $v.protected) { Add-Error "${label}: Key Vault $($n.keyVault) is soft-deleted with purge protection; Azure keeps the name until $($v.purgeDate). Set resourceGroups.ai to another name to get a new Key Vault name." }
+    elseif ($v) { Add-Error "${label}: Key Vault $($n.keyVault) is soft-deleted and blocks the name. Purge it: az keyvault purge -n $($n.keyVault) --subscription $s" }
+
+    # vCPU quota for the jumpbox.
+    if ([bool](Get-Value $e.features 'jumpbox' $false)) {
+        $h = Get-VmFamilyHeadroom $s $r $e.jumpboxVmSize
+        if ($h -and ($h.familyFree -lt $h.vcpus -or $h.totalFree -lt $h.vcpus)) {
+            Add-Error "${label}: not enough vCPU quota for the jumpbox ($($e.jumpboxVmSize), $($h.vcpus) vCPUs): $($h.familyFree) free in $($h.family), $($h.totalFree) free in $r. Request a quota increase or pick another jumpbox.vmSize."
+        }
+    }
+    if ($errors.Count -eq $errorsBefore -and $offered -notcontains $false) { Write-Ok "${label}: every resource is offered and allowed in its region; names are free or already this landing zone's; quota is enough" }
+    # Momentary capacity can't be read in advance: say where to change it if it happens.
+    Write-Host "    ..  ${label}: AI Search capacity in $searchRegion is only known when it is created. If the deployment reports InsufficientResourcesAvailable, set environments.$($e.name).data.searchLocation to a nearby region ($((Get-NearbyRegions $searchRegion) -join ', '))."
 }
 
 Write-Host ''

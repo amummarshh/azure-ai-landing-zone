@@ -323,6 +323,17 @@ function Get-LandingZonePlan {
         $aiRgLower = $x.aiRg.ToLowerInvariant()
         if ($aiRgLower.StartsWith('rg-')) { $aiRgLower = $aiRgLower.Substring(3) }
         $x.resourcePrefix = $aiRgLower.Replace('_', '-').Replace('.', '-').Replace('(', '').Replace(')', '')
+        # Globally unique names, so the pre-check can test that they're free. Must match the Bicep: cosmos and search
+        # in infra/data/agent-standard-setup.bicep, Key Vault and registry in infra/core/agent-landing-zone.bicep.
+        $cp = $x.resourcePrefix.Replace('-', ''); $p = $x.resourcePrefix
+        $take = { param($s, [int]$n) $s.Substring(0, [math]::Min($n, $s.Length)) }
+        $x.globalNames = [ordered]@{
+            keyVault = "kv-$(& $take $cp (24 - 3 - $suffix.Length))$suffix"
+            storage  = "st$(& $take $cp (24 - 5 - $suffix.Length))agt$suffix"
+            cosmos   = "cosmos-$(& $take $p (44 - 8 - $suffix.Length))-$suffix"
+            search   = "srch-$(& $take $p (60 - 6 - $suffix.Length))-$suffix"
+            registry = "cr$(& $take $cp (50 - 2 - $suffix.Length))$suffix"
+        }
         $x.modelsAccount = Resolve-Name (Get-Value $e 'foundry.modelsAccountName') "aif-$base-models-$suffix"
         # Default matches the name the agents module has always created (aif-<workload>-<env>-<region>-ai-agents-<suffix>),
         # so existing environments keep their account.

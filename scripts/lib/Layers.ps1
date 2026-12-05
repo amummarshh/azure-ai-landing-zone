@@ -151,14 +151,84 @@ function Invoke-Layer {
         if ($submitted -ne 0) { throw "Layer ${Name}: Azure rejected the deployment before it started (see the error above); nothing was deployed." }
         $provisioningState = Wait-LayerDeployment $deployment $SubscriptionId
         if ($provisioningState -eq 'Succeeded') { break }
-        if ($attempt -ge 2) {
-            throw "Layer $Name failed ($provisioningState). Failed operations: az deployment operation sub list -n $deployment --subscription $SubscriptionId --query `"[?properties.provisioningState=='Failed'].properties.statusMessage`""
+        # Show the resources that really failed, with what to change; and don't retry what a retry can't fix
+        # (capacity, quota, SKU, policy, names): only role assignments that hadn't applied yet are worth a retry.
+        $failures = @(Show-DeploymentFailures $deployment $SubscriptionId)
+        $permanent = @($failures | Where-Object { $_.permanent })
+        if ($attempt -ge 2 -or $permanent.Count) {
+            throw "Layer $Name failed ($provisioningState). Fix the cause above, then run the same command again: finished layers are skipped quickly."
         }
         Write-Warn 'The deployment failed; retrying once in 2 minutes (new role assignments can take minutes to apply).'
         Start-Sleep -Seconds 120
     }
     Write-Ok "Layer $Name deployed"
     return Get-LayerOutputs $Plan $Name $SubscriptionId
+}
+
+function Get-FailedOperations([string]$Deployment, [string]$SubscriptionId, [string]$ResourceGroup, [int]$Depth = 0) {
+    # The failed resources of a deployment, following nested deployments (modules) down to the real resource.
+    if ($Depth -gt 6) { return @() }
+    $q = "[?properties.provisioningState=='Failed'].{type:properties.targetResource.resourceType, name:properties.targetResource.resourceName, rg:properties.targetResource.resourceGroup, error:properties.statusMessage}"
+    $ops = if ($ResourceGroup) { Invoke-AzCli deployment operation group list -g $ResourceGroup -n $Deployment --subscription $SubscriptionId --query $q -AllowFailure }
+    else { Invoke-AzCli deployment operation sub list -n $Deployment --subscription $SubscriptionId --query $q -AllowFailure }
+    $result = @()
+    foreach ($op in @($ops | Where-Object { $_ })) {
+        if ($op.type -eq 'Microsoft.Resources/deployments') {
+            $rg = if ($op.PSObject.Properties['rg'] -and $op.rg) { $op.rg } else { $ResourceGroup }
+            $inner = @(Get-FailedOperations $op.name $SubscriptionId $rg ($Depth + 1))
+            if ($inner.Count) { $result += $inner; continue }
+        }
+        # statusMessage is { error: { code, message, details } } or { code, message }.
+        $e = $op.error; if ($e -and $e.PSObject.Properties['error']) { $e = $e.error }
+        $code = if ($e -and $e.PSObject.Properties['code']) { "$($e.code)" } else { '' }
+        $msg = if ($e -and $e.PSObject.Properties['message']) { "$($e.message)" } else { "$e" }
+        if ($e -and $e.PSObject.Properties['details'] -and @($e.details).Count) {
+            $d = @($e.details)[0]; if ($d.PSObject.Properties['code']) { $code = "$($d.code)"; $msg = "$($d.message)" }
+        }
+        $result += [pscustomobject]@{ type = $op.type; name = $op.name; code = $code; message = $msg }
+    }
+    return $result
+}
+
+function Get-FailureHint($Failure) {
+    # What to change, and whether a retry can help. Codes from real failures of this landing zone.
+    $t = "$($Failure.type)"; $c = "$($Failure.code)"; $m = "$($Failure.message)"
+    # agent-data-* is the module with AI Search, Cosmos DB and Storage; AI Search is the one that runs out of capacity.
+    # (When its resource group is gone, Azure can't return the inner operation, so recognise the module.)
+    $isSearch = $t -like 'Microsoft.Search/*' -or ($t -eq 'Microsoft.Resources/deployments' -and "$($Failure.name)" -like 'agent-data-*')
+    if ($c -eq 'InsufficientResourcesAvailable' -and $isSearch) {
+        return @{ permanent = $true; hint = 'AI Search has no capacity in that region right now. Set environments.<env>.data.searchLocation to a nearby region (for example eastus, centralus or westus3) and deploy again. The private endpoint stays in the spoke.' } }
+    if ($c -in 'InsufficientResourcesAvailable', 'ZonalAllocationFailed', 'AllocationFailed', 'OverconstrainedAllocationRequest') {
+        return @{ permanent = $true; hint = 'The region has no capacity for this resource right now. Try again later, or use another region (or VM size) for it.' } }
+    if ($c -in 'SkuNotAvailable', 'NotAvailableForSubscription') {
+        return @{ permanent = $true; hint = 'This size or SKU is restricted for your subscription in the region. Run the pre-check: it lists sizes you can use.' } }
+    if ($c -match 'Quota' -or $m -match 'quota') {
+        return @{ permanent = $true; hint = 'A quota is used up. Lower the capacity in the configuration, or request a quota increase (Azure portal > Quotas).' } }
+    if ($c -eq 'RequestDisallowedByPolicy') {
+        return @{ permanent = $true; hint = 'An Azure Policy assignment denies this resource. Ask your platform team for an exemption, or change the setting the policy names.' } }
+    if ($c -in 'FlagMustBeSetForRestore', 'VaultAlreadyExists', 'CustomDomainInUse' -or $m -match 'soft.?deleted|purge') {
+        return @{ permanent = $true; hint = 'A deleted resource with the same name still holds it. Purge it (the pre-check prints the command), then deploy again.' } }
+    if ($c -match 'SkuChangeDisallowed|CannotChange|PropertyChangeNotAllowed' ) {
+        return @{ permanent = $true; hint = 'This setting can''t be changed on an existing resource. Keep the deployed value, or delete and recreate the resource.' } }
+    if ($c -match 'AlreadyExists|NameNotAvailable|Conflict' -and $c -ne 'AnotherOperationInProgress') {
+        return @{ permanent = $true; hint = 'The name is taken. Change the name in the configuration (resource names follow workload and resourceGroups).' } }
+    if ($c -in 'PrincipalNotFound', 'AuthorizationFailed', 'LinkedAuthorizationFailed', 'AnotherOperationInProgress', 'RetryableError', 'InternalServerError') {
+        return @{ permanent = $false; hint = 'Usually temporary (new identities and role assignments take minutes to apply): the script retries once.' } }
+    return @{ permanent = $false; hint = '' }
+}
+
+function Show-DeploymentFailures([string]$Deployment, [string]$SubscriptionId) {
+    # Prints each failed resource, its error and what to do. Returns the failures with .permanent.
+    $failures = @(Get-FailedOperations $Deployment $SubscriptionId '')
+    foreach ($f in $failures) {
+        $h = Get-FailureHint $f
+        $f | Add-Member -NotePropertyName permanent -NotePropertyValue $h.permanent
+        $msg = ($f.message -split "`n")[0]; if ($msg.Length -gt 300) { $msg = $msg.Substring(0, 300) + '...' }
+        Write-Host "    XX  Failed: $($f.type) $($f.name)" -ForegroundColor Red
+        Write-Host "        $($f.code): $msg" -ForegroundColor Red
+        if ($h.hint) { Write-Host "        Fix: $($h.hint)" -ForegroundColor Yellow }
+    }
+    return $failures
 }
 
 function Get-LayerSecretFolder { return Join-Path ([IO.Path]::GetTempPath()) 'ailz-deploy-secrets' }

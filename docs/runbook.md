@@ -290,6 +290,12 @@ Configuration checks passed (Azure checks skipped).
     OK  prod: OpenAI.DataZoneStandard.gpt-5-mini needs 100 (all environments in this subscription and region), 570 free
     OK  prod: OpenAI.GlobalStandard.gpt-5-mini needs 100 (all environments in this subscription and region), 1899 free
 
+==> Deployable resources: regions, subscription access, zones, names, quota
+    OK  Hub rg-hub-eus2: firewall and Bastion offered in eastus2, zones available, 995 public IPs free
+    OK  Environment dev: every resource is offered and allowed in its region; names are free or already this landing zone's; quota is enough
+    ..  Environment dev: AI Search capacity in eastus is only known when it is created. If the deployment reports InsufficientResourcesAvailable, set environments.dev.data.searchLocation to a nearby region (eastus2, centralus, northcentralus).
+    OK  Environment prod: every resource is offered and allowed in its region; names are free or already this landing zone's; quota is enough
+
 Pre-check PASSED. Next: ./scripts/Deploy-LandingZone.ps1 -Config <file> -WhatIf
 ```
 
@@ -310,6 +316,13 @@ Pre-check FAILED: 1 error(s) to fix before deploying.
 | `you need Owner, or Contributor plus ...` | Get the role on that subscription |
 | `Private DNS zones missing in ...` | Existing hub: create the listed `privatelink.*` zones |
 | `aiGateway.inboundPrivateEndpoint is not supported yet` | Set it to `false` |
+| `... is not offered in <region> for this subscription. Nearby regions that offer it: ...` | Use one of the listed regions for that environment (AI Search: `data.searchLocation`) |
+| `Cosmos DB doesn't allow new accounts in <region> for this subscription` | Use one of the listed regions, or ask Azure support for access |
+| `the name ... is already taken` | Global name used elsewhere in Azure: change `resourceGroups.ai` (it drives the names) |
+| `Foundry account ... is soft-deleted and blocks the name. Purge it: az cognitiveservices account purge ...` | Run the printed command |
+| `Key Vault ... is soft-deleted with purge protection` | Azure keeps the name until the date shown: change `resourceGroups.ai` |
+| `not enough vCPU quota for the jumpbox` / `only N public IP addresses left` | Request a quota increase, or pick another size |
+| `hub.mode new: ... already exists and belongs to landing zone '...'` | Give this landing zone its own hub names, or use `hub.mode: existing` |
 
 ### Step 7: preview (what-if)
 
@@ -417,14 +430,17 @@ long layers):
 Deployment complete. Next: ./scripts/Invoke-SmokeTest.ps1 -Config <file> -Environment <env>
 ```
 
-If a layer fails, the script shows the error and retries once:
+If a layer fails, the script shows the resource that really failed, the error, and what to change:
 
 ```text
-    !!  <ErrorCode>: <message>
-    !!  The deployment failed; retrying once in 2 minutes (new role assignments can take minutes to apply).
+    !!  DeploymentFailed: At least one resource deployment operation failed. ...
+    XX  Failed: Microsoft.Search/searchServices srch-ailz-prod-eus2-ai-7kq2d
+        InsufficientResourcesAvailable: The region 'eastus2' is currently out of the resources required to provision new services. ...
+        Fix: AI Search has no capacity in that region right now. Set environments.<env>.data.searchLocation to a nearby region (for example eastus, centralus or westus3) and deploy again. The private endpoint stays in the spoke.
 ```
 
-A second failure stops the run with the command that lists the failed operations. Fix the cause, then run the same
+Failures a retry can't fix (capacity, quota, SKU, policy, names) stop the run at once. Others (for example a new role
+assignment that hasn't applied yet) are retried once after 2 minutes. Fix the cause, then run the same
 command again (finished layers are idempotent), or only the remaining layers with `-Layer`.
 
 Targeted runs:
