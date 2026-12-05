@@ -199,6 +199,28 @@ Result: 5 of 5 passed. Saved to C:\Users\<you>\Documents\ailz-agent-results\cont
 Open the web chat on the jumpbox: https://ailz-chat-agent.blackriver-d2662210.eastus2.azurecontainerapps.io
 ```
 
+**Chat with the hosted agent (optional).** The same web chat can talk to the **Foundry hosted agent** (scenario 1)
+instead of calling the gateway itself: browser → web chat → hosted agent → AI Gateway → model. That's the pattern of a
+real app in front of an agent. Deploy the hosted agent first, then deploy the chat with `-Backend hosted-agent`:
+
+```powershell
+./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod -Backend hosted-agent
+```
+
+```text
+==> Container App agent: ailz-chat-agent
+    OK  Environment prod: chat backend hosted agent ailz-hosted-agent, registry crailz2prodeus2ai375wk, identity id-vnet-ailz2-prod-eus2-workload
+==> Registry access for the workload identity
+    OK  AcrPull already on crailz2prodeus2ai375wk
+==> Access to the hosted agent ailz-hosted-agent
+    OK  Foundry User on aif-ailz2-prod-eus2-ai-agents-375wk
+    OK  The chat will talk to the hosted agent (deploy it first with Deploy-HostedAgent.ps1)
+```
+
+The page header then says *talking to hosted agent ailz-hosted-agent*, and the same test script checks it (5 of 5,
+including the two-turn memory: the hosted agent keeps the conversation through `previous_response_id`). Deploy again
+without `-Backend` (or `-Backend gateway`) to switch back. The remove script also removes the Foundry User role.
+
 **Step 3: remove** (asks first):
 
 ```powershell

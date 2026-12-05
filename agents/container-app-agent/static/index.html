@@ -28,7 +28,7 @@
 <main>
   <header>
     <h1>AI Landing Zone agent chat</h1>
-    <p>Microsoft Agent Framework on Azure Container Apps. Every answer comes from a model behind the AI Gateway (<span id="alias">…</span>), so limits, content safety and telemetry apply.</p>
+    <p>A web chat on Azure Container Apps, talking to <strong id="alias">…</strong>. Every answer comes from a model behind the AI Gateway, so limits, content safety and telemetry apply.</p>
   </header>
   <div id="log" aria-live="polite"></div>
   <form id="f">
@@ -39,7 +39,7 @@
 <script>
   let sessionId = null;
   const log = document.getElementById('log');
-  fetch('healthz').then(r => r.json()).then(h => document.getElementById('alias').textContent = h.alias).catch(() => {});
+  fetch('healthz').then(r => r.json()).then(h => document.getElementById('alias').textContent = h.label || h.alias).catch(() => {});
   function add(text, cls, meta) {
     const d = document.createElement('div'); d.className = 'msg ' + cls; d.textContent = text;
     if (meta) { const m = document.createElement('div'); m.className = 'meta'; m.textContent = meta; d.appendChild(m); }

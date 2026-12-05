@@ -752,7 +752,14 @@ Expected output (end):
 Result: 5 of 5 passed. Saved to C:\Users\<you>\Documents\ailz-agent-results\container-app-agent-20261205-163012 (results.md, results.json)
 ```
 
-**3. Remove** when you're done (asks first; deletes the app, its images and the AcrPull role it added):
+**Optional: chat with the hosted agent.** After scenario C, deploy the chat again with `-Backend hosted-agent`: the
+web chat then talks to the hosted agent instead of the gateway (browser → chat → hosted agent → gateway → model).
+
+```powershell
+./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod -Backend hosted-agent
+```
+
+**3. Remove** when you're done (asks first; deletes the app, its images and the roles it added):
 
 ```powershell
 ./scripts/agents/Remove-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod

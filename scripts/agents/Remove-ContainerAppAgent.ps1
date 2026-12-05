@@ -41,6 +41,11 @@ if ($ctx.Registry -and $ctx.WorkloadIdentity) {
             --query "[?scope=='$($ctx.Registry.id)' && description=='ailz-agents'].id" -AllowFailure | Where-Object { $_ })
     foreach ($id in $ids) { & az role assignment delete --ids $id --only-show-errors 2>$null | Out-Null }
     if ($ids.Count) { Write-Ok 'AcrPull for the workload identity removed' }
+    # The Foundry User role a -Backend hosted-agent deploy added on the agents account.
+    $ids = @(Invoke-AzCli role assignment list --assignee $ctx.WorkloadIdentity.principalId --scope $ctx.AgentsAccountId --subscription $ctx.SubscriptionId `
+            --query "[?scope=='$($ctx.AgentsAccountId)' && description=='ailz-agents'].id" -AllowFailure | Where-Object { $_ })
+    foreach ($id in $ids) { & az role assignment delete --ids $id --only-show-errors 2>$null | Out-Null }
+    if ($ids.Count) { Write-Ok 'Foundry User for the workload identity removed' }
 }
 Write-Host ''
 Write-Host 'Container App agent removed.' -ForegroundColor Green

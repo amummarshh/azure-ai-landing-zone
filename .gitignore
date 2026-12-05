@@ -21,3 +21,7 @@ bootstrap/**/*.json
 # Your environment values (subscription IDs, emails): never commit
 config/*.env
 !config/*.env.example
+
+# Python
+__pycache__/
+*.pyc

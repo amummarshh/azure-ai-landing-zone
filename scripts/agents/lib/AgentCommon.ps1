@@ -13,6 +13,8 @@ Set-StrictMode -Version Latest
 
 $script:GatewayScope = 'https://ai.gateway.azure.com/.default'
 $script:FoundryScope = 'https://ai.azure.com/.default'
+# Built-in role that may call Foundry projects and agents (shown as Azure AI User or Foundry User).
+$script:FoundryUserRoleId = '53ca6127-db72-4b80-b1b0-d745d6d5456d'
 
 function Confirm-Step([string]$Question, [switch]$Yes) {
     if ($Yes) { Write-Host "    ..  $Question yes (-Yes)"; return $true }
@@ -48,6 +50,7 @@ function Get-AgentContext([string]$Config, [string]$Environment) {
         OpsResourceGroup    = $o.RG_OPS
         ProjectEndpoint     = $o.FOUNDRY_PROJECT_ENDPOINT
         ProjectPrincipalId  = $o.PROJECT_PRINCIPAL_ID
+        AgentsAccountId     = "/subscriptions/$sub/resourceGroups/$($o.RG_AI)/providers/Microsoft.CognitiveServices/accounts/$($o.FOUNDRY_AGENTS_ACCOUNT)"
         GatewayConnection   = $o.FOUNDRY_GATEWAY_CONNECTION
         GatewayId           = $o.AI_GATEWAY_ID
         GatewaySubscription = $o.AI_GATEWAY_ID.Split('/')[2]
@@ -67,12 +70,14 @@ function Get-AliasScope($Context, [string]$Alias) {
 }
 
 function Grant-RoleOnce([string]$PrincipalId, [string]$Role, [string]$Scope, [string]$SubscriptionId, [string]$PrincipalType = 'ServicePrincipal') {
+    $label = $Role
+    if ($Role -match '^[0-9a-f-]{36}$') { $n = Invoke-AzCli role definition list --name $Role --query '[0].roleName' -AllowFailure; if ($n) { $label = "$n" } }
     $has = @(Invoke-AzCli role assignment list --assignee $PrincipalId --scope $Scope --role $Role --subscription $SubscriptionId --query "[?scope=='$Scope'].id" -AllowFailure | Where-Object { $_ })
-    if ($has.Count) { Write-Ok "$Role already on $(Split-Path $Scope -Leaf)"; return }
+    if ($has.Count) { Write-Ok "$label already on $(Split-Path $Scope -Leaf)"; return }
     # A new identity can take a minute to replicate in Microsoft Entra: retry.
     foreach ($try in 1..6) {
         $r = Invoke-AzCli role assignment create --assignee-object-id $PrincipalId --assignee-principal-type $PrincipalType --role $Role --scope $Scope --subscription $SubscriptionId --description 'ailz-agents' -AllowFailure
-        if ($r) { Write-Ok "$Role on $(Split-Path $Scope -Leaf)"; return }
+        if ($r) { Write-Ok "$label on $(Split-Path $Scope -Leaf)"; return }
         Start-Sleep -Seconds 15
     }
     throw "Could not assign $Role on $Scope to $PrincipalId."

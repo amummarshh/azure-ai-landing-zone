@@ -8,6 +8,11 @@ the spoke's workload managed identity, which already has AI Gateway Models User 
   2. Builds the image into the private registry (opens it to the Azure build service for the build only; asks first)
   3. Creates or updates the container app (1 replica, 0.5 vCPU, 1 GiB) and prints its private URL
 
+-Backend chooses what the web chat talks to:
+  gateway       (default) the agent in the app calls the AI Gateway alias with the workload identity
+  hosted-agent  the chat talks to the Foundry hosted agent (deploy it first with Deploy-HostedAgent.ps1); the
+                workload identity gets the Foundry User role on the agents account to call it
+
 Needs environments.<env>.features.containerRegistry and containerAppsEnvironment: true. Run it from the jumpbox or
 your machine; the chat itself is reachable only inside the network (open it on the jumpbox).
 
@@ -19,6 +24,8 @@ param(
     [string]$Environment,
     [ValidatePattern('^[a-z][a-z0-9-]{1,30}[a-z0-9]$')][string]$Name = 'ailz-chat-agent',
     [string]$Tag = (Get-Date -Format 'yyyyMMdd-HHmmss'),
+    [ValidateSet('gateway', 'hosted-agent')][string]$Backend = 'gateway',
+    [string]$HostedAgentName = 'ailz-hosted-agent',
     [switch]$SkipBuild,
     [switch]$Yes
 )
@@ -31,11 +38,16 @@ $ctx = Get-AgentContext $Config $Environment
 if (-not $ctx.ContainerAppsEnvId) { throw "No Container Apps environment in $($ctx.ResourceGroup). Set environments.$($ctx.Environment).features.containerAppsEnvironment: true and deploy the environment." }
 if (-not $ctx.Registry) { throw "No container registry in $($ctx.ResourceGroup). Set environments.$($ctx.Environment).features.containerRegistry: true and deploy the environment." }
 if (-not $ctx.WorkloadIdentity) { throw "No workload identity in $($ctx.OpsResourceGroup)." }
-Write-Ok "Environment $($ctx.Environment): gateway alias $($ctx.ChatAlias), registry $($ctx.Registry.name), identity $($ctx.WorkloadIdentity.name)"
+Write-Ok "Environment $($ctx.Environment): chat backend $(if ($Backend -eq 'hosted-agent') { "hosted agent $HostedAgentName" } else { "gateway alias $($ctx.ChatAlias)" }), registry $($ctx.Registry.name), identity $($ctx.WorkloadIdentity.name)"
 
 Write-Step 'Registry access for the workload identity'
 Enable-RegistryArmTokens $ctx
 Grant-RoleOnce $ctx.WorkloadIdentity.principalId 'AcrPull' $ctx.Registry.id $ctx.SubscriptionId
+if ($Backend -eq 'hosted-agent') {
+    Write-Step "Access to the hosted agent $HostedAgentName"
+    Grant-RoleOnce $ctx.WorkloadIdentity.principalId $script:FoundryUserRoleId $ctx.AgentsAccountId $ctx.SubscriptionId
+    Write-Ok 'The chat will talk to the hosted agent (deploy it first with Deploy-HostedAgent.ps1)'
+}
 
 $appId = "/subscriptions/$($ctx.SubscriptionId)/resourceGroups/$($ctx.ResourceGroup)/providers/Microsoft.App/containerApps/$Name"
 $image = "agents/container-app-agent:$Tag"
@@ -68,8 +80,11 @@ $app = @{
                     image     = $image
                     resources = @{ cpu = 0.5; memory = '1Gi' }
                     env       = @(
+                        @{ name = 'BACKEND'; value = $Backend }
                         @{ name = 'GATEWAY_MODELS_ENDPOINT'; value = $ctx.GatewayEndpoint }
                         @{ name = 'MODEL_ALIAS'; value = $ctx.ChatAlias }
+                        @{ name = 'PROJECT_ENDPOINT'; value = $ctx.ProjectEndpoint }
+                        @{ name = 'HOSTED_AGENT_NAME'; value = $HostedAgentName }
                         @{ name = 'AZURE_CLIENT_ID'; value = $ctx.WorkloadIdentity.clientId }
                     )
                     probes    = @(@{ type = 'Readiness'; httpGet = @{ path = '/healthz'; port = 8000 }; periodSeconds = 10 })
