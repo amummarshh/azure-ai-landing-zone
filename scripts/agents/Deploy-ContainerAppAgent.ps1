@@ -117,6 +117,6 @@ Write-UsageBlock 'Your web chat' @(
     , @('URL', $url)
     , @('Talks to', $(if ($Backend -eq 'hosted-agent') { "the Foundry hosted agent $HostedAgentName (which calls the AI Gateway)" } else { "the AI Gateway alias $($ctx.ChatAlias)" }))
     , @('Open it', "on the jumpbox (the address is private): $jumpbox")
-    , @('Test it', "on the jumpbox: ./scripts/agents/Test-ContainerAppAgent.ps1 -Config <file> -Environment $($ctx.Environment)")
+    , @('Test it', "from here: ./scripts/agents/Test-ContainerAppAgent.ps1 -Config <file> -Environment $($ctx.Environment)")
     , @('Remove it', "./scripts/agents/Remove-ContainerAppAgent.ps1 -Config <file> -Environment $($ctx.Environment)")
 )

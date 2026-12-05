@@ -305,7 +305,8 @@ function Select-Values($Json, [string[]]$Select) {
 function Invoke-ProjectRequests {
     <#
     Runs Foundry project REST calls in order and returns one result per request: @{ status; ms; values; error }.
-    A request: @{ method; url; body (JSON text); select = @(paths, or 'output_text'); waitPath; waitWhile; waitMinutes }.
+    A request: @{ method; url; body (JSON text); select = @(paths, or 'output_text'); waitPath; waitWhile; waitMinutes;
+    noAuth = $true for our own private apps (the web chat), which get no Foundry token }.
     With waitPath, the request is repeated (every 15 s) while the value at that path is one of waitWhile.
     $Access 'direct' calls from here; 'relay' runs the calls on the jumpbox (5 per Run Command call).
     #>
@@ -315,7 +316,8 @@ function Invoke-ProjectRequests {
         $out = foreach ($r in $Requests) {
             do {
                 $sw = [Diagnostics.Stopwatch]::StartNew()
-                $a = @{ Uri = $r.url; Method = $r.method; Headers = @{ Authorization = "Bearer $token" }; SkipHttpErrorCheck = $true; TimeoutSec = 300 }
+                $hdr = @{}; if (-not ($r.ContainsKey('noAuth') -and $r.noAuth)) { $hdr.Authorization = "Bearer $token" }
+                $a = @{ Uri = $r.url; Method = $r.method; Headers = $hdr; SkipHttpErrorCheck = $true; TimeoutSec = 300 }
                 if ($r.ContainsKey('body') -and $r.body) { $a.Body = $r.body; $a.ContentType = 'application/json' }
                 try { $resp = Invoke-WebRequest @a; $status = [int]$resp.StatusCode; $content = "$($resp.Content)" } catch { $status = 0; $content = $_.Exception.Message }
                 $sw.Stop()
@@ -418,6 +420,19 @@ function Invoke-AgentTestSet {
         }
     }
     return $rows
+}
+
+function Invoke-AgentTestBatch {
+    <#
+    Runs a test set in one Invoke-ProjectRequests call (through the jumpbox it is batched, so the Run Command overhead is
+    paid once per 5 calls, not per prompt), then scores it with Invoke-AgentTestSet.
+    $Request: param($prompt) -> a request hashtable.  $Read: param($result) -> @{ status; text } (ms is added).
+    #>
+    param($Context, [string]$Access, [object[]]$Prompts, [int]$Repeat = 1, [scriptblock]$Request, [scriptblock]$Read)
+    $calls = foreach ($p in $Prompts) { foreach ($n in 1..$Repeat) { & $Request $p.prompt } }
+    $script:batchResults = [System.Collections.Queue]::new(@(Invoke-ProjectRequests $Context $Access @($calls)))
+    $scorer = { param($prompt) $res = $script:batchResults.Dequeue(); $out = & $Read $res; $out.ms = $res.ms; return $out }
+    return @(Invoke-AgentTestSet -Ask $scorer -Prompts $Prompts -Repeat $Repeat)
 }
 
 function Save-AgentResults {

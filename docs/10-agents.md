@@ -4,16 +4,26 @@ Three optional scenarios, each with its own scripts, that you run only when you 
 model calls go through the **AI Gateway**, so the landing zone's limits, content safety, failover and telemetry apply,
 and the traffic shows on the dashboard **AI Landing Zone - Monitoring**.
 
-| Scenario | What it is | Scripts (in `scripts/agents/`) | Run on |
-|---|---|---|---|
-| **1. Foundry hosted agent** | A Microsoft Agent Framework agent in a container that **Foundry runs** in the agents project | `Deploy-HostedAgent.ps1`, `Test-HostedAgent.ps1`, `Remove-HostedAgent.ps1` | **Your machine** (Foundry calls relayed through the jumpbox) or the jumpbox |
-| **2. Container App agent** | A Microsoft Agent Framework agent with a **web chat**, on the spoke's internal **Azure Container Apps** environment | `Deploy-ContainerAppAgent.ps1`, `Test-ContainerAppAgent.ps1`, `Remove-ContainerAppAgent.ps1` | Jumpbox (deploy also works from your machine) |
-| **3. Prompt agent lab** | A Foundry **prompt agent** on the gateway model, with a menu of tests | `Start-PromptAgentLab.ps1` (creates and deletes its agent itself) | Jumpbox |
+| Scenario | What it is | Scripts (in `scripts/agents/`) |
+|---|---|---|
+| **1. Foundry hosted agent** | A Microsoft Agent Framework agent in a container that **Foundry runs** in the agents project, grounded in Microsoft Learn | `Deploy-HostedAgent.ps1`, `Test-HostedAgent.ps1`, `Remove-HostedAgent.ps1` |
+| **2. Container App agent** | A **web chat** on the spoke's internal **Azure Container Apps** environment, talking to the gateway or to the hosted agent | `Deploy-ContainerAppAgent.ps1`, `Test-ContainerAppAgent.ps1`, `Remove-ContainerAppAgent.ps1` |
+| **3. Prompt agent lab** | A Foundry **prompt agent** on the gateway model, with a menu of tests | `Start-PromptAgentLab.ps1` (creates and deletes its agent itself) |
 
-Why the jumpbox: the Foundry project and the Container Apps environment are private, so only machines inside the
-network reach them.
+**Every script runs from your machine**, in the repository folder where you deploy the landing zone, with the same
+`config/landing-zone.yaml`. The jumpbox is only where **you** open the web chat or the Foundry portal in a browser.
 
-**The hosted agent runs from your machine.** The Foundry project is private, and policies like *Deny-Public-Endpoints* forbid opening it, so from outside the network the hosted agent scripts send their few Foundry calls **through the jumpbox** with Azure Run Command: an Azure API, so no Bastion, no sign-in to the jumpbox and nothing to copy there. Each relayed step adds about a minute; the script starts the jumpbox if it is off and stops it again afterwards. A short-lived Foundry token travels with the relayed call and stays in the VM's Run Command folder (administrators only) until the agent cleans it up.
+| Where | What happens there |
+|---|---|
+| **Your machine** | All scripts: deploy, test, remove, the prompt lab. Results go to `Documentsilz-agent-results\` |
+| **The jumpbox** (Bastion, Edge) | You chat in the web chat or the Foundry portal: both are private |
+
+**Why the jumpbox still does work behind the scenes.** The Foundry project and the web chat are private, and policies
+like *Deny-Public-Endpoints* forbid opening them. So when a script can't reach them from your machine, it sends those
+calls **through the jumpbox** with Azure Run Command: an Azure API, so there is no Bastion, no sign-in to the jumpbox
+and nothing to install or copy there. The script starts the jumpbox if it is off and stops it again afterwards; each
+relayed step adds about a minute (test prompts are sent in batches). A short-lived token travels with the relayed call
+and stays in the VM's Run Command folder (administrators only) until the VM agent cleans it up.
 
 The outputs below show each script's format. The agent answers are from real runs against a landing zone's gateway;
 your answers, timings and names differ.
@@ -22,8 +32,8 @@ your answers, timings and names differ.
 
 | Scenario | Path | Identity that calls the gateway | Dashboard rows it fills |
 |---|---|---|---|
-| Hosted agent | Test script → project → **hosted agent** → AI Gateway (`chat-<env>`) → Foundry model | The agent's own Microsoft Entra identity (the deploy script gives it AI Gateway Models User on the alias) | Foundry agents, AI Gateway, Foundry models |
-| Container App agent | Browser or test script → **container app** → AI Gateway → Foundry model | The spoke's workload identity `id-…-workload` (already has the role) | AI Gateway, Foundry models |
+| Hosted agent | Test script → project → **hosted agent** → AI Gateway (`chat-<env>` and the `learn` MCP server) → Foundry model, Microsoft Learn | The agent's own Microsoft Entra identity (the deploy script gives it AI Gateway Models User and Tools User) | Foundry agents, AI Gateway (models and MCP tool calls), Foundry models |
+| Container App agent | Browser or test script → **web chat** → AI Gateway → Foundry model (or → hosted agent, with `-Backend hosted-agent`) | The spoke's workload identity `id-…-workload` (already has the role) | AI Gateway, Foundry models |
 | Prompt agent | Lab → project → **prompt agent** → project gateway connection → AI Gateway → Foundry model | The project's managed identity (already has the role) | Foundry agents, AI Gateway, Foundry models |
 
 The AI Gateway rows show the calls in 5-15 minutes; the Foundry rows trail by another 10-20 minutes.
@@ -32,33 +42,13 @@ The AI Gateway rows show the calls in 5-15 minutes; the Foundry rows trail by an
 
 | Need | How |
 |---|---|
-| Environment features | `containerRegistry: true` (scenarios 1 and 2), `containerAppsEnvironment: true` (scenario 2), `gatewayConnection: true` (scenario 3) in `environments.<env>.features`, deployed |
-| Your access | A user in `environments.<env>.access.runtimePrincipals`, with Owner (or Contributor + Role Based Access Control Administrator) on the environment subscription, for the role assignments the deploy scripts make |
-| The jumpbox | Azure portal › the jumpbox VM › **Connect** › **Bastion**. Start the VM first: it shuts down every evening |
-| The code on the jumpbox | In PowerShell 7 (`pwsh`). New jumpboxes have Git; on an older one, install it once (see below) |
-
-On the jumpbox:
-
-```powershell
-git clone https://github.com/<owner>/azure-ai-landing-zone.git
-cd azure-ai-landing-zone
-az login
-```
-
-Copy your `config/landing-zone.yaml` and `config/landing-zone.env` to the jumpbox's `config` folder (the scripts read
-the environment from them).
-
-Jumpbox deployed before Git was added to it (`git` isn't recognized): install Git once.
-
-```powershell
-Invoke-WebRequest https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/Git-2.56.1.2-64-bit.exe -OutFile $env:TEMP\git.exe; Start-Process $env:TEMP\git.exe '/VERYSILENT /NORESTART /SP-' -Verb RunAs -Wait
-```
-
-Accept the administrator (UAC) prompt; it may open behind the PowerShell window. The install is silent and takes about a minute. Then open a new PowerShell 7 window and check with `git --version`. Or, since the jumpbox can browse the web: download it from https://git-scm.com/download/win and run the installer.
+| Environment features | `containerRegistry: true` (scenarios 1 and 2), `containerAppsEnvironment: true` (scenario 2), `gatewayConnection: true` (scenario 3) and `jumpbox: true` (for the relay and the browser) in `environments.<env>.features`, deployed |
+| Your access | Signed in with `az login` as a user in `environments.<env>.access.runtimePrincipals`, with Owner (or Contributor + Role Based Access Control Administrator) on the environment subscription, for the role assignments the deploy scripts make |
+| The code | The repository folder you deploy the landing zone from, up to date (`git pull`) |
 
 ## Building the images: the private registry
 
-Scenarios 1 and 2 build a container image with `az acr build` (the build runs in Azure; the jumpbox needs no Docker).
+Scenarios 1 and 2 build a container image with `az acr build`: the build runs in Azure, so you need no Docker.
 The environment's registry is **private**, which Azure's build service can't reach, so the deploy script:
 
 1. Asks you to confirm.
@@ -233,13 +223,14 @@ About 95 seconds: deploy, test and remove. A simulation, not a recording of a de
     URL        https://ailz-chat-agent.blackriver-d2662210.eastus2.azurecontainerapps.io
     Talks to   the AI Gateway alias chat-prod
     Open it    on the jumpbox (the address is private): Azure portal > VM vmailz2prodeus2 > Connect > Bastion, then open the URL in Edge
-    Test it    on the jumpbox: ./scripts/agents/Test-ContainerAppAgent.ps1 -Config <file> -Environment prod
+    Test it    from here: ./scripts/agents/Test-ContainerAppAgent.ps1 -Config <file> -Environment prod
     Remove it  ./scripts/agents/Remove-ContainerAppAgent.ps1 -Config <file> -Environment prod
 ```
 
 Run it again to deploy a new image; `-SkipBuild` redeploys the current image (for example after a configuration change).
 
-**Step 2: test.** Open the URL in Edge on the jumpbox and chat, or run the test script:
+**Step 2: test.** Run the test script from your machine (through the jumpbox relay it takes about 5 minutes), and
+chat yourself: open the URL in Edge on the jumpbox.
 
 ```powershell
 ./scripts/agents/Test-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod
@@ -247,6 +238,7 @@ Run it again to deploy a new image; `-SkipBuild` redeploys the current image (fo
 
 ```text
 ==> Container App agent ailz-chat-agent (https://ailz-chat-agent.blackriver-d2662210.eastus2.azurecontainerapps.io)
+    OK  The web chat is private: the test calls go through the jumpbox vmailz2prodeus2 (Azure Run Command)
     OK  Healthy: alias chat-prod on https://aigw-ailz2-….ai.gateway.azure.com/default/models/openai/v1
 ==> Standard agent tests
     PASS  Basic question               200    3120 ms  ...
@@ -257,7 +249,7 @@ Run it again to deploy a new image; `-SkipBuild` redeploys the current image (fo
     PASS  Conversation memory          200    4410 ms  AZURE-LANTERN
 
 Result: 5 of 5 passed. Saved to C:\Users\<you>\Documents\ailz-agent-results\container-app-agent-20261205-163012 (results.md, results.json)
-Open the web chat on the jumpbox: https://ailz-chat-agent.blackriver-d2662210.eastus2.azurecontainerapps.io
+Chat yourself: open https://ailz-chat-agent.blackriver-d2662210.eastus2.azurecontainerapps.io in Edge on the jumpbox (Azure portal > VM <jumpbox> > Connect > Bastion).
 ```
 
 **Chat with the hosted agent (optional).** The same web chat can talk to the **Foundry hosted agent** (scenario 1)
@@ -333,7 +325,7 @@ Result: 3 of 3 passed. Saved to C:\Users\<you>\Documents\ailz-agent-results\prom
 
 Without the menu: `-Run 6` (or 1, 2, 3, 5). `-KeepAgent` keeps the agent so you can open it in the Foundry portal.
 
-## Results on the jumpbox
+## Results
 
 Each test run writes a folder under `Documents\ailz-agent-results\`:
 
@@ -346,7 +338,6 @@ Each test run writes a folder under `Documents\ailz-agent-results\`:
 
 | Message | Cause | Fix |
 |---|---|---|
-| `Can't reach the Foundry project ... run this on the jumpbox` | The project is private (prompt lab) | Run the script on the jumpbox |
 | `The jumpbox relay returned no result` | Run Command failed on the jumpbox (VM agent not ready right after start, or the call timed out) | Run the script again; check the jumpbox is running |
 | `no jumpbox to relay through` | The environment has no jumpbox | Set `features.jumpbox: true` and deploy the environment, or run inside the network |
 | `No container registry` / `No Container Apps environment` | The feature is off | Turn it on in `environments.<env>.features`, deploy the environment |

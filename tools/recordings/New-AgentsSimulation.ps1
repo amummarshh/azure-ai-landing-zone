@@ -161,7 +161,7 @@ New-Cast 'agents-container-app' 'Container App agent with web chat' {
     URL        https://ailz-chat-agent.$($f.domain)
     Talks to   the AI Gateway alias chat-prod
     Open it    on the jumpbox (the address is private): Azure portal > VM vmailzprodeus2 > Connect > Bastion, then open the URL in Edge
-    Test it    on the jumpbox: ./scripts/agents/Test-ContainerAppAgent.ps1 -Config <file> -Environment prod
+    Test it    from here: ./scripts/agents/Test-ContainerAppAgent.ps1 -Config <file> -Environment prod
     Remove it  ./scripts/agents/Remove-ContainerAppAgent.ps1 -Config <file> -Environment prod
 "@
     Comment 'Step 2: test (on the jumpbox; or open the web chat in Edge)'
@@ -181,7 +181,7 @@ New-Cast 'agents-container-app' 'Container App agent with web chat' {
     PASS  Conversation memory          200    8441 ms  AZURE-LANTERN
 
 Result: 5 of 5 passed. Saved to C:\Users\azureadmin\Documents\ailz-agent-results\container-app-agent-20261205-163012 (results.md, results.json)
-Open the web chat on the jumpbox: https://ailz-chat-agent.$($f.domain)
+Chat yourself: open https://ailz-chat-agent.$($f.domain) in Edge on the jumpbox (Azure portal > VM <jumpbox> > Connect > Bastion).
 "@
     Comment 'Step 3: remove when you are done'
     Command './scripts/agents/Remove-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod'

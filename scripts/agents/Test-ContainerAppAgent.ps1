@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
 Tests the Container App agent (Deploy-ContainerAppAgent.ps1) the way a user of its web chat would, and saves the
-results. Run it on the jumpbox: the app is reachable only inside the network.
+results. Runs from your machine: the app is private, so from outside the network its calls go through the jumpbox
+(Azure Run Command).
 
   1. Health check (/healthz)
   2. The standard agent prompts: a basic question, a governance question, short reasoning, and a jailbreak attempt
@@ -36,33 +37,46 @@ else {
 }
 
 Write-Step "Container App agent $(if ($Url) { 'at' } else { $Name }) ($appUrl)"
-try { $h = Invoke-RestMethod -Uri "$appUrl/healthz" -TimeoutSec 30 }
-catch { throw "Can't reach $appUrl ($($_.Exception.Message)). The app is private: run this on the jumpbox (or another machine in the network)." }
-Write-Ok "Healthy: alias $($h.alias) on $($h.gateway)"
-
-function Send-Chat([string]$Message, [string]$SessionId) {
-    $body = @{ message = $Message; session_id = $SessionId } | ConvertTo-Json
-    $r = Invoke-RestMethod -Method Post -Uri "$appUrl/api/chat" -Body $body -ContentType 'application/json' -TimeoutSec 180
-    $status = if ($r.status -eq 'ok') { 200 } elseif ($r.answer -match 'Error code: (\d{3})') { [int]$Matches[1] } else { 500 }
-    return @{ status = $status; text = $r.answer; session = $r.session_id }
+# The app is private: call it directly when this machine can reach it, otherwise through the jumpbox (Run Command).
+$access = 'direct'
+if (-not $Url) {
+    try { Invoke-RestMethod -Uri "$appUrl/healthz" -TimeoutSec 10 | Out-Null }
+    catch {
+        if (-not $ctx.Jumpbox) { throw "Can't reach $appUrl ($($_.Exception.Message)) and there is no jumpbox to relay through. Run this inside the network." }
+        $access = 'relay'
+        Write-Ok "The web chat is private: the test calls go through the jumpbox $($ctx.Jumpbox.name) (Azure Run Command)"
+    }
 }
+function Read-Chat($res) {
+    if ($res.status -ne 200) { return @{ status = [int]$res.status; text = "$($res.error)" } }
+    $answer = "$(Get-RV $res 'answer')"
+    $status = if ((Get-RV $res 'status') -eq 'ok') { 200 } elseif ($answer -match 'Error code: (\d{3})') { [int]$Matches[1] } else { 500 }
+    return @{ status = $status; text = $answer }
+}
+$chatRequest = { param($prompt, $session) @{ method = 'POST'; url = "$appUrl/api/chat"; noAuth = $true
+        body = (@{ message = $prompt; session_id = $session } | ConvertTo-Json -Compress); select = @('answer', 'status', 'session_id') } }
 
-Write-Step 'Standard agent tests'
-$rows = @(Invoke-AgentTestSet -Repeat $Repeat -Ask { param($prompt) Send-Chat $prompt $null })
+try {
+    $h = (Invoke-ProjectRequests $ctx $access @(@{ method = 'GET'; url = "$appUrl/healthz"; noAuth = $true; select = @('label', 'alias', 'gateway') }))[0]
+    if ($h.status -ne 200) { throw "The web chat didn't answer its health check (HTTP $($h.status)): $($h.error). Check the app: Azure portal > $Name > Revisions and replicas." }
+    Write-Ok "Healthy: talks to $(@((Get-RV $h 'label'), (Get-RV $h 'alias')) | Where-Object { $_ } | Select-Object -First 1) ($(Get-RV $h 'gateway'))"
 
-Write-Step 'Two-turn conversation'
-$sw = [Diagnostics.Stopwatch]::StartNew()
-$first = Send-Chat 'Remember this code word for later: AZURE-LANTERN. Reply only with OK.' $null
-$second = Send-Chat 'What was the code word I asked you to remember?' $first.session
-$sw.Stop()
-$remembered = $second.text -match 'LANTERN'
-$rows += [pscustomobject]@{ test = 'Conversation memory'; run = 1; status = $second.status; ms = [int]$sw.ElapsedMilliseconds
-    result = $(if ($remembered) { 'PASS' } else { 'FAIL' }); expected = 'answer'; prompt = 'Two turns, same session'; answer = $second.text }
-Write-Host ("    {0}  {1,-28} {2,3}  {3,6} ms  {4}" -f $rows[-1].result, 'Conversation memory', $second.status, $rows[-1].ms, $second.text) -ForegroundColor $(if ($remembered) { 'Green' } else { 'Red' })
+    Write-Step 'Standard agent tests'
+    $rows = @(Invoke-AgentTestBatch $ctx $access -Prompts $script:AgentTestPrompts -Repeat $Repeat -Request { param($prompt) & $chatRequest $prompt $null } -Read { param($res) Read-Chat $res })
+
+    Write-Step 'Two-turn conversation'
+    $first = (Invoke-ProjectRequests $ctx $access @(& $chatRequest 'Remember this code word for later: AZURE-LANTERN. Reply only with OK.' $null))[0]
+    $second = (Invoke-ProjectRequests $ctx $access @(& $chatRequest 'What was the code word I asked you to remember?' "$(Get-RV $first 'session_id')"))[0]
+    $reply = Read-Chat $second
+    $remembered = $reply.status -eq 200 -and $reply.text -match 'LANTERN'
+    $rows += [pscustomobject]@{ test = 'Conversation memory'; run = 1; status = $reply.status; ms = [int]($first.ms + $second.ms)
+        result = $(if ($remembered) { 'PASS' } else { 'FAIL' }); expected = 'answer'; prompt = 'Two turns, same session'; answer = $reply.text }
+    Write-Host ("    {0}  {1,-28} {2,3}  {3,6} ms  {4}" -f $rows[-1].result, 'Conversation memory', $reply.status, $rows[-1].ms, $reply.text) -ForegroundColor $(if ($remembered) { 'Green' } else { 'Red' })
+} finally { Stop-JumpboxIfStarted $ctx }
 
 $dir = Save-AgentResults -Name 'container-app-agent' -Rows $rows -Info ([ordered]@{
         Agent = "Container App $Name (Microsoft Agent Framework)"; Environment = $ctx.Environment; URL = $appUrl
         'Gateway alias' = $ctx.ChatAlias; 'Caller identity' = $ctx.WorkloadIdentity.name; Time = (Get-Date).ToUniversalTime().ToString('u')
     })
-Write-Host "Open the web chat on the jumpbox: $appUrl" -ForegroundColor Green
+Write-Host "Chat yourself: open $appUrl in Edge on the jumpbox (Azure portal > VM $(if ($ctx.Jumpbox) { $ctx.Jumpbox.name } else { '<jumpbox>' }) > Connect > Bastion)." -ForegroundColor Green
 if (@($rows | Where-Object { $_.result -ne 'PASS' }).Count) { exit 1 }

@@ -86,9 +86,8 @@ Rules:
 
 Step 8 is not part of `Deploy-LandingZone.ps1`: it runs agents **on** the landing zone, to prove that agents reach their
 models only through the AI Gateway and to put agent traffic on the dashboard. Each scenario is independent: deploy,
-test and remove only the ones you need. The hosted agent (C) runs from **your machine**: its Foundry calls are relayed through the jumpbox (Azure Run
-Command). The prompt lab (A) and the Container App agent's test (B) run on the **jumpbox**, because the Foundry
-project and the Container Apps environment are private. Full guide: [Agents](10-agents.md).
+test and remove only the ones you need. All agent scripts run from **your machine**: the Foundry project and the web chat are private, so their calls are
+relayed through the jumpbox (Azure Run Command). You only open the web chat in Edge on the jumpbox yourself. Full guide: [Agents](10-agents.md).
 
 **Needs, before step 8:** steps 1–6 done for the environment, and in `environments.<env>.features`:
 

@@ -3,7 +3,7 @@
 # scripts run. It makes the Foundry REST calls from inside the network and prints a compact result.
 #
 # __PAYLOAD__ is replaced with base64(gzip(JSON)): { token, requests: [ { method, url, body, select: [paths],
-#   waitPath, waitWhile: [values], waitMinutes } ] }. Run Command returns at most about 4 KB of output, so only the
+#   waitPath, waitWhile: [values], waitMinutes, noAuth } ] }. Run Command returns at most about 4 KB of output, so only the
 # selected fields come back (output_text = the text of a Responses answer), gzipped and base64-encoded.
 # Keep this file Windows PowerShell 5.1-compatible and ASCII.
 
@@ -47,7 +47,8 @@ function Send-Request($r, [string]$token) {
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $status = 0; $content = ''
     try {
-        $a = @{ Uri = $r.url; Method = $r.method; Headers = @{ Authorization = "Bearer $token" }; UseBasicParsing = $true; TimeoutSec = 300 }
+        $h = @{}; if (-not $r.noAuth) { $h.Authorization = "Bearer $token" }   # noAuth: an app of ours, not Foundry
+        $a = @{ Uri = $r.url; Method = $r.method; Headers = $h; UseBasicParsing = $true; TimeoutSec = 300 }
         if ($r.body) { $a.Body = [Text.Encoding]::UTF8.GetBytes([string]$r.body); $a.ContentType = 'application/json' }
         $resp = Invoke-WebRequest @a
         $status = [int]$resp.StatusCode; $content = [string]$resp.Content

@@ -48,9 +48,9 @@ Every script prints its progress the same way:
 | **9. Day 2 operations** | `Deploy-LandingZone.ps1 -Environment <env> -Layer <layers>` | The same deploy script, limited to what changed: access, limits, budgets, model capacity, models, MCP servers, environments, IP filter | For every change: edit → pre-check → `-WhatIf` → deploy → smoke test | Your machine | Updated resources |
 | | `scripts/common.ps1` → `Get-DeploymentOutputs` | Reads an environment's endpoints and names (gateway URL, aliases, Foundry accounts, project endpoint) for app teams and demos | Any time | Your machine | A table of outputs |
 | **10. Demo** | `docs/09-demo.md` (commands, no script) | Guided walk-through of architecture, network isolation, identity (401/200), governance (429/403/400), failover, agents, MCP, observability, then the smoke tests as proof | Acceptance with a customer, demos | Your machine + jumpbox + portals | — |
-| **Optional: agents** | `scripts/agents/Deploy-HostedAgent.ps1`, `Test-HostedAgent.ps1`, `Remove-HostedAgent.ps1` | Foundry hosted agent (Microsoft Agent Framework, `agents/hosted-agent`): builds the image into the private registry (opened to the Azure build service for the build only, after you confirm), creates the agent, gives its identity gateway access; tests it with the standard prompts; removes it | When you want to try hosted agents ([guide](10-agents.md)) | **Jumpbox** | Hosted agent; `Documents\ailz-agent-results\` |
-| | `scripts/agents/Deploy-ContainerAppAgent.ps1`, `Test-ContainerAppAgent.ps1`, `Remove-ContainerAppAgent.ps1` | Container App agent with web chat (Microsoft Agent Framework, `agents/container-app-agent`) on the internal Container Apps environment, calling the gateway with the workload identity; tests (standard prompts and a two-turn conversation); removes it | When you want a self-hosted agent with a UI | Jumpbox (deploy also from your machine) | Container app; `Documents\ailz-agent-results\` |
-| | `scripts/agents/Start-PromptAgentLab.ps1` | Prompt agent on the gateway model with a menu: quick test, content safety, conversation, chat, traffic burst; saves results, deletes its agent | Any time, for testing or demos | **Jumpbox** | `Documents\ailz-agent-results\` |
+| **Optional: agents** | `scripts/agents/Deploy-HostedAgent.ps1`, `Test-HostedAgent.ps1`, `Remove-HostedAgent.ps1` | Foundry hosted agent (Microsoft Agent Framework, `agents/hosted-agent`): builds the image into the private registry (opened to the Azure build service for the build only, after you confirm), creates the agent, gives its identity gateway access; tests it with the standard prompts; removes it | When you want to try hosted agents ([guide](10-agents.md)) | Your machine (relayed through the jumpbox) | Hosted agent; `Documents\ailz-agent-results\` |
+| | `scripts/agents/Deploy-ContainerAppAgent.ps1`, `Test-ContainerAppAgent.ps1`, `Remove-ContainerAppAgent.ps1` | Container App agent with web chat (Microsoft Agent Framework, `agents/container-app-agent`) on the internal Container Apps environment, calling the gateway with the workload identity; tests (standard prompts and a two-turn conversation); removes it | When you want a self-hosted agent with a UI | Your machine (private calls relayed through the jumpbox) | Container app; `Documents\ailz-agent-results\` |
+| | `scripts/agents/Start-PromptAgentLab.ps1` | Prompt agent on the gateway model with a menu: quick test, content safety, conversation, chat, traffic burst; saves results, deletes its agent | Any time, for testing or demos | Your machine (relayed through the jumpbox) | `Documents\ailz-agent-results\` |
 | **11. Delete** | `scripts/Remove-LandingZone.ps1` | Removes environments (`-Environment`) or everything (`-All`) in a safe order, purges Foundry accounts and Key Vaults, removes peerings, DNS links, aliases and subnets the landing zone added. Never deletes anything marked `existing`. `-WhatIf` previews | End of a test, or decommission | Your machine | Deleted resources |
 | **Optional: CI/CD** | `scripts/optional/Initialize-AzureDevOps.ps1` | Azure DevOps project, workload identity service connection, environments (prod with approval), variable group with the `AILZ_*` values, Managed DevOps Pool, pipeline | Once per pipeline environment, when you use Azure DevOps | Your machine | Azure DevOps setup |
 | | `pipelines/azure-pipelines.yml` + `pipelines/templates/*.yml` | Validate (Bicep build, what-if) → deploy dev → test dev → approval → deploy prod → test prod | On push to `main` / pull request | Azure DevOps | Pipeline runs, JUnit results |
@@ -670,20 +670,14 @@ A failed check prints `!!` and the script ends with `N check(s) failed.`
 Try three kinds of agent on the landing zone. Each is independent: run only the ones you need. Every agent's model
 calls go through the AI Gateway, so they show on the dashboard in Step 12. Full guide: [Agents](10-agents.md).
 
-**Where:** on the jumpbox (the Foundry project and the Container Apps environment are private), in PowerShell 7, in
-the repository folder from Step 11, signed in with `az login`. Copy your `config/landing-zone.yaml` and
-`config/landing-zone.env` into its `config` folder.
+**Where:** on your machine, in this repository folder, signed in with `az login`. The Foundry project and the web
+chat are private: when a script can't reach them it sends those calls through the jumpbox with Azure Run Command
+(no Bastion, no sign-in to the jumpbox, nothing to copy there). You only use the jumpbox yourself to open the web chat
+or the Foundry portal in Edge.
 
-**Needs:** `features.gatewayConnection` (prompt agent), `features.containerRegistry` (hosted and Container App agents)
-and `features.containerAppsEnvironment` (Container App agent) set to `true` for the environment, and deployed.
-
-If `git` isn't recognized on the jumpbox (jumpboxes deployed before Git was added), install it once (accept the administrator
-(UAC) prompt, which may open behind the window; or download it from https://git-scm.com/download/win), then open a new
-PowerShell 7 window:
-
-```powershell
-Invoke-WebRequest https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/Git-2.56.1.2-64-bit.exe -OutFile $env:TEMP\git.exe; Start-Process $env:TEMP\git.exe '/VERYSILENT /NORESTART /SP-' -Verb RunAs -Wait
-```
+**Needs:** `features.gatewayConnection` (prompt agent), `features.containerRegistry` (hosted and Container App agents),
+`features.containerAppsEnvironment` (Container App agent) and `features.jumpbox` set to `true` for the environment,
+and deployed.
 
 #### A. Prompt agent lab (about 5 minutes, nothing to build)
 
@@ -734,11 +728,12 @@ Expected output (end):
     URL        https://ailz-chat-agent.<environment-domain>.eastus2.azurecontainerapps.io
     Talks to   the AI Gateway alias chat-prod
     Open it    on the jumpbox (the address is private): Azure portal > VM <jumpbox VM> > Connect > Bastion, then open the URL in Edge
-    Test it    on the jumpbox: ./scripts/agents/Test-ContainerAppAgent.ps1 -Config <file> -Environment prod
+    Test it    from here: ./scripts/agents/Test-ContainerAppAgent.ps1 -Config <file> -Environment prod
     Remove it  ./scripts/agents/Remove-ContainerAppAgent.ps1 -Config <file> -Environment prod
 ```
 
-**2. Test.** Open the URL in Edge on the jumpbox and chat, and run the test script:
+**2. Test.** Run the test script from your machine (about 5 minutes through the jumpbox relay), and chat yourself:
+open the URL in Edge on the jumpbox.
 
 ```powershell
 ./scripts/agents/Test-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod
