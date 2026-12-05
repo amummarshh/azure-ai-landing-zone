@@ -3,6 +3,8 @@ test-results/
 # Compiled templates
 *.json.bak
 infra/**/*.json
+# ...but not source files the templates load (loadTextContent): the workbook definitions
+!infra/observability/workbooks/*.json
 bootstrap/**/*.json
 !bicepconfig.json
 # Local environment files

@@ -1,0 +1,88 @@
+{
+  "version": "Notebook/1.0",
+  "items": [
+    {
+      "type": 1,
+      "content": {
+        "json": "# AI Landing Zone: network and firewall\nWhat the hub (or spoke) firewall allowed and denied. Source: Azure Firewall logs in the landing zone's Log Analytics workspace.\n\n**Watch the first tile.** Denied traffic from the AI Gateway subnet breaks gateway features silently: for example token limits never return 429 when TCP 6380 is blocked. Expected value: empty."
+      },
+      "name": "intro"
+    },
+    {
+      "type": 9,
+      "content": {
+        "version": "KqlParameterItem/1.0",
+        "parameters": [
+          {
+            "id": "time",
+            "version": "KqlParameterItem/1.0",
+            "name": "TimeRange",
+            "label": "Time range",
+            "type": 4,
+            "value": { "durationMs": 86400000 },
+            "typeSettings": { "selectableValues": [ { "durationMs": 3600000 }, { "durationMs": 86400000 }, { "durationMs": 604800000 } ] }
+          }
+        ]
+      },
+      "name": "parameters"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "let gatewaySubnets = dynamic(__GATEWAY_SUBNETS__);\nunion isfuzzy=true AZFWNetworkRule, AZFWApplicationRule\n| where Action == 'Deny'\n| where array_length(gatewaySubnets) > 0 and ipv4_is_in_any_range(SourceIp, gatewaySubnets)\n| summarize Denied = count() by Destination = coalesce(Fqdn, DestinationIp), DestinationPort\n| order by Denied desc",
+        "size": 1,
+        "title": "Denied traffic from the AI Gateway subnet (should be empty)",
+        "noDataMessage": "No denied traffic from the AI Gateway subnet.",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table"
+      },
+      "name": "gatewayDenies"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "union isfuzzy=true AZFWNetworkRule, AZFWApplicationRule\n| summarize Count = count() by bin(TimeGenerated, {TimeRange:grain}), Action\n| order by TimeGenerated asc",
+        "size": 0,
+        "title": "Allowed and denied connections over time",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "timechart"
+      },
+      "name": "trend"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "union isfuzzy=true AZFWNetworkRule, AZFWApplicationRule\n| where Action == 'Deny'\n| summarize Denied = count() by SourceIp, Destination = coalesce(Fqdn, DestinationIp), DestinationPort\n| order by Denied desc\n| take 50",
+        "size": 1,
+        "title": "Top denied destinations (all sources)",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table"
+      },
+      "name": "topDenied"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AZFWApplicationRule\n| where Action == 'Allow'\n| summarize Allowed = count() by Fqdn\n| order by Allowed desc\n| take 25",
+        "size": 1,
+        "title": "Top allowed FQDNs",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "barchart"
+      },
+      "name": "topAllowed"
+    }
+  ],
+  "fallbackResourceIds": [ "__WORKSPACE_ID__" ]
+}

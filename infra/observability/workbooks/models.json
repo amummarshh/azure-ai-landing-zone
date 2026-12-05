@@ -1,0 +1,101 @@
+{
+  "version": "Notebook/1.0",
+  "items": [
+    {
+      "type": 1,
+      "content": {
+        "json": "# AI Landing Zone: Foundry models\nToken use, requests, errors, throttling and latency of every environment's **models** Foundry account (the AI Gateway's backends). Source: Azure Monitor metrics sent to the landing zone's Log Analytics workspace by diagnostic settings.\n\n| Tile | Normal | Act when |\n|---|---|---|\n| Tokens | Follows your usage | Sudden spikes: check the AI Gateway workbook for the caller |\n| 429 from Foundry | Near zero (the gateway fails over) | Sustained: raise capacity or lower per-caller limits |\n| Server errors | Zero | Any: check Azure status, failover is covering |\n| Time to response | Stable | Rising: capacity or model issue |"
+      },
+      "name": "intro"
+    },
+    {
+      "type": 9,
+      "content": {
+        "version": "KqlParameterItem/1.0",
+        "parameters": [
+          {
+            "id": "time",
+            "version": "KqlParameterItem/1.0",
+            "name": "TimeRange",
+            "label": "Time range",
+            "type": 4,
+            "value": { "durationMs": 86400000 },
+            "typeSettings": { "selectableValues": [ { "durationMs": 3600000 }, { "durationMs": 14400000 }, { "durationMs": 86400000 }, { "durationMs": 604800000 }, { "durationMs": 2592000000 } ] }
+          }
+        ]
+      },
+      "name": "parameters"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AzureMetrics\n| where ResourceProvider == 'MICROSOFT.COGNITIVESERVICES' and Resource has '-MODELS-'\n| where MetricName in ('TotalTokens', 'InputTokens', 'OutputTokens')\n| summarize Tokens = sum(Total) by bin(TimeGenerated, {TimeRange:grain}), Account = tolower(Resource), MetricName\n| order by TimeGenerated asc",
+        "size": 0,
+        "title": "Tokens per models account",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "timechart"
+      },
+      "name": "tokens"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AzureMetrics\n| where ResourceProvider == 'MICROSOFT.COGNITIVESERVICES' and Resource has '-MODELS-'\n| where MetricName in ('ModelRequests', 'ClientErrors', 'ServerErrors', 'Ratelimit')\n| summarize Count = sum(Total) by Account = tolower(Resource), MetricName\n| evaluate pivot(MetricName, sum(Count))",
+        "size": 1,
+        "title": "Requests, client errors (incl. 429), server errors and rate-limited calls",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table"
+      },
+      "name": "requests"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AzureMetrics\n| where ResourceProvider == 'MICROSOFT.COGNITIVESERVICES' and Resource has '-MODELS-'\n| where MetricName == 'TimeToResponse'\n| summarize AvgMs = avg(Average), MaxMs = max(Maximum) by bin(TimeGenerated, {TimeRange:grain}), Account = tolower(Resource)\n| order by TimeGenerated asc",
+        "size": 0,
+        "title": "Time to response (ms)",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "linechart"
+      },
+      "name": "latency"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AzureMetrics\n| where ResourceProvider == 'MICROSOFT.COGNITIVESERVICES' and Resource has '-MODELS-'\n| where MetricName == 'FoundryModelEstimatedCost'\n| summarize EstimatedCost = sum(Total) by Account = tolower(Resource)\n| order by EstimatedCost desc",
+        "size": 1,
+        "title": "Estimated model cost per account (selected time range)",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "barchart"
+      },
+      "name": "cost"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AzureMetrics\n| where ResourceProvider == 'MICROSOFT.COGNITIVESERVICES' and Resource has '-AGENTS-'\n| summarize Count = sum(Total) by bin(TimeGenerated, {TimeRange:grain}), Account = tolower(Resource), MetricName\n| where Count > 0\n| order by TimeGenerated asc",
+        "size": 0,
+        "title": "Agents accounts: activity (all metrics with values)",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "timechart"
+      },
+      "name": "agents"
+    }
+  ],
+  "fallbackResourceIds": [ "__WORKSPACE_ID__" ]
+}

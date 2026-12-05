@@ -1,0 +1,115 @@
+{
+  "version": "Notebook/1.0",
+  "items": [
+    {
+      "type": 1,
+      "content": {
+        "json": "# AI Landing Zone: AI Gateway\nEvery call through the AI Gateway: who called (Microsoft Entra object ID), which alias, the outcome, the backend that served it, and MCP tool calls. Source: the gateway's OpenTelemetry spans (table `OTelSpans`). Token counts per model are in the **Foundry models** workbook.\n\n| Outcome | Meaning |\n|---|---|\n| 200 | Served |\n| 401 | No or invalid token |\n| 403 | No role on this alias (for example another environment's alias), or budget used up |\n| 429 | Token or request limit reached (Retry-After tells the caller when to retry) |\n| 400 | Blocked by content safety |"
+      },
+      "name": "intro"
+    },
+    {
+      "type": 9,
+      "content": {
+        "version": "KqlParameterItem/1.0",
+        "parameters": [
+          {
+            "id": "time",
+            "version": "KqlParameterItem/1.0",
+            "name": "TimeRange",
+            "label": "Time range",
+            "type": 4,
+            "value": { "durationMs": 86400000 },
+            "typeSettings": { "selectableValues": [ { "durationMs": 3600000 }, { "durationMs": 14400000 }, { "durationMs": 86400000 }, { "durationMs": 604800000 } ] }
+          }
+        ]
+      },
+      "name": "parameters"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "OTelSpans\n| where Kind == 'Server' and Name startswith 'POST /default/models'\n| extend Outcome = tostring(Attributes['http.response.status_code'])\n| summarize Calls = count() by bin(TimeGenerated, {TimeRange:grain}), Outcome\n| order by TimeGenerated asc",
+        "size": 0,
+        "title": "Model calls by outcome",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "timechart"
+      },
+      "name": "outcomes"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "OTelSpans\n| where Kind == 'Server' and Name startswith 'POST /default/models'\n| extend Alias = tostring(Attributes['gen_ai.request.model']), Caller = tostring(Attributes['azure.ai_gateway.identity.claims.oid']), App = tostring(Attributes['azure.ai_gateway.identity.claims.azp']), Outcome = tostring(Attributes['http.response.status_code'])\n| extend Environment = coalesce(extract(@'-(dev|test|prod)$', 1, Alias), 'shared')\n| summarize Calls = count(), Served = countif(Outcome == '200'), Throttled = countif(Outcome == '429'), Refused = countif(Outcome in ('401', '403')), Blocked = countif(Outcome == '400') by Environment, Alias, Caller, App\n| order by Calls desc",
+        "size": 1,
+        "title": "Calls per environment, alias and caller (for chargeback)",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table"
+      },
+      "name": "callers"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "OTelSpans\n| where Kind == 'Client' and Attributes has 'azure.ai_gateway.routing.backend'\n| extend Backend = tostring(Attributes['azure.ai_gateway.routing.backend']), Priority = toint(Attributes['azure.ai_gateway.routing.priority']), Attempt = toint(Attributes['azure.ai_gateway.routing.attempt']), Circuit = tostring(Attributes['azure.ai_gateway.routing.circuit.state'])\n| summarize Calls = count(), Retries = countif(Attempt > 1) by Backend, Priority, Circuit\n| order by Backend asc",
+        "size": 1,
+        "title": "Backends that served the calls (priority 1 = failover model; retries show throttled primaries)",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table"
+      },
+      "name": "backends"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "OTelSpans\n| where Name startswith 'policy '\n| extend Policy = tostring(Attributes['azure.ai_gateway.policy.type']), Alias = tostring(Attributes['gen_ai.request.model'])\n| summarize Evaluations = count(), Errors = countif(StatusCode == 'Error') by Policy, Alias\n| order by Evaluations desc",
+        "size": 1,
+        "title": "Policy evaluations (tokenLimit, requestRateLimit, costLimit, contentSafety)",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table"
+      },
+      "name": "policies"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "OTelSpans\n| where Name startswith 'tools/call'\n| extend Tool = tostring(Attributes['gen_ai.tool.name']), Error = tostring(Attributes['error.type'])\n| summarize Calls = count(), Failed = countif(StatusCode == 'Error') by Tool, Error\n| order by Calls desc",
+        "size": 1,
+        "title": "MCP tool calls (blocked tools show error tool_error)",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table"
+      },
+      "name": "tools"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "OTelSpans\n| where Kind == 'Server' and Name startswith 'POST /default/models'\n| summarize P50 = percentile(DurationMs, 50), P95 = percentile(DurationMs, 95) by bin(TimeGenerated, {TimeRange:grain})\n| order by TimeGenerated asc",
+        "size": 0,
+        "title": "Gateway latency (ms): median and 95th percentile",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "linechart"
+      },
+      "name": "latency"
+    }
+  ],
+  "fallbackResourceIds": [ "__WORKSPACE_ID__" ]
+}
