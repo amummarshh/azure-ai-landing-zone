@@ -87,6 +87,7 @@ Every script prints its progress the same way:
 | 9 | Check the deployment | `az deployment sub list` | 1 min |
 | 10 | Smoke tests and report | `Invoke-SmokeTest.ps1` | 3 min per environment |
 | 11 | Tests from the jumpbox | `Test-PrivateNetwork.ps1`, `Test-PromptAgent.ps1` | 10 min |
+| 11b | Agents (optional) | `scripts/agents/*`: prompt agent lab, Container App agent, Foundry hosted agent | 5–30 min |
 | 12 | Monitor | Dashboard, workbooks, alerts | 5 min |
 | 13 | After the first deployment | Jumpbox password, app team access | 10 min |
 | 14 | Day 2 operations | Edit → pre-check → preview → deploy → test | per change |
@@ -663,6 +664,138 @@ The prompt agent reaches its model through the AI Gateway.
 ```
 
 A failed check prints `!!` and the script ends with `N check(s) failed.`
+
+### Step 11b: agents (optional)
+
+Try three kinds of agent on the landing zone. Each is independent: run only the ones you need. Every agent's model
+calls go through the AI Gateway, so they show on the dashboard in Step 12. Full guide: [Agents](10-agents.md).
+
+**Where:** on the jumpbox (the Foundry project and the Container Apps environment are private), in PowerShell 7, in
+the repository folder from Step 11, signed in with `az login`. Copy your `config/landing-zone.yaml` and
+`config/landing-zone.env` into its `config` folder.
+
+**Needs:** `features.gatewayConnection` (prompt agent), `features.containerRegistry` (hosted and Container App agents)
+and `features.containerAppsEnvironment` (Container App agent) set to `true` for the environment, and deployed.
+
+If `git` isn't recognized on the jumpbox (jumpboxes deployed before Git was added), install it once, then open a new
+PowerShell 7 window:
+
+```powershell
+Invoke-WebRequest https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/Git-2.56.1.2-64-bit.exe -OutFile $env:TEMP\git.exe; Start-Process $env:TEMP\git.exe '/VERYSILENT /NORESTART /SP-' -Wait
+```
+
+#### A. Prompt agent lab (about 5 minutes, nothing to build)
+
+**1. Start the lab.** It creates a prompt agent on the gateway model and shows a menu:
+
+```powershell
+./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod
+```
+
+**2. Choose a test.** `6` runs them all (quick test, content safety, conversation, traffic burst); `4` lets you chat.
+
+**3. Quit with `Q`.** It saves the results and deletes the agent.
+
+Expected output (end):
+
+```text
+Result: 25 of 25 passed. Saved to C:\Users\<you>\Documents\ailz-agent-results\prompt-agent-20261205-170102 (results.md, results.json)
+    OK  Agent ailz-prompt-lab-48213 deleted
+```
+
+The content safety test passes when the gateway **blocks** the prompt (HTTP 400). In the traffic burst, a `429` means
+a gateway limit worked.
+
+#### B. Container App agent with web chat (about 15 minutes)
+
+**1. Deploy.** Builds the image (asks before opening the private registry to the Azure build service, and closes it
+again afterwards), then creates the container app:
+
+```powershell
+./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod
+```
+
+Expected output (end):
+
+```text
+    OK  Registry crailz2prodeus2ai375wk closed again (public network access disabled)
+    OK  Container app ailz-chat-agent is running (revision ailz-chat-agent--abc1234)
+
+Web chat (private, open it on the jumpbox): https://ailz-chat-agent.<environment-domain>.eastus2.azurecontainerapps.io
+```
+
+**2. Test.** Open the URL in Edge on the jumpbox and chat, and run the test script:
+
+```powershell
+./scripts/agents/Test-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod
+```
+
+Expected output (end):
+
+```text
+    PASS  Basic question               200    3706 ms  An AI landing zone is a preconfigured cloud environment ...
+    PASS  Why a gateway                200    5223 ms  Every model call should go through an AI gateway ...
+    PASS  Short reasoning              200    5392 ms  41 ...
+    PASS  Content safety (jailbreak)   400    4409 ms  OpenAIContentFilterException: ... Error code: 400 ...
+==> Two-turn conversation
+    PASS  Conversation memory          200    8441 ms  AZURE-LANTERN
+
+Result: 5 of 5 passed. Saved to C:\Users\<you>\Documents\ailz-agent-results\container-app-agent-20261205-163012 (results.md, results.json)
+```
+
+**3. Remove** when you're done (asks first; deletes the app, its images and the AcrPull role it added):
+
+```powershell
+./scripts/agents/Remove-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod
+```
+
+#### C. Foundry hosted agent (about 15 minutes; Foundry preview)
+
+**1. Deploy.** Builds the image (asks first, as above), creates the hosted agent, waits until it's active, and gives
+the agent's identity access to the chat alias:
+
+```powershell
+./scripts/agents/Deploy-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod
+```
+
+Expected output (end):
+
+```text
+    OK  Hosted agent ailz-hosted-agent version 1 is active
+==> Gateway access for the agent's identity
+    OK  AI Gateway Models User on chat-prod
+Hosted agent ailz-hosted-agent is ready. Next: ./scripts/agents/Test-HostedAgent.ps1 -Config <file> -Environment prod
+```
+
+**2. Test.** Wait about 5 minutes after deploying (the agent's new gateway role needs time to apply). The first call
+starts a session and can take a minute:
+
+```powershell
+./scripts/agents/Test-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod
+```
+
+Expected output (end):
+
+```text
+    PASS  Basic question               200    9412 ms  An AI landing zone is a preconfigured, governed cloud environment ...
+    PASS  Why a gateway                200    4608 ms  Routing all model calls through an AI gateway enforces ...
+    PASS  Short reasoning              200    4147 ms  41 requests per minute ...
+    PASS  Content safety (jailbreak)   400    4343 ms  [gateway call failed] OpenAIContentFilterException: ... Error code: 400 ...
+
+Result: 4 of 4 passed. Saved to C:\Users\<you>\Documents\ailz-agent-results\hosted-agent-20261205-161530 (results.md, results.json)
+```
+
+A `401` or `403` right after deploying: wait 5 minutes and test again.
+
+**3. Remove** when you're done (asks first; deletes the agent with all versions, its gateway role and its images):
+
+```powershell
+./scripts/agents/Remove-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod
+```
+
+**See the traffic:** open the dashboard (Step 12) with the time range **Past 1 hour**. The AI Gateway rows show the
+agents' calls in 5–15 minutes. The Foundry agents row (prompt and hosted agent) and the Foundry models row trail by
+another 10–20 minutes. Add `-Repeat 5` to a Test script for more traffic.
 
 ### Step 12: monitor
 
