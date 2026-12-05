@@ -2,8 +2,15 @@
 
 ## Automated smoke tests
 
+One environment at a time. Dev:
+
 ```powershell
 ./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment dev
+```
+
+Prod:
+
+```powershell
 ./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment prod
 ```
 

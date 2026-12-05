@@ -48,17 +48,54 @@ what must be in place before each step, and an interactive navigator that walks 
 
 [![The deployment decision tree, from design to removal](docs/media/deployment-decision-tree.svg)](docs/deployment-workflow.md)
 
+**1. Get the code and sign in:**
+
 ```powershell
 git clone https://github.com/<you>/azure-ai-landing-zone.git
 cd azure-ai-landing-zone
 az login --tenant <tenant-id>
-Copy-Item config/landing-zone.env.example config/landing-zone.env               # 1. prerequisites: fill in your IDs and email
+```
 
-./scripts/New-LandingZoneConfig.ps1                                         # 2. configure (wizard)
-./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml     # 3. prepare Azure
-./scripts/Test-LandingZoneConfig.ps1   -Config config/landing-zone.yaml     #    and pre-check
-./scripts/Deploy-LandingZone.ps1       -Config config/landing-zone.yaml     # 4. deploy (add -WhatIf to preview)
-./scripts/Invoke-SmokeTest.ps1         -Config config/landing-zone.yaml -Environment dev   # 5. test + report
+**2. Create your environment values file**, then fill in your IDs and email:
+
+```powershell
+Copy-Item config/landing-zone.env.example config/landing-zone.env
+```
+
+**3. Write the configuration** (wizard):
+
+```powershell
+./scripts/New-LandingZoneConfig.ps1
+```
+
+**4. Prepare Azure** (checks every prerequisite, offers to fix what's missing):
+
+```powershell
+./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml
+```
+
+**5. Pre-check:**
+
+```powershell
+./scripts/Test-LandingZoneConfig.ps1 -Config config/landing-zone.yaml
+```
+
+**6. Preview** (changes nothing):
+
+```powershell
+./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -WhatIf
+```
+
+**7. Deploy:**
+
+```powershell
+./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml
+```
+
+**8. Smoke test and report:**
+
+```powershell
+./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment dev
 ```
 
 ## Guides, one per stage

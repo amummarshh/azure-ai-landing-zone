@@ -1,12 +1,16 @@
 # 4. Deploy
 
-One command deploys everything your configuration describes:
+One command deploys everything your configuration describes.
+
+**Step 1: preview** (changes nothing):
 
 ```powershell
-# 1. Preview (changes nothing)
 ./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -WhatIf
+```
 
-# 2. Deploy
+**Step 2: deploy**:
+
+```powershell
 ./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml
 ```
 
@@ -79,11 +83,15 @@ Rules:
 
 ## Partial runs
 
-```powershell
-# Only one environment (the other layers already exist)
-./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Environment prod -Layer environments,postdeploy
+Only one environment (the other layers already exist):
 
-# Only the gateway policies and telemetry again
+```powershell
+./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Environment prod -Layer environments,postdeploy
+```
+
+Only the gateway policies and telemetry again:
+
+```powershell
 ./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Layer postdeploy
 ```
 

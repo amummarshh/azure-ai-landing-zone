@@ -202,9 +202,15 @@ Next: ./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml
 
 **Option B, a template:**
 
+Either the full template:
+
 ```powershell
-Copy-Item config/landing-zone.example.yaml config/landing-zone.yaml      # full template
-# or the example closest to your scenario:
+Copy-Item config/landing-zone.example.yaml config/landing-zone.yaml
+```
+
+Or the example closest to your scenario (here, an existing hub):
+
+```powershell
 Copy-Item config/examples/existing-hub.yaml config/landing-zone.yaml
 ```
 
@@ -480,10 +486,15 @@ command again (finished layers are idempotent), or only the remaining layers wit
 To deploy one layer at a time instead of all at once, follow the order in
 [Deploying layer by layer](04-deploy.md#deploying-layer-by-layer).
 
-Targeted runs:
+Targeted runs. Only one environment:
 
 ```powershell
 ./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Environment prod -Layer environments,postdeploy
+```
+
+Only the gateway policies and telemetry:
+
+```powershell
 ./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Layer postdeploy
 ```
 
@@ -731,12 +742,29 @@ Every change: **edit `config/landing-zone.yaml` → pre-check → `-WhatIf` → 
 | Turn on the gateway IP filter | `aiGateway.baseline.allowedClientCidrs` (include the hub firewall's public IP) | `-Layer platform,postdeploy` |
 | Remove an environment | `enabled: false` | `Remove-LandingZone.ps1 -Environment <env>` (step 16) |
 
-Example, giving an app team access to dev:
+Example, giving an app team access to dev. After editing the configuration:
+
+1. Pre-check:
 
 ```powershell
 ./scripts/Test-LandingZoneConfig.ps1 -Config config/landing-zone.yaml
+```
+
+2. Preview the change:
+
+```powershell
 ./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Environment dev -Layer environments -WhatIf
+```
+
+3. Deploy it:
+
+```powershell
 ./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Environment dev -Layer environments
+```
+
+4. Smoke test:
+
+```powershell
 ./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment dev
 ```
 

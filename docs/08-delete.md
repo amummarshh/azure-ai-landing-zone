@@ -46,14 +46,33 @@ their own subnets, your Log Analytics workspace. For those it removes only what 
 
 ## Delete by hand (if the script was interrupted)
 
+**Step 1: delete the resource groups of the environment:**
+
 ```powershell
-# 1. Resource groups of an environment
 az group delete -n rg-ailz-dev-eus2-ai  --subscription <sub> --yes
 az group delete -n rg-ailz-dev-eus2-ops --subscription <sub> --yes
-# 2. Purge the Foundry accounts (releases the agent subnet)
+```
+
+**Step 2: list the deleted Foundry accounts:**
+
+```powershell
 az cognitiveservices account list-deleted --subscription <sub> -o table
+```
+
+**Step 3: purge each of them** (this releases the agent subnet; repeat for every account from step 2):
+
+```powershell
 az cognitiveservices account purge -l eastus2 -g rg-ailz-dev-eus2-ai -n <account> --subscription <sub>
-# 3. Check the subnet is free (empty output), then delete the network
+```
+
+**Step 4: check the agent subnet is free.** Empty output means free; if not, wait a few minutes and check again:
+
+```powershell
 az network vnet subnet show -g rg-ailz-dev-eus2-network --vnet-name vnet-ailz-dev-eus2 -n snet-agent --subscription <sub> --query "serviceAssociationLinks[].name"
+```
+
+**Step 5: delete the network resource group:**
+
+```powershell
 az group delete -n rg-ailz-dev-eus2-network --subscription <sub> --yes
 ```
