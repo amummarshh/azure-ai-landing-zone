@@ -8,6 +8,9 @@
 
 Set-StrictMode -Version Latest
 
+# Get-Prop and the other read-only Azure helpers.
+. "$PSScriptRoot/../../lib/Checks.ps1"
+
 $script:GatewayScope = 'https://ai.gateway.azure.com/.default'
 $script:FoundryScope = 'https://ai.azure.com/.default'
 
