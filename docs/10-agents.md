@@ -195,14 +195,29 @@ It removes the agent's gateway role, the agent with all its versions, and its im
 
 ## Scenario 2: Container App agent with web chat
 
-The app (`agents/container-app-agent`) is an Agent Framework agent behind a small web chat (FastAPI). It runs with the
-spoke's workload identity, on the internal Container Apps environment: reachable from the VNet only.
+A small web chat (FastAPI, `agents/container-app-agent`) on the internal Container Apps environment, reachable from
+the VNet only, running with the spoke's workload identity. You choose what it talks to when you deploy it:
 
-![Container App agent: deploy (registry access, image build, container app running), test (5 of 5 passed, including two-turn memory), remove](media/agents-container-app.svg)
+| Backend | Path | Use it for |
+|---|---|---|
+| `-Backend hosted-agent` | browser → web chat → **hosted agent** (scenario 1) → AI Gateway → model and Microsoft Learn | The realistic pattern: your app in front of an agent. Deploy the hosted agent first |
+| `-Backend gateway` (default) | browser → web chat (its own Agent Framework agent) → AI Gateway → model | A chat without a hosted agent |
 
-About 95 seconds: deploy, test and remove. A simulation, not a recording of a deployment: the agent answers, HTTP codes and the content filter result come from real runs of this agent code against a landing zone's AI Gateway; the other lines show the scripts' output. IDs and names are fictitious.
+![Web chat for the hosted agent: deploy with -Backend hosted-agent (registry access, Foundry User on the agents account, image build, app running, the web chat URL), test from your laptop through the jumpbox (5 of 5 passed), remove](media/agents-container-app.svg)
 
-**Step 1: deploy** (about 8 minutes):
+About 110 seconds: deploy the web chat in front of the hosted agent (`-Backend hosted-agent`), test it from your laptop (the calls go through the jumpbox), then remove it. A simulation, not a recording of a deployment: the answers, timings and HTTP codes come from real runs against a landing zone (the test run is the real one, through the jumpbox); the other lines show the scripts' output. IDs and names are fictitious.
+
+![The web chat in Edge on the jumpbox, talking to the hosted agent: a question about Microsoft Foundry answered from Microsoft Learn with the page URL, then a two-turn exchange where the agent remembers a code word](media/agents-webchat.png)
+
+What you see when you open the URL in Edge on the jumpbox: the header says which agent the chat talks to, and each answer shows it and how long it took. The page is the real one, filled with answers from real runs of the hosted agent (grounded in Microsoft Learn, and remembering the conversation); timings are rounded. Drawn by `tools/recordings/New-WebChatPicture.ps1`.
+
+**Step 1: deploy** (about 8 minutes, from your machine). For the hosted agent, as in the animation:
+
+```powershell
+./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod -Backend hosted-agent
+```
+
+Or, without a hosted agent (the chat calls the gateway itself); the output below is this one:
 
 ```powershell
 ./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod
@@ -252,27 +267,10 @@ Result: 5 of 5 passed. Saved to C:\Users\<you>\Documents\ailz-agent-results\cont
 Chat yourself: open https://ailz-chat-agent.blackriver-d2662210.eastus2.azurecontainerapps.io in Edge on the jumpbox (Azure portal > VM <jumpbox> > Connect > Bastion).
 ```
 
-**Chat with the hosted agent (optional).** The same web chat can talk to the **Foundry hosted agent** (scenario 1)
-instead of calling the gateway itself: browser → web chat → hosted agent → AI Gateway → model. That's the pattern of a
-real app in front of an agent. Deploy the hosted agent first, then deploy the chat with `-Backend hosted-agent`:
-
-```powershell
-./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod -Backend hosted-agent
-```
-
-```text
-==> Container App agent: ailz-chat-agent
-    OK  Environment prod: chat backend hosted agent ailz-hosted-agent, registry crailz2prodeus2ai375wk, identity id-vnet-ailz2-prod-eus2-workload
-==> Registry access for the workload identity
-    OK  AcrPull already on crailz2prodeus2ai375wk
-==> Access to the hosted agent ailz-hosted-agent
-    OK  Foundry User on aif-ailz2-prod-eus2-ai-agents-375wk
-    OK  The chat will talk to the hosted agent (deploy it first with Deploy-HostedAgent.ps1)
-```
-
-The page header then says *talking to hosted agent ailz-hosted-agent*, and the same test script checks it (5 of 5,
-including the two-turn memory: the hosted agent keeps the conversation through `previous_response_id`). Deploy again
-without `-Backend` (or `-Backend gateway`) to switch back. The remove script also removes the Foundry User role.
+**Switching backends.** Deploy again with the other `-Backend` (add `-SkipBuild` to keep the current image). With
+`-Backend hosted-agent` the deploy also gives the workload identity *Foundry User* on the agents account (the remove
+script takes it away again), and the deploy output says `chat backend hosted agent ailz-hosted-agent` and
+`Talks to  the Foundry hosted agent ailz-hosted-agent`.
 
 **Step 3: remove** (asks first):
 

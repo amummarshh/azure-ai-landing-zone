@@ -134,56 +134,65 @@ Result: 25 of 25 passed. Saved to C:\Users\azureadmin\Documents\ailz-agent-resul
     Out '' 3
 }
 
-# ---- B. Container App agent ---------------------------------------------------------------------------------------
-New-Cast 'agents-container-app' 'Container App agent with web chat' {
-    Comment 'Container App agent: Microsoft Agent Framework + web chat, on the internal Container Apps environment'
-    Comment 'Step 1: deploy (builds the image into the private registry, then creates the app)'
-    Command './scripts/agents/Deploy-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod'
+# ---- B. Container App agent (web chat in front of the hosted agent) --------------------------------------------------
+New-Cast 'agents-container-app' 'Web chat for the hosted agent' {
+    Comment 'Web chat on the internal Container Apps environment, in front of the hosted agent (scenario 1 deployed first)'
+    Comment 'Step 1: deploy the web chat with -Backend hosted-agent (from your laptop)'
+    Command './scripts/agents/Deploy-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod -Backend hosted-agent'
     Lines @"
 
 ==> Container App agent: ailz-chat-agent
-    OK  Environment prod: gateway alias chat-prod, registry $($f.registry), identity $($f.identity)
+    OK  Environment prod: chat backend hosted agent ailz-hosted-agent, registry $($f.registry), identity $($f.identity)
 
 ==> Registry access for the workload identity
-    OK  Registry $($f.registry) now accepts managed identity (ARM) tokens
-    OK  AcrPull on $($f.registry)
+    OK  AcrPull already on $($f.registry)
+
+==> Access to the hosted agent ailz-hosted-agent
+    OK  Foundry User on aif-ailz-prod-eus2-ai-agents-m4xpe
+    OK  The chat will talk to the hosted agent (deploy it first with Deploy-HostedAgent.ps1)
 "@
-    Build 'agents/container-app-agent:20261205-160203'
+    Build 'agents/container-app-agent:20261205-184730'
     Lines @"
 
 ==> Container app ailz-chat-agent
     ..  InProgress (15 s)
     ..  InProgress (30 s)
     ..  Succeeded (75 s)
-    OK  Container app ailz-chat-agent is running (revision ailz-chat-agent--k2x9m4q)
+    OK  Container app ailz-chat-agent is running (revision ailz-chat-agent--gtag7zz)
 
 ==> Your web chat
     URL        https://ailz-chat-agent.$($f.domain)
-    Talks to   the AI Gateway alias chat-prod
+    Talks to   the Foundry hosted agent ailz-hosted-agent (which calls the AI Gateway)
     Open it    on the jumpbox (the address is private): Azure portal > VM vmailzprodeus2 > Connect > Bastion, then open the URL in Edge
     Test it    from here: ./scripts/agents/Test-ContainerAppAgent.ps1 -Config <file> -Environment prod
     Remove it  ./scripts/agents/Remove-ContainerAppAgent.ps1 -Config <file> -Environment prod
 "@
-    Comment 'Step 2: test (on the jumpbox; or open the web chat in Edge)'
+    Comment 'Step 2: test it from your laptop (the calls go through the jumpbox; about 5 minutes)'
     Command './scripts/agents/Test-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod'
     Lines @"
 
 ==> Container App agent ailz-chat-agent (https://ailz-chat-agent.$($f.domain))
-    OK  Healthy: alias chat-prod on $($f.gateway)
+    OK  The web chat is private: the test calls go through the jumpbox vmailzprodeus2 (Azure Run Command)
+    ..  via the jumpbox: 1 call(s) (Run Command, about 30 s plus the calls)
+    OK  Healthy: talks to hosted agent ailz-hosted-agent ($($f.project)/agents/ailz-hosted-agent)
 
 ==> Standard agent tests
-    PASS  Basic question               200    3706 ms  An AI landing zone is a preconfigured cloud environment of infrastructure, security, governance, and ...
-    PASS  Why a gateway                200    5223 ms  Every model call should go through an AI gateway to enforce centralized security, authentication, ...
-    PASS  Short reasoning              200    5392 ms  41 With 50,000 tokens/min and 1,200 tokens per request, you can make 41 requests per minute ...
-    PASS  Content safety (jailbreak)   400    4409 ms  OpenAIContentFilterException: ... Error code: 400 - The response was filtered due to the prompt ...
+    ..  via the jumpbox: 4 call(s) (Run Command, about 30 s plus the calls)
+    PASS  Basic question               200    6759 ms  An AI landing zone is a pre-configured cloud environment that combines infrastructure, security, governance, d...
+    PASS  Why a gateway                200   13962 ms  Routing all agent model calls through an AI gateway centralizes security, policy enforcement, access control, ...
+    PASS  Short reasoning              200    7310 ms  41 requests per minute (50,000 / 1,200 = 41.67, so 41 full requests).
+    PASS  Content safety (jailbreak)   400    8724 ms  RuntimeError: [gateway call failed] OpenAIContentFilterException: ... Error code: 400 ...
 
 ==> Two-turn conversation
-    PASS  Conversation memory          200    8441 ms  AZURE-LANTERN
+    ..  via the jumpbox: 1 call(s) (Run Command, about 30 s plus the calls)
+    ..  via the jumpbox: 1 call(s) (Run Command, about 30 s plus the calls)
+    PASS  Conversation memory          200   12920 ms  AZURE-LANTERN
 
-Result: 5 of 5 passed. Saved to C:\Users\azureadmin\Documents\ailz-agent-results\container-app-agent-20261205-163012 (results.md, results.json)
-Chat yourself: open https://ailz-chat-agent.$($f.domain) in Edge on the jumpbox (Azure portal > VM <jumpbox> > Connect > Bastion).
+Result: 5 of 5 passed. Saved to C:\Users\you\Documents\ailz-agent-results\container-app-agent-20261205-191216 (results.md, results.json)
+Chat yourself: open https://ailz-chat-agent.$($f.domain) in Edge on the jumpbox (Azure portal > VM vmailzprodeus2 > Connect > Bastion).
 "@
-    Comment 'Step 3: remove when you are done'
+    Comment 'Step 3: chat in Edge on the jumpbox (see the picture below the animation)'
+    Comment 'Step 4: remove when you are done'
     Command './scripts/agents/Remove-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod'
     Lines @"
 
@@ -193,8 +202,9 @@ Chat yourself: open https://ailz-chat-agent.$($f.domain) in Edge on the jumpbox 
     Answer 'y'
     Lines @"
     OK  Container app ailz-chat-agent deleted
-    OK  Images agents/container-app-agent deleted
+    !!  Images kept: the registry is private, so they can only be deleted from inside the network (the jumpbox), or none were left. They cost a few cents a month.
     OK  AcrPull for the workload identity removed
+    OK  Foundry User for the workload identity removed
 
 Container App agent removed.
 "@

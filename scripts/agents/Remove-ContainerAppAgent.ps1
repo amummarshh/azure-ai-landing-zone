@@ -30,10 +30,10 @@ if ($exists) {
 } else { Write-Ok "Container app $Name doesn't exist" }
 
 if (-not $KeepImages -and $ctx.Registry) {
-    # The registry is private: this works from the jumpbox (or another machine in the network).
+    # The registry is private: this works only from inside the network. Each deploy already keeps just the newest 3.
     & az acr repository delete -n $ctx.Registry.name --repository agents/container-app-agent --subscription $ctx.SubscriptionId --yes --only-show-errors 2>$null | Out-Null
     if ($LASTEXITCODE -eq 0) { Write-Ok 'Images agents/container-app-agent deleted' }
-    else { Write-Warn "Images not deleted (the registry is private: run this on the jumpbox to delete them, or keep them; they cost a few cents a month)." }
+    else { Write-Warn 'Images kept: the registry is private, so they can only be deleted from inside the network (the jumpbox), or none were left. They cost a few cents a month.' }
 }
 
 if ($ctx.Registry -and $ctx.WorkloadIdentity) {

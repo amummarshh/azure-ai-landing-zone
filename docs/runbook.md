@@ -707,9 +707,13 @@ a gateway limit worked.
 
 #### B. Container App agent with web chat (about 15 minutes)
 
-![Container App agent: deploy (registry access, image build, container app running), test (5 of 5 passed, including two-turn memory), remove](media/agents-container-app.svg)
+![Web chat for the hosted agent: deploy with -Backend hosted-agent (registry access, Foundry User on the agents account, image build, app running, the web chat URL), test from your laptop through the jumpbox (5 of 5 passed), remove](media/agents-container-app.svg)
 
-About 95 seconds: deploy, test and remove. A simulation, not a recording of a deployment: the agent answers, HTTP codes and the content filter result come from real runs of this agent code against a landing zone's AI Gateway; the other lines show the scripts' output. IDs and names are fictitious.
+About 110 seconds: deploy the web chat in front of the hosted agent (`-Backend hosted-agent`), test it from your laptop (the calls go through the jumpbox), then remove it. A simulation, not a recording of a deployment: the answers, timings and HTTP codes come from real runs against a landing zone (the test run is the real one, through the jumpbox); the other lines show the scripts' output. IDs and names are fictitious.
+
+![The web chat in Edge on the jumpbox, talking to the hosted agent: a question about Microsoft Foundry answered from Microsoft Learn with the page URL, then a two-turn exchange where the agent remembers a code word](media/agents-webchat.png)
+
+What you see when you open the URL in Edge on the jumpbox: the header says which agent the chat talks to, and each answer shows it and how long it took. The page is the real one, filled with answers from real runs of the hosted agent (grounded in Microsoft Learn, and remembering the conversation); timings are rounded. Drawn by `tools/recordings/New-WebChatPicture.ps1`.
 
 **1. Deploy.** Builds the image (asks before opening the private registry to the Azure build service, and closes it
 again afterwards), then creates the container app:
