@@ -23,6 +23,7 @@ in batches, and in Chat each answer takes about a minute.
 ./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod
 ./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod -Run 6   # no menu
 ./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod -KeepAgent   # keep it to look at in the Foundry portal
+./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod -Alias chat-auto-prod   # automatic model selection
 ./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod -RemoveAgent ailz-prompt-lab-48213   # delete a kept agent
 #>
 param(
@@ -31,6 +32,7 @@ param(
     [ValidateSet('', '1', '2', '3', '5', '6')][string]$Run = '',
     [ValidateRange(1, 200)][int]$BurstCount = 20,
     [switch]$KeepAgent,
+    [string]$Alias,                                                    # gateway alias (default chat-<env>; for example chat-auto-<env>)
     [ValidatePattern('^ailz-prompt-lab-\d+$')][string]$RemoveAgent,   # delete an agent an earlier run kept, then stop
     [string]$AgentApiVersion = 'v1'
 )
@@ -41,7 +43,7 @@ param(
 $ctx = Get-AgentContext $Config $Environment
 if (-not $ctx.GatewayConnection) { throw "environments.$($ctx.Environment).features.gatewayConnection is off: the project has no connection to the gateway." }
 $project = $ctx.ProjectEndpoint
-$model = "$($ctx.GatewayConnection)/$($ctx.ChatAlias)"
+$model = "$($ctx.GatewayConnection)/$(Resolve-ModelAlias $ctx $Alias)"
 $script:rows = [System.Collections.Generic.List[object]]::new()
 
 if ($RemoveAgent) {
@@ -70,6 +72,10 @@ try {
     if ($a.status -ge 300 -or $a.status -eq 0) { throw "Creating the prompt agent returned $($a.status): $($a.error)" }
 } catch { Stop-JumpboxIfStarted $ctx; throw }
 Write-Ok "Prompt agent $agentName created on model $model"
+if ($model -like "*/$($ctx.AutoAlias)" -and $ctx.AutoAlias) {
+    # Foundry returns the agent's model (<connection>/<alias>), not the one model router picked; the gateway's telemetry has it.
+    Write-Host "    Model router picks the model per prompt. This path doesn't report which one answered: see the dashboard tile 'AI Gateway: model that answered, per alias'." -ForegroundColor Yellow
+}
 
 function New-AgentRequest([string]$Prompt, [string]$PreviousId) {
     $body = @{ input = $Prompt; agent_reference = @{ name = $agentName; type = 'agent_reference' } }

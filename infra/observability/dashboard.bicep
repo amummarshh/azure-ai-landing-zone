@@ -103,6 +103,14 @@ var tiles = [
     dims: {}
     query: 'OTelSpans\n| where Kind == "Server" and Name startswith "POST /default/toolservers/"\n| extend Server = extract(@"toolservers/([^/]+)", 1, Name), Outcome = tostring(Attributes["http.response.status_code"])\n| summarize Calls = count() by Server, Outcome\n| order by Calls desc'
   }
+  {
+    x: 10, y: 14, w: 16, h: 3
+    title: 'AI Gateway: model that answered, per alias'
+    subtitle: 'With chat-auto, model router picks the model per prompt; on other aliases it shows failover'
+    chart: ''
+    dims: {}
+    query: 'OTelSpans\n| where Kind == "Client" and isnotempty(tostring(Attributes["gen_ai.response.model"]))\n| project TraceId, Model = replace_regex(tostring(Attributes["gen_ai.response.model"]), @"-\\d{4}-\\d{2}-\\d{2}$", "")\n| join kind=inner (OTelSpans | where Kind == "Server" and Name startswith "POST /default/models" | project TraceId, Alias = tostring(Attributes["gen_ai.request.model"])) on TraceId\n| summarize Calls = count() by Alias, Model\n| order by Alias asc, Calls desc'
+  }
   // Firewall
   {
     x: 3, y: 17, w: 7, h: 4

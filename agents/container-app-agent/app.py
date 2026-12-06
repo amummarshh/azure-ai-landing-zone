@@ -79,7 +79,16 @@ async def healthz():
     return {"status": "ok", "backend": BACKEND, "label": LABEL, "alias": LABEL, "gateway": target, "learn": bool(MCP_LEARN_URL)}
 
 
-async def ask_gateway(session_id: str, message: str) -> str:
+def served_model(result) -> str | None:
+    # The model that answered, from the last model response (the gateway returns it, for example gpt-5-nano-2025-08-07).
+    # With chat-auto, model router picks it per prompt; with chat-<env> it is the primary or the failover model.
+    raw = getattr(result, "raw_representation", None)
+    if isinstance(raw, list):
+        raw = raw[-1] if raw else None
+    return getattr(raw, "model", None) or getattr(raw, "model_id", None)
+
+
+async def ask_gateway(session_id: str, message: str) -> tuple[str, str | None]:
     history = sessions.setdefault(session_id, [])
     # Earlier turns go to the model as real chat messages (last 10). Pasting them into the new message as text
     # ("user: ... assistant: ...") looks like a prompt injection to the content filter, which then blocks it.
@@ -110,12 +119,13 @@ async def ask_gateway(session_id: str, message: str) -> str:
             instructions=INSTRUCTIONS,
             tools=tools or None,
         )
-        answer = (await agent.run(prompt)).text + note
+        result = await agent.run(prompt)
+        answer = result.text + note
     history += [{"role": "user", "text": message}, {"role": "assistant", "text": answer}]
-    return answer
+    return answer, served_model(result)
 
 
-async def ask_hosted_agent(session_id: str, message: str) -> str:
+async def ask_hosted_agent(session_id: str, message: str) -> tuple[str, str | None]:
     token = await credential.get_token(FOUNDRY_SCOPE)
     body = {"input": message, "store": True}
     if session_id in last_response:  # the hosted agent rebuilds the conversation from this
@@ -131,7 +141,8 @@ async def ask_hosted_agent(session_id: str, message: str) -> str:
     if text.startswith("[gateway call failed]"):  # the agent's own model call was refused (for example 400, 429)
         raise RuntimeError(text)
     last_response[session_id] = data["id"]
-    return text
+    # The hosted agent reports the model that answered in the response metadata.
+    return text, (data.get("metadata") or {}).get("served_model")
 
 
 @app.post("/api/chat")
@@ -140,8 +151,8 @@ async def chat(body: ChatRequest):
     started = time.perf_counter()
     try:
         ask = ask_hosted_agent if BACKEND == "hosted-agent" else ask_gateway
-        answer, status = await ask(session_id, body.message), "ok"
+        (answer, model), status = await ask(session_id, body.message), "ok"
     except Exception as e:  # show the refusal (401, 403, 429, content filter) in the chat; it stays out of the history
-        answer, status = f"{type(e).__name__}: {e}", "error"
+        answer, model, status = f"{type(e).__name__}: {e}", None, "error"
     elapsed_ms = int((time.perf_counter() - started) * 1000)
-    return JSONResponse({"session_id": session_id, "answer": answer, "status": status, "alias": LABEL, "elapsed_ms": elapsed_ms})
+    return JSONResponse({"session_id": session_id, "answer": answer, "status": status, "alias": LABEL, "model": model, "elapsed_ms": elapsed_ms})

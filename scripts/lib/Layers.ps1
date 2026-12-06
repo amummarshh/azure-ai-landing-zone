@@ -422,6 +422,16 @@ function Get-ModelSettings($Models) {
             supportedEndpoints = $endpoints[$k]
         }
     }
+    # More chat models (they join chat-auto with features.autoModelSelection).
+    $m.additional = @(@(Get-Value $Models 'additional' @()) | Where-Object { $_ } | ForEach-Object {
+            [ordered]@{
+                deploymentName     = "$($_.deploymentName)"
+                modelName          = "$($_.modelName)"
+                modelVersion       = "$($_.modelVersion)"
+                skuName            = "$($_.skuName)"
+                capacity           = [int]$_.capacity
+                supportedEndpoints = $endpoints.primary
+            } })
     return $m
 }
 
@@ -502,6 +512,7 @@ function Get-EnvironmentParameters($Plan, $Environment, $State, $Deployer) {
         jumpboxAdminUsername = $e.jumpboxAdminUsername
         jumpboxVmSize        = $e.jumpboxVmSize
         jumpboxOsDiskType    = Get-JumpboxOsDiskType $e
+        autoModelSelectionSettings = $e.autoModelSelection
         firewallAzureServiceTags = @($Plan.firewall.azureServiceTags)
         firewallJumpboxInternetAccess = [bool]$Plan.firewall.jumpboxInternetAccess
         logAnalyticsWorkspaceId = $State.monitoring.logAnalyticsWorkspaceId

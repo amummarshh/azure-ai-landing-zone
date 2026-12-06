@@ -52,10 +52,10 @@ function Read-Chat($res) {
     if ($res.status -ne 200) { return @{ status = [int]$res.status; text = "$($res.error)" } }
     $answer = "$(Get-RV $res 'answer')"
     $status = if ((Get-RV $res 'status') -eq 'ok') { 200 } elseif ($answer -match 'Error code: (\d{3})') { [int]$Matches[1] } else { 500 }
-    return @{ status = $status; text = $answer }
+    return @{ status = $status; text = $answer; model = "$(Get-RV $res 'model')" }
 }
 $chatRequest = { param($prompt, $session) @{ method = 'POST'; url = "$appUrl/api/chat"; noAuth = $true
-        body = (@{ message = $prompt; session_id = $session } | ConvertTo-Json -Compress); select = @('answer', 'status', 'session_id') } }
+        body = (@{ message = $prompt; session_id = $session } | ConvertTo-Json -Compress); select = @('answer', 'status', 'session_id', 'model') } }
 
 try {
     $h = (Invoke-ProjectRequests $ctx $access @(@{ method = 'GET'; url = "$appUrl/healthz"; noAuth = $true; select = @('label', 'alias', 'gateway', 'learn') }))[0]
@@ -73,8 +73,9 @@ try {
     $reply = Read-Chat $second
     $remembered = $reply.status -eq 200 -and $reply.text -match 'LANTERN'
     $rows += [pscustomobject]@{ test = 'Conversation memory'; run = 1; status = $reply.status; ms = [int]($first.ms + $second.ms)
-        result = $(if ($remembered) { 'PASS' } else { 'FAIL' }); expected = 'answer'; prompt = 'Two turns, same session'; answer = $reply.text }
-    Write-Host ("    {0}  {1,-28} {2,3}  {3,6} ms  {4}" -f $rows[-1].result, 'Conversation memory', $reply.status, $rows[-1].ms, $reply.text) -ForegroundColor $(if ($remembered) { 'Green' } else { 'Red' })
+        result = $(if ($remembered) { 'PASS' } else { 'FAIL' }); expected = 'answer'; model = $reply.model; prompt = 'Two turns, same session'; answer = $reply.text }
+    $tag = if ($reply.model) { "[$(Get-ShortModelName $reply.model)] " } else { '' }
+    Write-Host ("    {0}  {1,-28} {2,3}  {3,6} ms  {4}{5}" -f $rows[-1].result, 'Conversation memory', $reply.status, $rows[-1].ms, $tag, $reply.text) -ForegroundColor $(if ($remembered) { 'Green' } else { 'Red' })
 } finally { Stop-JumpboxIfStarted $ctx }
 
 $dir = Save-AgentResults -Name 'container-app-agent' -Rows $rows -Info ([ordered]@{

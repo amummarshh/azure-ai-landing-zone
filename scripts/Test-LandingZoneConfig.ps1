@@ -176,6 +176,29 @@ foreach ($e in $plan.environments) {
     foreach ($m in 'primary', 'failover', 'embeddings') {
         if (-not (Get-Value $e.models "$m.deploymentName")) { Add-Error "$p.foundry.models.$m is incomplete." }
     }
+    # More chat models, and the chat-auto alias (automatic model selection, AI Gateway preview).
+    $additional = @(@(Get-Value $e.models 'additional' @()) | Where-Object { $_ })
+    $names = @(@('primary', 'failover', 'embeddings' | ForEach-Object { "$(Get-Value $e.models "$_.deploymentName")" }) + @($additional | ForEach-Object { "$($_.deploymentName)" }))
+    foreach ($a in $additional) {
+        foreach ($f in 'deploymentName', 'modelName', 'modelVersion', 'skuName', 'capacity') { if (-not (Get-Value $a $f)) { Add-Error "$p.foundry.models.additional: an entry has no $f." } }
+    }
+    $dupes = @($names | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
+    if ($dupes.Count) { Add-Error "$p.foundry.models: deployment names must be unique ($($dupes -join ', '))." }
+    if ([bool](Get-Value $e.features 'autoModelSelection' $false)) {
+        $obj = "$($e.autoModelSelection.objective)"; $prec = "$($e.autoModelSelection.precedence)"
+        if ($obj -cnotin 'Balanced', 'Quality', 'Cost') { Add-Error "$p.autoModelSelection.objective must be Balanced, Quality or Cost (case-sensitive), not '$obj'." }
+        if ($prec -cnotin 'modelFirst', 'prioritiesFirst') { Add-Error "$p.autoModelSelection.precedence must be modelFirst or prioritiesFirst, not '$prec'." }
+        if (-not $additional.Count) { Add-Warning "$p.features.autoModelSelection is on but foundry.models.additional is empty: chat-auto has only $(Get-Value $e.models 'primary.modelName') to choose from." }
+        # Model router's pool (Microsoft Learn, model router 2025-11-18, November 2026): OpenAI chat models only here,
+        # because every model behind one alias must share the API format.
+        $pool = 'gpt-6.1-terra', 'gpt-6.1-sol', 'gpt-6-luna', 'gpt-6-sol', 'gpt-6-astra', 'gpt-5.6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.5',
+            'gpt-5.4-mini', 'gpt-5.4-nano', 'gpt-5.4', 'gpt-5.2', 'gpt-5.1', 'gpt-5', 'gpt-5-mini', 'gpt-5-nano', 'gpt-4.1', 'gpt-4.1-mini',
+            'gpt-4.1-nano', 'gpt-4o', 'gpt-4o-mini'
+        $chatModels = @(@("$(Get-Value $e.models 'primary.modelName')") + @($additional | ForEach-Object { "$($_.modelName)" })) | Select-Object -Unique
+        $unknown = @($chatModels | Where-Object { $_ -notin $pool })
+        if ($unknown.Count) { Add-Warning "$p chat-auto: $($unknown -join ', ') isn't in model router's pool as of November 2026 (learn.microsoft.com/azure/foundry/openai/concepts/model-router-models). Model router can't pick it." }
+        else { Write-Ok "$($e.name): chat-auto ($obj) chooses among $($chatModels -join ', ')" }
+    }
     if ($e.modelsAccount.Length -gt 64 -or $e.agentsAccount.Length -gt 64) { Add-Error "$p Foundry account names must be 64 characters or less." }
     Write-Ok "Environment $($e.name): $($e.spokeMode) spoke $($e.addressSpace), $($e.region), models $($e.modelsAccount)"
 }
@@ -266,6 +289,7 @@ function Get-ModelNeed([object[]]$Envs, [string]$Key) {
     $n = 0
     foreach ($o in $Envs) {
         foreach ($slot in $modelSlots) { if ((Get-ModelKey $o.models[$slot]) -eq $Key) { $n += [int]$o.models[$slot].capacity } }
+        foreach ($a in @(@(Get-Value $o.models 'additional' @()) | Where-Object { $_ })) { if ((Get-ModelKey $a) -eq $Key) { $n += [int]$a.capacity } }
         # Test aliases (default on) add a capacity-1 copy of the primary model for the failover test.
         if ([bool](Get-Value $o.features 'testAliases' $true) -and (Get-ModelKey $o.models.primary) -eq $Key) { $n += 1 }
     }
@@ -302,13 +326,20 @@ foreach ($e in $plan.environments) {
     $usage = Invoke-AzCli cognitiveservices usage list -l $e.region --subscription $e.subscriptionId -AllowFailure
     # Environments in the same subscription and region share quota.
     $same = @($plan.environments | Where-Object { $_.subscriptionId -eq $e.subscriptionId -and $_.region -eq $e.region })
-    foreach ($key in @($modelSlots | ForEach-Object { Get-ModelKey $e.models[$_] } | Select-Object -Unique)) {
+    $extra = @(@(Get-Value $e.models 'additional' @()) | Where-Object { $_ })
+    foreach ($key in @(@($modelSlots | ForEach-Object { Get-ModelKey $e.models[$_] }) + @($extra | ForEach-Object { Get-ModelKey $_ }) | Select-Object -Unique)) {
         $total = Get-ModelNeed $same $key
         $free = Get-ModelFree $usage $key $same
         if ($null -ne $free -and $free -ge $total) { Write-Ok "$($e.name): $key needs $total (all environments in this subscription and region), $free free"; continue }
 
         # Short: offer the other deployment type, then a lower capacity.
         $slots = @($modelSlots | Where-Object { (Get-ModelKey $e.models[$_]) -eq $key })
+        if (-not $slots.Count) {
+            # Only additional models use this quota: lower their capacity or request quota (no automatic alternative).
+            $a = $extra | Where-Object { (Get-ModelKey $_) -eq $key } | Select-Object -First 1
+            Add-Error "$($e.name): $(if ($null -eq $free) { "no quota for $key in $($e.region)" } else { "$key needs $total, only $free free in $($e.region)" }). Lower environments.$($e.name).foundry.models.additional ($($a.deploymentName)) capacity, or request quota: Foundry portal > Operate > Quota, or https://aka.ms/oai/stuquotarequest."
+            continue
+        }
         $model = $e.models[$slots[0]]
         $mine = 0; foreach ($slot in $slots) { $mine += [int]$e.models[$slot].capacity }
         $options = @()

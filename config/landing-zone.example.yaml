@@ -167,6 +167,9 @@ environments:
         primary:    { deploymentName: gpt-5-mini,             modelName: gpt-5-mini,             modelVersion: "2025-08-07", skuName: GlobalStandard,   capacity: 50 }
         failover:   { deploymentName: gpt-5-mini-dz,          modelName: gpt-5-mini,             modelVersion: "2025-08-07", skuName: DataZoneStandard, capacity: 50 }
         embeddings: { deploymentName: text-embedding-3-large, modelName: text-embedding-3-large, modelVersion: "1",          skuName: GlobalStandard,   capacity: 50 }
+        additional:               # more chat models; with features.autoModelSelection they join the chat-auto alias
+          - { deploymentName: gpt-5-nano, modelName: gpt-5-nano, modelVersion: "2025-08-07", skuName: GlobalStandard, capacity: 50 }
+          - { deploymentName: gpt-5,      modelName: gpt-5,      modelVersion: "2025-08-07", skuName: GlobalStandard, capacity: 20 }
     data:
       searchSku: basic            # basic | standard
       searchLocation: eastus      # AI Search region; empty = environment region. The pre-check tests capacity and offers alternatives
@@ -185,9 +188,13 @@ environments:
       jumpbox: true
       gatewayConnection: true     # Foundry project connection to the gateway (prompt agents)
       modelsProject: false        # a project on the models account too (playground, evaluations; bypasses the gateway)
+      autoModelSelection: true    # chat-auto-<env> alias: model router picks the model per prompt (AI Gateway preview)
       testAliases: true           # tiny-limit aliases so the smoke tests prove 429, 403 and failover (default: true)
       containerRegistry: false
       containerAppsEnvironment: false
+    autoModelSelection:           # settings of chat-auto-<env> (features.autoModelSelection)
+      objective: Balanced         # Balanced | Quality | Cost
+      precedence: modelFirst      # modelFirst: best model across all priorities | prioritiesFirst
     jumpbox:
       adminUsername: azureadmin
       vmSize: Standard_D2as_v6
@@ -224,6 +231,7 @@ environments:
       jumpbox: false
       gatewayConnection: true
       modelsProject: false
+      autoModelSelection: false
       testAliases: true
       containerRegistry: false
       containerAppsEnvironment: false

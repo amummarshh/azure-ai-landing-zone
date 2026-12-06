@@ -10,6 +10,10 @@ a group), which grants AI Gateway Models User on that environment's aliases.
 # Report files land in ./test-results/
 
 .EXAMPLE
+./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment prod -ChatAlias chat-auto-prod
+# The chat tests use chat-auto-prod; each answer shows which model replied.
+
+.EXAMPLE
 ./scripts/Invoke-SmokeTest.ps1 -DeploymentName ailz-dev
 # Earlier form, still accepted: ailz-dev or ailz-env-dev both mean -Environment dev.
 #>
@@ -18,6 +22,7 @@ param(
     [string]$Environment,
     [string]$ResultsDirectory = "$PSScriptRoot/../test-results",
     [switch]$NoReport,
+    [string]$ChatAlias,   # run the chat tests against another alias, for example chat-auto-prod (default: chat-<env>)
     # Earlier form of the command: the deployment name (ailz-dev or ailz-env-dev). Mapped to -Environment.
     [string]$DeploymentName
 )
@@ -47,6 +52,12 @@ if (-not $outputs) { throw "No successful deployment $deploymentName in subscrip
 $normalized = @{}
 foreach ($k in $outputs.Keys) { $normalized[$k.ToUpperInvariant()] = $outputs[$k] }
 $env:AILZ_OUTPUTS_JSON = $normalized | ConvertTo-Json -Depth 20 -Compress
+if ($ChatAlias -and $ChatAlias -notin @($normalized['AI_GATEWAY_ALIASES'])) {
+    throw "Alias '$ChatAlias' isn't one of this environment's aliases: $(@($normalized['AI_GATEWAY_ALIASES']) -join ', ')."
+}
+$env:AILZ_CHAT_ALIAS = $ChatAlias
+$env:AILZ_AUTO_OBJECTIVE = "$($e.autoModelSelection.objective)"
+if ($ChatAlias) { Write-Host "Chat tests use the alias $ChatAlias." -ForegroundColor Cyan }
 
 # Other environments' chat aliases on the same shared gateway: this environment must not be able to call them.
 $env:AILZ_OTHER_ALIASES = if ($plan.gateway.shared) {
@@ -87,6 +98,7 @@ if (-not $NoReport) {
     if ($report.Pdf) { Write-Ok "PDF:             $($report.Pdf)" } else { Write-Warn 'No PDF: Edge or Chrome not found. Open the HTML file and print it to PDF.' }
 }
 Remove-Item $env:AILZ_EVIDENCE_FILE -ErrorAction SilentlyContinue
+Remove-Item Env:AILZ_CHAT_ALIAS, Env:AILZ_AUTO_OBJECTIVE -ErrorAction SilentlyContinue
 # Result is Failed also when Pester itself failed (for example during discovery) and no test ran; FailedCount would
 # be 0 then. A plain 1 also avoids exit codes above 255 wrapping around to 0.
 if ($result.Result -ne 'Passed') {

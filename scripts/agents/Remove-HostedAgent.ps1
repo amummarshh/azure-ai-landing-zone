@@ -29,12 +29,15 @@ $access = Get-ProjectAccess $ctx $headers
 $chatName = Get-HostedChatName $Name
 try {
     $agentUrl = "$project/agents/$($Name)?api-version=$ApiVersion"
-    $a = (Invoke-ProjectRequests $ctx $access @(@{ method = 'GET'; url = $agentUrl; select = @('name', 'instance_identity.principal_id') }))[0]
+    $a = (Invoke-ProjectRequests $ctx $access @(@{ method = 'GET'; url = $agentUrl; select = @('name', 'instance_identity.principal_id', 'versions.latest.definition.environment_variables.MODEL_ALIAS') }))[0]
     if (-not (Confirm-Step "Delete hosted agent $Name (all versions), its web chat $chatName$(if (-not $KeepImages) { ' and their images' })?" -Yes:$Yes)) { Write-Host 'Nothing removed.'; return }
     if ($a.status -eq 200) {
         $principal = "$(Get-RV $a 'instance_identity.principal_id')"
         if ($principal) {
             Remove-RoleIfPresent $principal (Get-AliasScope $ctx $ctx.ChatAlias) $ctx.GatewaySubscription
+            # Deployed with -Alias (for example chat-auto-<env>): its role on that alias too.
+            $used = "$(Get-RV $a 'versions.latest.definition.environment_variables.MODEL_ALIAS')"
+            if ($used -and $used -ne $ctx.ChatAlias) { Remove-RoleIfPresent $principal (Get-AliasScope $ctx $used) $ctx.GatewaySubscription }
             Remove-RoleIfPresent $principal (Get-ToolServerScope $ctx 'learn') $ctx.GatewaySubscription
         }
         # force=true also ends its sessions (active or idle ones block the delete with 409 until they expire).

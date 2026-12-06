@@ -26,6 +26,40 @@ report, and the evidence of test 13: four calls answered with 200, the fifth ref
 
 The earlier form of the command also works: `-DeploymentName ailz-dev` means `-Environment dev`.
 
+**Choose the chat alias.** By default the chat tests use `chat-<env>`. `-ChatAlias` runs them against another alias of
+the environment, for example the automatic model selection alias:
+
+```powershell
+./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment prod -ChatAlias chat-auto-prod
+```
+
+Every chat test prints **which model answered**, and the report keeps it as evidence:
+
+```text
+Chat tests use the alias chat-auto-prod.
+Describing Model access through the gateway
+      answered by: gpt-5-nano-2025-08-07  (chat-auto-prod)
+  [+] answers on the chat alias with an Entra token 2.1s
+```
+
+When the environment has `chat-auto-<env>` (`features.autoModelSelection: true`), the group **Automatic model
+selection** runs as well (whatever `-ChatAlias` is): it reads the alias's settings in Azure, sends an easy and a hard
+prompt, and shows the model chosen for each.
+
+```text
+Describing Automatic model selection (chat-auto)
+      chooses among: gpt-5-mini, gpt-5-nano, gpt-5  (objective Balanced)
+  [+] is configured with automatic model selection 1.2s
+      answered by: gpt-5-nano-2025-08-07  (easy prompt)
+  [+] answers an easy prompt and reports which model it chose 1.9s
+      answered by: gpt-5-2025-08-07  (hard prompt)
+  [+] answers a hard prompt and reports which model it chose 21.4s
+  [+] still blocks a jailbreak attempt 0.8s
+```
+
+Model router decides per prompt, so the easy and hard prompts usually, not always, go to different models; the tests
+pass as long as the model is one of the alias's models.
+
 ### What each test proves
 
 | # | Area | Test | Expected |
@@ -45,9 +79,12 @@ The earlier form of the command also works: `-DeploymentName ailz-dev` means `-E
 | 13 | Governance (test aliases) | Cost budget | `403` |
 | 14 | Governance (test aliases) | Failover | All `200` while the primary throttles |
 | 15–18 | MCP | Session, `learn_*` tools, blocked tool refused, allowed tool runs | `200`, names, `isError: true`, results |
+| 19 | Automatic model selection (`chat-auto`) | Alias settings | `autoModelSelection.objective` as configured, at least two models, `tokenLimit` and `costLimit` |
+| 20–21 | Automatic model selection | An easy and a hard prompt | `200`, answered by one of the alias's models (shown) |
+| 22 | Automatic model selection | Jailbreak prompt | `400` from the content filter |
 
 Governance tests run where `features.testAliases: true`, the default in every environment. If you set it to `false`,
-they're skipped, and the report says so.
+they're skipped, and the report says so. Tests 19–22 run only where `features.autoModelSelection: true`.
 
 ## The test report
 

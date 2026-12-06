@@ -66,6 +66,8 @@ param jumpboxAdminUsername string = 'azureadmin'
 @secure()
 param jumpboxAdminPassword string = ''
 param jumpboxVmSize string = 'Standard_D2as_v6'
+@description('Automatic model selection settings: objective (Balanced, Quality, Cost) and precedence (modelFirst, prioritiesFirst).')
+param autoModelSelectionSettings object = {}
 @description('Jumpbox OS disk type: on a redeploy, the current type of the existing disk (set by the deploy script).')
 param jumpboxOsDiskType string = 'StandardSSD_LRS'
 
@@ -112,7 +114,11 @@ var tinyTestDeployment = {
 }
 var testAliases = bool(features.?testAliases ?? true)   // on by default in every environment: the smoke tests' governance checks
 var modelsProject = bool(features.?modelsProject ?? false)
-var modelDeployments = concat([ models.primary, models.failover, models.embeddings ], testAliases ? [ tinyTestDeployment ] : [])
+var additionalModels = models.?additional ?? []
+var modelDeployments = concat([ models.primary, models.failover, models.embeddings ], additionalModels, testAliases ? [ tinyTestDeployment ] : [])
+// Automatic model selection (AI Gateway preview): the chat-auto alias, where model router picks the model per prompt
+// among the primary, failover and additional chat models.
+var autoModelSelection = bool(features.?autoModelSelection ?? false)
 
 // ---------------------------------------------------------------------------------------------------------------
 // Resource groups
@@ -540,6 +546,12 @@ module aliases '../core/model-aliases.bicep' = {
     costPerCallerPerDay: string(governance.?costPerCallerPerDay ?? '5')
     testAliases: testAliases
     aliasSuffix: aliasSuffix
+    primaryModelName: models.primary.modelName
+    failoverModelName: models.failover.modelName
+    additionalModels: map(additionalModels, m => { deploymentName: m.deploymentName, modelName: m.modelName })
+    autoModelSelection: autoModelSelection
+    autoObjective: any(autoModelSelectionSettings.?objective ?? 'Balanced')
+    autoPrecedence: any(autoModelSelectionSettings.?precedence ?? 'modelFirst')
   }
 }
 
@@ -610,13 +622,19 @@ module gatewayConnection '../integration/agent-gateway-connection.bicep' = if (b
     gatewayUrl: gatewayUrl
     // The gateway's own region: a shared gateway can be in another region than this environment.
     gatewayLocation: isShared ? sharedGateway!.location : location
-    aliases: [
+    aliases: concat([
       {
         alias: aliases.outputs.chatAlias
         modelName: models.primary.modelName
         modelVersion: models.primary.modelVersion
       }
-    ]
+    ], autoModelSelection ? [
+      {
+        alias: aliases.outputs.autoAlias
+        modelName: models.primary.modelName
+        modelVersion: models.primary.modelVersion
+      }
+    ] : [])
   }
 }
 
@@ -683,6 +701,7 @@ output AI_GATEWAY_MODELS_ENDPOINT string = '${gatewayUrl}/default/models/openai/
 output AI_GATEWAY_PRINCIPAL_ID string = isShared ? '' : ownGateway!.outputs.gatewayPrincipalId
 output AI_GATEWAY_ALIASES array = aliases.outputs.aliasNames
 output AI_GATEWAY_CHAT_ALIAS string = aliases.outputs.chatAlias
+output AI_GATEWAY_AUTO_ALIAS string = aliases.outputs.autoAlias
 output AI_GATEWAY_ALIAS_SUFFIX string = aliasSuffix
 output AI_GATEWAY_MCP_ENDPOINTS object = toObject(mcpServerNames, n => n, n => '${gatewayUrl}/default/toolservers/${n}/mcp')
 output AI_GATEWAY_BASELINE_POLICIES array = isShared ? [] : ownBaseline!.outputs.policies

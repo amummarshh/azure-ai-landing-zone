@@ -228,6 +228,7 @@ const STEPS = [
      { v: 'gatewayConnection', label: 'Gateway connection for agents', when: 'Connects the Foundry project to the gateway, so prompt agents use gateway models.', meta: ['<b>Status</b> an Emerging feature'] },
      { v: 'testAliases', label: 'Test aliases', when: 'Tiny-limit aliases the smoke tests use to prove token limits, budgets and failover.', meta: ['<b>Default</b> on in every environment; a test tool, your real limits are untouched'] },
      { v: 'containerRegistry', label: 'Container registry', when: 'A private registry for workload images.', meta: [] },
+     { v: 'autoModelSelection', label: 'Automatic model selection (chat-auto)', when: 'A second chat alias where model router picks gpt-5-nano, gpt-5-mini or gpt-5 per prompt (objective Balanced). chat-<env> stays as it is.', meta: ['<b>Preview</b> AI Gateway feature; apps opt in by calling chat-auto-<env>'] },
      { v: 'containerApps', label: 'Container Apps environment', when: 'A private environment to run workloads.', meta: [] } ],
    min: 0, doc: ['02-configure.md', 'Configure: optional features'] },
 
@@ -451,7 +452,7 @@ function yaml() {
     else { k(6, 'mode', 'new'); k(6, 'addressSpace', ranges[e]); }
     k(4, 'access'); k(6, 'runtimePrincipals', '[ { objectId: ${env:AILZ_OPERATOR_OBJECT_ID}, type: User } ]');
     const f = A.features || [];
-    k(4, 'features', `{ jumpbox: ${f.includes('jumpbox')}, gatewayConnection: ${f.includes('gatewayConnection')}, testAliases: ${f.includes('testAliases')}, containerRegistry: ${f.includes('containerRegistry')}, containerAppsEnvironment: ${f.includes('containerApps')} }`);
+    k(4, 'features', `{ jumpbox: ${f.includes('jumpbox')}, gatewayConnection: ${f.includes('gatewayConnection')}, testAliases: ${f.includes('testAliases')}, autoModelSelection: ${f.includes('autoModelSelection')}, containerRegistry: ${f.includes('containerRegistry')}, containerAppsEnvironment: ${f.includes('containerApps')} }`);
   }
   return L.join('\n');
 }

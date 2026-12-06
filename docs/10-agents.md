@@ -32,6 +32,7 @@ change something ask first; `-Yes` answers yes for you.
 | `-NoChat` | Deploy | Deploys the agent without its web chat |
 | `-KeepVersions 3` | Deploy | Keeps the newest N agent versions and images (`0` keeps all) |
 | `-Cpu 0.5`, `1`, `2` | Deploy | The agent container's size (default `1`, with 2 GiB memory) |
+| `-Alias chat-auto-prod` | Deploy | The gateway alias the agent calls (default `chat-<env>`). With `chat-auto-<env>`, model router picks the model per prompt |
 | `-Name <name>` | All three | Another agent name (default `ailz-hosted-agent`; its web chat is `<name>-chat`) |
 | `-Repeat 5` | Test | Runs each test prompt 5 times, for more dashboard traffic |
 | `-KeepImages` (no number) | Remove | Doesn't try to delete the images |
@@ -49,6 +50,7 @@ change something ask first; `-Yes` answers yes for you.
 |---|---|---|
 | `-SkipBuild` | Deploy | No build: reuses the app's current image |
 | `-KeepImages 3` | Deploy | Keeps the newest N images after a build (`0` keeps all) |
+| `-Alias chat-auto-prod` | Deploy | The gateway alias the agent calls (default `chat-<env>`). With `chat-auto-<env>`, model router picks the model per message |
 | `-Name <name>` | All three | Another app name (default `ailz-chat-agent`) |
 | `-Repeat 5` | Test | Runs each test prompt 5 times |
 | `-Url http://localhost:8000` | Test | Tests another copy of the app instead, for example one you run locally |
@@ -69,9 +71,29 @@ One script does everything: it creates the agent, shows the menu, and deletes th
 | Option | What it does |
 |---|---|
 | `-Run 1`, `2`, `3`, `5`, `6` | Runs that menu choice without the menu (see [the menu](#the-menu)), saves the results, deletes the agent |
+| `-Alias chat-auto-prod` | The gateway alias the prompt agent uses (default `chat-<env>`) |
 | `-BurstCount 50` | Requests in the traffic burst (default 20, at most 200) |
 | `-KeepAgent` | Doesn't delete the agent when you quit; prints where to find it and how to delete it later |
 | `-RemoveAgent <name>` | Deletes a kept agent (`ailz-prompt-lab-<number>`), then stops |
+
+### Which model answered
+
+When the agent calls `chat-auto-<env>` (deployed with `-Alias chat-auto-prod`; needs
+`features.autoModelSelection: true`, see [Configure](02-configure.md#automatic-model-selection-the-chat-auto-alias-optional-ai-gateway-preview)),
+model router picks the model per prompt. The tests show the model that answered in brackets, and `results.md` has an
+**Answered by** column:
+
+```text
+==> Standard agent tests
+    PASS  Basic question               200    2310 ms  [gpt-5-nano] An AI landing zone is a preconfigured, governed Azure environment...
+    PASS  Short reasoning              200    9850 ms  [gpt-5] 41 requests per minute: 50,000 / 1,200 = 41.67, rounded down...
+```
+
+| Agent | Where the answering model comes from |
+|---|---|
+| Hosted agent | The agent puts it in its response (`metadata.served_model`); its web chat shows it under each answer |
+| Container App agent | The web chat returns it with each answer and shows it under the answer (`chat-auto-prod · gpt-5-nano · 2310 ms`) |
+| Prompt agent | Not reported on this path: Foundry returns the agent's model (`<connection>/chat-auto-prod`). The dashboard tile *AI Gateway: model that answered, per alias* has it |
 
 ## Where things run
 

@@ -22,6 +22,7 @@ param(
     [ValidatePattern('^[a-z][a-z0-9-]{1,30}[a-z0-9]$')][string]$Name = 'ailz-chat-agent',
     [string]$Tag = (Get-Date -Format 'yyyyMMdd-HHmmss'),
     [switch]$SkipBuild,                           # reuse the app's current image (settings change only)
+    [string]$Alias,                               # the gateway alias the agent calls (default chat-<env>; for example chat-auto-<env>)
     [ValidateRange(0, 50)][int]$KeepImages = 3,   # after a build, keep only the newest N images (0 = keep all)
     [switch]$Yes
 )
@@ -35,7 +36,8 @@ if (-not $ctx.ContainerAppsEnvId) { throw "No Container Apps environment in $($c
 if (-not $ctx.Registry) { throw "No container registry in $($ctx.ResourceGroup). Set environments.$($ctx.Environment).features.containerRegistry: true and deploy the environment." }
 if (-not $ctx.WorkloadIdentity) { throw "No workload identity in $($ctx.OpsResourceGroup)." }
 $learnUrl = Get-LearnMcpUrl $ctx
-Write-Ok "Environment $($ctx.Environment): gateway alias $($ctx.ChatAlias)$(if ($learnUrl) { ' and Microsoft Learn' }), registry $($ctx.Registry.name), identity $($ctx.WorkloadIdentity.name)"
+$alias = Resolve-ModelAlias $ctx $Alias
+Write-Ok "Environment $($ctx.Environment): gateway alias $alias$(if ($learnUrl) { ' and Microsoft Learn' }), registry $($ctx.Registry.name), identity $($ctx.WorkloadIdentity.name)"
 
 Write-Step 'Access for the workload identity'
 Enable-RegistryArmTokens $ctx
@@ -51,10 +53,10 @@ if ($SkipBuild) {
 }
 
 Write-Step "Container app $Name"
-$url = Publish-ChatApp -Context $ctx -Name $Name -Image $image -Backend gateway -LearnUrl "$learnUrl" -Kind 'container-app'
+$url = Publish-ChatApp -Context $ctx -Name $Name -Image $image -Backend gateway -LearnUrl "$learnUrl" -Kind 'container-app' -ModelAlias $alias
 Write-UsageBlock 'Your web chat' @(
     , @('URL', $url)
-    , @('Talks to', "the AI Gateway alias $($ctx.ChatAlias)$(if ($learnUrl) { ', with the Microsoft Learn tool (learn)' })")
+    , @('Talks to', "the AI Gateway alias $alias$(if ($alias -eq $ctx.AutoAlias) { ' (model router picks the model per message)' })$(if ($learnUrl) { ', with the Microsoft Learn tool (learn)' })")
     , @('Open it', "on the jumpbox (the address is private): $(Get-JumpboxHint $ctx)")
     , @('Test it', "from here: ./scripts/agents/Test-ContainerAppAgent.ps1 -Config <file> -Environment $($ctx.Environment)")
     , @('Remove it', "./scripts/agents/Remove-ContainerAppAgent.ps1 -Config <file> -Environment $($ctx.Environment)")

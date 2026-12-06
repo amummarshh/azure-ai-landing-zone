@@ -39,7 +39,7 @@ Every script prints its progress the same way:
 | **6. Deploy** | `scripts/Deploy-LandingZone.ps1` | Deploys the layers in order (monitoring, connectivity, platform, environments, insights), then post-deployment. `-Environment` and `-Layer` limit the run. Retries a failed layer once | First deployment and every change | Your machine | The landing zone; `.generated/<layer>.parameters.json` |
 | | `scripts/Invoke-PostDeployment.ps1` (run by the deploy script) | Applies the gateway baseline policies (token, request-rate and cost limits, content safety) and the OpenTelemetry export to Application Insights | Automatically; or `-Layer postdeploy` | Your machine | Gateway policies and telemetry |
 | | `infra/layers/*.bicep` | The Bicep templates of each layer (see [Layers](#bicep-layers)) | Deployed by the script | Azure | — |
-| **7. Test** | `scripts/Invoke-SmokeTest.ps1` | Runs 19 Pester tests against one environment: resources, private and keyless Foundry, private endpoints, gateway policies, telemetry, 401/200/400, environment isolation (403), token limit (429), cost limit (403), failover, MCP tools | After every deployment or change | Your machine (public gateway endpoint, your Entra token) | Console result; `test-results/smoke-report-<time>.md/.html/.pdf`, `smoke-<env>.xml` |
+| **7. Test** | `scripts/Invoke-SmokeTest.ps1` | Runs 19 Pester tests against one environment: resources, private and keyless Foundry, private endpoints, gateway policies, telemetry, 401/200/400, environment isolation (403), token limit (429), cost limit (403), failover, MCP tools, and with `chat-auto` automatic model selection (which model answered); `-ChatAlias` picks the alias the chat tests use | After every deployment or change | Your machine (public gateway endpoint, your Entra token) | Console result; `test-results/smoke-report-<time>.md/.html/.pdf`, `smoke-<env>.xml` |
 | | `scripts/New-SmokeTestReport.ps1` (run by the smoke test) | Builds the evidence report: every command and HTTP request (tokens redacted), status and raw response | Automatically | Your machine | The report files |
 | | `tests/smoke/LandingZone.Tests.ps1` | The test definitions | Run by the smoke test | — | — |
 | | `tests/private/Test-PrivateNetwork.ps1` | From inside the network: every PaaS name resolves to a private IP in the spoke; Foundry refuses calls that bypass the gateway; egress goes through the firewall | After the first deployment, for acceptance | **Jumpbox** (Bastion) | Console result |
@@ -589,7 +589,19 @@ Then prod:
 ```
 
 Expected: the same layout and **`Failed: 0`**, including the governance tests (429, 403, failover): they run in
-every environment with `features.testAliases: true`, the default. With `false` they're skipped.
+every environment with `features.testAliases: true`, the default. With `false` they're skipped. The chat test prints
+the model that answered (`answered by: gpt-5-mini-2025-08-07  (chat-prod)`).
+
+**With automatic model selection** (`features.autoModelSelection: true`): the group *Automatic model selection
+(chat-auto)* runs too and shows the model chosen for an easy and a hard prompt. To run all chat tests against
+`chat-auto-prod`:
+
+```powershell
+./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment prod -ChatAlias chat-auto-prod
+```
+
+Expected: `Chat tests use the alias chat-auto-prod.`, then `answered by: <model>` under each chat test, and
+**`Failed: 0`**.
 
 When something fails, the run ends with:
 

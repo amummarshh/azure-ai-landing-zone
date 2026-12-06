@@ -3,6 +3,8 @@
 //   chat        primary model at priority 0, failover model at priority 1, fails over on 429 and 5xx (labs 22, 29),
 //               daily token limit and daily dollar budget per caller (labs 06, 07)
 //   embeddings  embeddings model with a daily token limit (lab 26)
+//   chat-auto   (with autoModelSelection, preview) model router picks the model per prompt among the primary, failover
+//               and additional chat models (objective Balanced, Quality or Cost); same limits as chat
 // With testAliases on (the default, in every environment), three more aliases with tiny limits let the smoke tests prove enforcement:
 //   test-token-limit  50 tokens per minute per caller        expect 429
 //   test-cost-limit   $0.000001 per caller per day           expect 403
@@ -42,6 +44,22 @@ param testAliases bool = true
 
 @description('Appended to every alias name, for example -dev on a gateway shared by several environments. Empty for a gateway per environment.')
 param aliasSuffix string = ''
+
+@description('Model names (for model router) of the primary and failover deployments.')
+param primaryModelName string = ''
+param failoverModelName string = ''
+
+@description('More chat models behind chat-auto: { deploymentName, modelName }.')
+param additionalModels array = []
+
+@description('Deploy the chat-auto alias with automatic model selection (AI Gateway preview).')
+param autoModelSelection bool = false
+
+@description('What model router optimizes for (case-sensitive).')
+param autoObjective ('Balanced' | 'Quality' | 'Cost') = 'Balanced'
+
+@description('modelFirst: the best-fit model across all priorities. prioritiesFirst: only among the highest-priority backends.')
+param autoPrecedence ('modelFirst' | 'prioritiesFirst') = 'modelFirst'
 
 #disable-next-line BCP081
 resource gateway 'Microsoft.ApiManagement/aigateways@2026-11-01' existing = {
@@ -123,12 +141,45 @@ resource testFailover 'Microsoft.ApiManagement/aigateways/workspaces/aliases@202
   )
 }
 
+var autoModelList = join(concat([ primaryModelName ], map(additionalModels, a => a.modelName)), ', ')
+
+// chat-auto: every chat model at priority 0 (model router picks one per prompt); the failover deployment is the same
+// model as the primary, at priority 1, as its backup on 429 and 5xx.
+#disable-next-line BCP081
+resource chatAuto 'Microsoft.ApiManagement/aigateways/workspaces/aliases@2026-11-01' = if (autoModelSelection) {
+  parent: workspace
+  name: 'chat-auto${aliasSuffix}'
+  properties: union(
+    {
+      description: 'Automatic model selection (${autoObjective}): model router picks ${autoModelList} per prompt.'
+      backendModels: concat(
+        [
+          { resourceId: modelIds[primaryModel], selectorModelName: primaryModelName, priority: 0, weight: 1 }
+          { resourceId: modelIds[failoverModel], selectorModelName: failoverModelName, priority: 1, weight: 1 }
+        ],
+        map(additionalModels, a => { resourceId: modelIds[a.deploymentName], selectorModelName: a.modelName, priority: 0, weight: 1 })
+      )
+      selectionOrder: autoPrecedence == 'modelFirst' ? [ 'autoModelSelection', 'priority' ] : [ 'priority', 'autoModelSelection' ]
+      autoModelSelection: {
+        objective: autoObjective
+      }
+      policies: [
+        tokenLimitPolicy(tokensPerDayPerCaller, 'day', '')
+        costLimitPolicy(guid(workspace.id, 'chat-auto${aliasSuffix}', 'costLimit'), costPerCallerPerDay, 'day', '')
+      ]
+    },
+    failoverSettings(failoverExcludeFor, 2)
+  )
+}
+
 output aliasNames array = concat(
   [
     chat.name
     embeddings.name
   ],
+  autoModelSelection ? [ 'chat-auto${aliasSuffix}' ] : [],
   testAliases ? [ 'test-token-limit${aliasSuffix}', 'test-cost-limit${aliasSuffix}', 'test-failover${aliasSuffix}' ] : []
 )
 output chatAlias string = chat.name
+output autoAlias string = autoModelSelection ? 'chat-auto${aliasSuffix}' : ''
 output embeddingsAlias string = embeddings.name

@@ -34,17 +34,18 @@ Write-Step "Foundry hosted agent $Name ($project)"
 $access = Get-ProjectAccess $ctx $headers
 $chat = Get-ChatApp $ctx (Get-HostedChatName $Name)
 try {
-    $a = (Invoke-ProjectRequests $ctx $access @(@{ method = 'GET'; url = "$project/agents/$($Name)?api-version=$ApiVersion"; select = @('name') }))[0]
+    $a = (Invoke-ProjectRequests $ctx $access @(@{ method = 'GET'; url = "$project/agents/$($Name)?api-version=$ApiVersion"; select = @('name', 'versions.latest.definition.environment_variables.MODEL_ALIAS') }))[0]
     if ($a.status -ne 200) { throw "Hosted agent $Name not found ($($a.status)). Run Deploy-HostedAgent.ps1 first." }
-    Write-Ok 'Agent found'
+    $alias = "$(Get-RV $a 'versions.latest.definition.environment_variables.MODEL_ALIAS')"; if (-not $alias) { $alias = $ctx.ChatAlias }
+    Write-Ok "Agent found; it calls the gateway alias $alias$(if ($alias -eq $ctx.AutoAlias) { ' (automatic model selection: [model] shows which model answered)' })"
 
     # All calls in one go (through the jumpbox they are batched), then scored by the standard test set.
     $endpoint = "$project/agents/$Name/endpoint/protocols/openai/responses?api-version=$ApiVersion"
     # With the Microsoft Learn tool, also check that answers about Microsoft products are grounded in the docs.
     $prompts = @($script:AgentTestPrompts) + @($(if (Get-LearnMcpUrl $ctx) { $script:GroundingTestPrompt }))
-    $calls = @(foreach ($p in $prompts) { foreach ($n in 1..$Repeat) { @{ method = 'POST'; url = $endpoint; body = (@{ input = $p.prompt } | ConvertTo-Json -Compress); select = @('output_text') } } })
+    $calls = @(foreach ($p in $prompts) { foreach ($n in 1..$Repeat) { @{ method = 'POST'; url = $endpoint; body = (@{ input = $p.prompt } | ConvertTo-Json -Compress); select = @('output_text', 'metadata.served_model') } } })
     # Last: one message through the agent's web chat (our own app: no Foundry token), after the session is warm.
-    if ($chat) { $calls += @{ method = 'POST'; url = "$($chat.url)/api/chat"; noAuth = $true; body = (@{ message = 'Reply with exactly this text and nothing else: WEB-CHAT-OK' } | ConvertTo-Json -Compress); select = @('answer', 'status') } }
+    if ($chat) { $calls += @{ method = 'POST'; url = "$($chat.url)/api/chat"; noAuth = $true; body = (@{ message = 'Reply with exactly this text and nothing else: WEB-CHAT-OK' } | ConvertTo-Json -Compress); select = @('answer', 'status', 'model') } }
     Write-Step 'Standard agent tests (the first call starts a session and can take a minute)'
     $script:answers = [System.Collections.Queue]::new(@(Invoke-ProjectRequests $ctx $access @($calls)))
 } finally { Stop-JumpboxIfStarted $ctx }
@@ -56,7 +57,7 @@ $ask = {
     $text = "$(Get-RV $r 'output_text')"
     # The agent reports gateway errors (401/403/429, content filter) as text; take the code from it.
     $status = if ($text -match '^\[gateway call failed\].*Error code: (\d{3})') { [int]$Matches[1] } elseif ($text -match '^\[gateway call failed\]') { 500 } else { 200 }
-    return @{ status = $status; text = $text; ms = $r.ms }
+    return @{ status = $status; text = $text; ms = $r.ms; model = "$(Get-RV $r 'metadata.served_model')" }
 }
 $rows = @(Invoke-AgentTestSet -Ask $ask -Prompts $prompts -Repeat $Repeat)
 if ($chat) {
@@ -64,13 +65,15 @@ if ($chat) {
     $c = $script:answers.Dequeue()
     $text = if ($c.status -eq 200) { "$(Get-RV $c 'answer')" } else { "$($c.error)" }
     $ok = $c.status -eq 200 -and (Get-RV $c 'status') -eq 'ok' -and $text -match 'WEB-CHAT-OK'
+    $cm = "$(Get-RV $c 'model')"
     $rows += [pscustomobject]@{ test = 'Web chat to the agent'; run = 1; status = [int]$c.status; ms = [int]$c.ms
-        result = $(if ($ok) { 'PASS' } else { 'FAIL' }); expected = 'answer'; prompt = 'Reply with exactly: WEB-CHAT-OK'; answer = $text }
-    Write-Host ("    {0}  {1,-28} {2,3}  {3,6} ms  {4}" -f $rows[-1].result, 'Web chat to the agent', $c.status, $c.ms, $(if ($text.Length -gt 110) { $text.Substring(0, 110) + '...' } else { $text })) -ForegroundColor $(if ($ok) { 'Green' } else { 'Red' })
+        result = $(if ($ok) { 'PASS' } else { 'FAIL' }); expected = 'answer'; model = $cm; prompt = 'Reply with exactly: WEB-CHAT-OK'; answer = $text }
+    $tag = if ($cm) { "[$(Get-ShortModelName $cm)] " } else { '' }
+    Write-Host ("    {0}  {1,-28} {2,3}  {3,6} ms  {4}{5}" -f $rows[-1].result, 'Web chat to the agent', $c.status, $c.ms, $tag, $(if ($text.Length -gt 90) { $text.Substring(0, 90) + '...' } else { $text })) -ForegroundColor $(if ($ok) { 'Green' } else { 'Red' })
 }
 $dir = Save-AgentResults -Name 'hosted-agent' -Rows $rows -Info ([ordered]@{
         Agent = "Foundry hosted agent $Name (Microsoft Agent Framework)"; Environment = $ctx.Environment; Project = $project
-        'Gateway alias' = $ctx.ChatAlias; 'Web chat' = $(if ($chat) { $chat.url } else { 'not deployed' }); Time = (Get-Date).ToUniversalTime().ToString('u')
+        'Gateway alias' = $alias; 'Web chat' = $(if ($chat) { $chat.url } else { 'not deployed' }); Time = (Get-Date).ToUniversalTime().ToString('u')
     })
 if ($chat) { Write-Host "Chat yourself: open $($chat.url) in Edge on the jumpbox (through Bastion)." -ForegroundColor Green }
 if (@($rows | Where-Object { $_.result -ne 'PASS' }).Count) {

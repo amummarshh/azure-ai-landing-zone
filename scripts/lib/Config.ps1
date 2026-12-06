@@ -411,6 +411,10 @@ function Get-LandingZonePlan {
         $x.projectName = Resolve-Name (Get-Value $e 'foundry.projectName') 'agents'
         $x.modelsProjectName = Resolve-Name (Get-Value $e 'foundry.modelsProjectName') 'models'   # used with features.modelsProject
         $x.models = Get-Value $e 'foundry.models'
+        $x.autoModelSelection = [ordered]@{
+            objective  = "$(Get-Value $e 'autoModelSelection.objective' 'Balanced')"
+            precedence = "$(Get-Value $e 'autoModelSelection.precedence' 'modelFirst')"
+        }
         $x.searchSku = Get-Value $e 'data.searchSku' 'basic'
         $x.searchLocation = Get-Value $e 'data.searchLocation' $region
         $x.cosmosLocation = Get-Value $e 'data.cosmosLocation' $region

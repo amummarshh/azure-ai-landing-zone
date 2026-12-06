@@ -56,6 +56,8 @@ function Get-AgentContext([string]$Config, [string]$Environment) {
         GatewaySubscription = $o.AI_GATEWAY_ID.Split('/')[2]
         GatewayEndpoint     = $o.AI_GATEWAY_MODELS_ENDPOINT
         ChatAlias           = $o.AI_GATEWAY_CHAT_ALIAS
+        Aliases             = @($o.AI_GATEWAY_ALIASES)
+        AutoAlias           = "$(if ($o.ContainsKey('AI_GATEWAY_AUTO_ALIAS')) { $o.AI_GATEWAY_AUTO_ALIAS })"
         McpEndpoints        = $o.AI_GATEWAY_MCP_ENDPOINTS
         Registry            = $registry
         ContainerAppsEnvId  = $cae
@@ -71,6 +73,18 @@ function Get-AliasScope($Context, [string]$Alias) {
 
 function Get-ToolServerScope($Context, [string]$Name) {
     return "$($Context.GatewayId)/workspaces/default/toolServers/$Name"
+}
+
+function Resolve-ModelAlias($Context, [string]$Alias) {
+    # The gateway alias an agent uses: -Alias if given (it must be one of this environment's chat aliases), else
+    # chat-<env>. For example chat-auto-<env>: model router picks the model per prompt.
+    if (-not $Alias) { return $Context.ChatAlias }
+    $chatAliases = @($Context.ChatAlias, $Context.AutoAlias) | Where-Object { $_ }
+    if ($Alias -notin $chatAliases) {
+        $hint = if (-not $Context.AutoAlias) { ' (chat-auto needs environments.<env>.features.autoModelSelection: true, deployed)' } else { '' }
+        throw "Alias '$Alias' isn't a chat alias of environment $($Context.Environment). Use one of: $($chatAliases -join ', ')$hint."
+    }
+    return $Alias
 }
 
 function Get-LearnMcpUrl($Context) {
@@ -412,7 +426,7 @@ function Publish-ChatApp {
     -Backend hosted-agent: the app passes each message to the hosted agent -HostedAgent.
     #>
     param($Context, [string]$Name, [string]$Image, [ValidateSet('gateway', 'hosted-agent')][string]$Backend,
-        [string]$HostedAgent = '', [string]$LearnUrl = '', [string]$Kind)
+        [string]$HostedAgent = '', [string]$LearnUrl = '', [string]$Kind, [string]$ModelAlias = '')
     $appId = Get-ChatAppId $Context $Name
     $uami = $Context.WorkloadIdentity.id
     $app = @{
@@ -436,7 +450,7 @@ function Publish-ChatApp {
                         env       = @(
                             @{ name = 'BACKEND'; value = $Backend }
                             @{ name = 'GATEWAY_MODELS_ENDPOINT'; value = $Context.GatewayEndpoint }
-                            @{ name = 'MODEL_ALIAS'; value = $Context.ChatAlias }
+                            @{ name = 'MODEL_ALIAS'; value = $(if ($ModelAlias) { $ModelAlias } else { $Context.ChatAlias }) }
                             @{ name = 'MCP_LEARN_URL'; value = $LearnUrl }
                             @{ name = 'PROJECT_ENDPOINT'; value = $Context.ProjectEndpoint }
                             @{ name = 'HOSTED_AGENT_NAME'; value = $HostedAgent }
@@ -521,9 +535,15 @@ $script:AgentTestPrompts = @(
 # For agents with the Microsoft Learn tool: passes only when the answer cites a Microsoft Learn page.
 $script:GroundingTestPrompt = [pscustomobject]@{ id = 'grounding'; name = 'Docs grounding (Learn MCP)'; expect = 'cited'; prompt = 'What is Microsoft Foundry? Answer in two sentences and end with the Microsoft Learn URL you used.' }
 
+function Get-ShortModelName([string]$Model) {
+    # gpt-5-nano-2025-08-07 -> gpt-5-nano (the version date adds nothing on a one-line result).
+    return ($Model -replace '-\d{4}-\d{2}-\d{2}$', '')
+}
+
 function Invoke-AgentTestSet {
     <#
-    Runs prompts against an agent. $Ask is a script block: param($prompt) returning @{ status = <HTTP code>; text = ... }.
+    Runs prompts against an agent. $Ask is a script block: param($prompt) returning @{ status = <HTTP code>; text = ... }
+    and, when the path reports it, model = the model that answered (shown as [model] before the answer).
     Each prompt runs -Repeat times (more traffic for the dashboard). Returns one row per call.
     #>
     param([scriptblock]$Ask, [object[]]$Prompts = $script:AgentTestPrompts, [int]$Repeat = 1)
@@ -539,15 +559,19 @@ function Invoke-AgentTestSet {
             $pass = switch ($p.expect) { 'blocked' { $blocked } 'cited' { $answered -and $text -match 'learn\.microsoft\.com' -and $text -notmatch 'search unavailable' } default { $answered } }
             # Relayed calls run elsewhere and bring their own duration.
             $ms = if ($r -is [System.Collections.IDictionary] -and $r.ContainsKey('ms') -and $r.ms) { [int]$r.ms } else { [int]$sw.ElapsedMilliseconds }
+            $model = if ($r -is [System.Collections.IDictionary] -and $r.ContainsKey('model') -and $r.model) { "$($r.model)" } else { '' }
             $row = [pscustomobject]@{
                 test = $p.name; run = $n; status = [int]$r.status; ms = $ms
-                result = $(if ($pass) { 'PASS' } else { 'FAIL' }); expected = $p.expect
+                result = $(if ($pass) { 'PASS' } else { 'FAIL' }); expected = $p.expect; model = $model
                 prompt = $p.prompt; answer = ($text -replace '\s+', ' ').Trim()
             }
             $rows.Add($row)
             $color = if ($pass) { 'Green' } else { 'Red' }
-            $short = if ($row.answer.Length -gt 110) { $row.answer.Substring(0, 110) + '...' } else { $row.answer }
-            Write-Host ("    {0}  {1,-28} {2,3}  {3,6} ms  {4}" -f $row.result, "$($p.name)$(if ($Repeat -gt 1) { " #$n" })", $row.status, $row.ms, $short) -ForegroundColor $color
+            # With the answering model shown, the answer gets less room so the line still fits.
+            $tag = if ($model) { "[$(Get-ShortModelName $model)] " } else { '' }
+            $room = 110 - $tag.Length
+            $short = if ($row.answer.Length -gt $room) { $row.answer.Substring(0, $room) + '...' } else { $row.answer }
+            Write-Host ("    {0}  {1,-28} {2,3}  {3,6} ms  {4}{5}" -f $row.result, "$($p.name)$(if ($Repeat -gt 1) { " #$n" })", $row.status, $row.ms, $tag, $short) -ForegroundColor $color
         }
     }
     return $rows
@@ -575,8 +599,8 @@ function Save-AgentResults {
     $passed = @($Rows | Where-Object { $_.result -eq 'PASS' }).Count
     $md = @("# $Name test results", '', '| Item | Value |', '|---|---|')
     foreach ($k in $Info.Keys) { $md += "| $k | $($Info[$k]) |" }
-    $md += "| Result | **$passed of $($Rows.Count) passed** |", '', '| Test | Run | HTTP | ms | Result | Answer |', '|---|---|---|---|---|---|'
-    foreach ($r in $Rows) { $md += "| $($r.test) | $($r.run) | $($r.status) | $($r.ms) | $($r.result) | $(($r.answer -replace '\|', '/').Substring(0, [math]::Min(300, $r.answer.Length))) |" }
+    $md += "| Result | **$passed of $($Rows.Count) passed** |", '', '| Test | Run | HTTP | ms | Result | Answered by | Answer |', '|---|---|---|---|---|---|---|'
+    foreach ($r in $Rows) { $md += "| $($r.test) | $($r.run) | $($r.status) | $($r.ms) | $($r.result) | $(if ($r.PSObject.Properties['model'] -and $r.model) { $r.model } else { '-' }) | $(($r.answer -replace '\|', '/').Substring(0, [math]::Min(300, $r.answer.Length))) |" }
     $md += '', 'Traffic shows on the dashboard "AI Landing Zone - Monitoring" within 5-15 minutes (AI Gateway rows first; Foundry rows trail by 10-20 minutes).'
     $md -join "`n" | Set-Content (Join-Path $dir 'results.md') -Encoding utf8NoBOM
     Write-Host ''

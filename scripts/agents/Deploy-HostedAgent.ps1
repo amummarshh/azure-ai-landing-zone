@@ -30,6 +30,7 @@ param(
     [switch]$SkipBuild,                                 # reuse the current version's image: no build, registry stays closed
     [ValidateRange(0, 50)][int]$KeepVersions = 3,      # keep only the newest N agent versions and images (0 = keep all)
     [switch]$NoChat,                                    # don't deploy the agent's web chat
+    [string]$Alias,                                     # the gateway alias the agent calls (default chat-<env>; for example chat-auto-<env>)
     [switch]$Yes
 )
 . "$PSScriptRoot/../common.ps1"
@@ -41,6 +42,8 @@ $ctx = Get-AgentContext $Config $Environment
 if (-not $ctx.Registry) { throw "No container registry in $($ctx.ResourceGroup). Set environments.$($ctx.Environment).features.containerRegistry: true and deploy the environment." }
 $project = $ctx.ProjectEndpoint
 Write-Ok "Project $project, gateway alias $($ctx.ChatAlias), registry $($ctx.Registry.name)"
+$alias = Resolve-ModelAlias $ctx $Alias
+if ($alias -ne $ctx.ChatAlias) { Write-Ok "The agent calls the gateway alias $alias$(if ($alias -eq $ctx.AutoAlias) { ' (automatic model selection: model router picks the model per prompt)' })" }
 $chatName = Get-HostedChatName $Name
 $withChat = -not $NoChat
 if ($withChat -and -not ($ctx.ContainerAppsEnvId -and $ctx.WorkloadIdentity)) {
@@ -97,7 +100,7 @@ $definition = @{
     cpu                     = $Cpu
     memory                  = $memory
     protocol_versions       = @(@{ protocol = 'responses'; version = '2.0.0' })
-    environment_variables   = @{ GATEWAY_MODELS_ENDPOINT = $ctx.GatewayEndpoint; MODEL_ALIAS = $ctx.ChatAlias; PYTHONNOUSERSITE = '1' }
+    environment_variables   = @{ GATEWAY_MODELS_ENDPOINT = $ctx.GatewayEndpoint; MODEL_ALIAS = $alias; PYTHONNOUSERSITE = '1' }
 }
 # The Microsoft Learn MCP server the gateway publishes: the agent searches current documentation with it.
 $learnUrl = Get-LearnMcpUrl $ctx
@@ -127,9 +130,9 @@ try {
     Write-Step "Gateway access for the agent's identity"
     $principal = "$(Get-RV $results[1] 'instance_identity.principal_id')"
     if (-not $principal) { throw "The agent has no instance_identity.principal_id yet (HTTP $($results[1].status)). Run the deploy again in a few minutes." }
-    Grant-RoleOnce $principal 'AI Gateway Models User' (Get-AliasScope $ctx $ctx.ChatAlias) $ctx.GatewaySubscription
+    Grant-RoleOnce $principal 'AI Gateway Models User' (Get-AliasScope $ctx $alias) $ctx.GatewaySubscription
     if ($learnUrl) { Grant-RoleOnce $principal 'AI Gateway Tools User' (Get-ToolServerScope $ctx 'learn') $ctx.GatewaySubscription }
-    Write-Ok "Agent identity $principal may call $($ctx.ChatAlias)$(if ($learnUrl) { ' and the Microsoft Learn tools' }) (role assignments can take a few minutes to apply)"
+    Write-Ok "Agent identity $principal may call $alias$(if ($learnUrl) { ' and the Microsoft Learn tools' }) (role assignments can take a few minutes to apply)"
 
     if ($KeepVersions -gt 0) {
         # Older versions stay in the agent's history and are never started; keep the history short.

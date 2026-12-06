@@ -55,7 +55,15 @@ async def history_messages(context: ResponseContext) -> list[Message]:
     return messages[-10:]
 
 
-async def run_agent(messages: list[Message]) -> str:
+def served_model(result) -> str | None:
+    # The model that answered (last model response). With chat-auto, model router picks it per prompt.
+    raw = getattr(result, "raw_representation", None)
+    if isinstance(raw, list):
+        raw = raw[-1] if raw else None
+    return getattr(raw, "model", None) or getattr(raw, "model_id", None)
+
+
+async def run_agent(messages: list[Message]) -> tuple[str, str | None]:
     # A fresh token per request: tokens expire after about an hour and hosted sessions can live longer. The same token
     # (audience: the AI Gateway) authorizes the model alias and the MCP tool server.
     token = await credential.get_token(GATEWAY_SCOPE)
@@ -80,17 +88,25 @@ async def run_agent(messages: list[Message]) -> str:
                     note = f" [Microsoft Learn search unavailable: {type(e).__name__}: {str(e)[:200]}]"
         agent = Agent(client=client, name="ailz-hosted-agent", instructions=INSTRUCTIONS, tools=tools or None)
         # Model refusals (content filter 400, 429) propagate to the handler as before.
-        return (await agent.run(messages)).text + note
+        result = await agent.run(messages)
+        return result.text + note, served_model(result)
 
 
 @app.response_handler
 async def handler(request: CreateResponse, context: ResponseContext, cancellation_signal: asyncio.Event):
     question = await context.get_input_text()
+    model = None
     try:
-        answer = await run_agent(await history_messages(context) + [Message("user", [question])])
+        answer, model = await run_agent(await history_messages(context) + [Message("user", [question])])
     except Exception as e:  # report the gateway's answer (401/403/429/400) instead of a bare 500
         answer = f"[gateway call failed] {type(e).__name__}: {e}"
-    return TextResponse(context, request, text=answer)
+
+    def add_model(response):
+        # Which model answered, for the web chat and the test script: response metadata "served_model".
+        if model:
+            response.metadata = {"served_model": model}
+
+    return TextResponse(context, request, text=answer, configure=add_model)
 
 
 if __name__ == "__main__":

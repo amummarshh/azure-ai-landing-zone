@@ -75,7 +75,8 @@
               "properties": {
                 "primary": { "$ref": "#/definitions/model" },
                 "failover": { "$ref": "#/definitions/model" },
-                "embeddings": { "$ref": "#/definitions/model" }
+                "embeddings": { "$ref": "#/definitions/model" },
+                "additional": { "type": "array", "items": { "$ref": "#/definitions/model" }, "description": "More chat models. With features.autoModelSelection they join the chat-auto alias." }
               }
             }
           }
@@ -112,12 +113,21 @@
             }
           }
         },
+        "autoModelSelection": {
+          "type": "object",
+          "description": "Settings of the chat-auto alias (features.autoModelSelection).",
+          "properties": {
+            "objective": { "enum": ["Balanced", "Quality", "Cost"], "default": "Balanced" },
+            "precedence": { "enum": ["modelFirst", "prioritiesFirst"], "default": "modelFirst" }
+          }
+        },
         "features": {
           "type": "object",
           "properties": {
             "jumpbox": { "type": "boolean" },
             "gatewayConnection": { "type": "boolean" },
             "modelsProject": { "type": "boolean", "default": false },
+            "autoModelSelection": { "type": "boolean", "default": false, "description": "Adds the chat-auto alias: model router picks the model per prompt (AI Gateway preview)." },
             "testAliases": { "type": "boolean", "default": true },
             "containerRegistry": { "type": "boolean" },
             "containerAppsEnvironment": { "type": "boolean" }

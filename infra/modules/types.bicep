@@ -35,6 +35,9 @@ type modelSettings = {
 
   @description('Embeddings model, published behind the embeddings alias.')
   embeddings: modelDeployment
+
+  @description('More chat models, deployed and published on the gateway. With features.autoModelSelection they join the chat-auto alias, where model router picks one per prompt.')
+  additional: modelDeployment[]?
 }
 
 @export()

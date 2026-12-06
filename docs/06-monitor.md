@@ -75,6 +75,7 @@ themselves and covers every environment:
 | | Calls per alias | Table | Calls, succeeded, **rejected** (401, 403, 429), 95th percentile latency |
 | | Top callers | Table | Microsoft Entra object ID and app ID, for chargeback |
 | | MCP tool calls | Table | Per tool server and outcome |
+| | Model that answered, per alias | Table | Calls per alias and answering model: with `chat-auto` it shows which models model router picked; on `chat-<env>` it shows failover to the backup |
 | Firewall | Allowed and denied | Stacked columns, per hour | Application and network rules |
 | | Denied from the AI Gateway subnet | Table | **Should be empty.** A row means the gateway is missing a dependency (see the alert below) |
 | | Top denied destinations | Table | All sources |

@@ -358,7 +358,8 @@ For each enabled environment, answer the following.
 
 - **`modelsAccountName`** and **`agentsAccountName`**: `auto`, or your own names (globally unique, 2 to 64 characters).
 - **`projectName`**: the Foundry project where app teams build agents.
-- **`models`**: three deployments. `capacity` is in thousands of tokens per minute and must fit your quota.
+- **`models`**: three deployments, and optionally more chat models in `additional`. `capacity` is in thousands of
+  tokens per minute and must fit your quota (the pre-check counts every deployment).
 
 ```yaml
     foundry:
@@ -369,7 +370,63 @@ For each enabled environment, answer the following.
         primary:    { deploymentName: gpt-5-mini,             modelName: gpt-5-mini,             modelVersion: "2025-08-07", skuName: GlobalStandard,   capacity: 50 }
         failover:   { deploymentName: gpt-5-mini-dz,          modelName: gpt-5-mini,             modelVersion: "2025-08-07", skuName: DataZoneStandard, capacity: 50 }
         embeddings: { deploymentName: text-embedding-3-large, modelName: text-embedding-3-large, modelVersion: "1",          skuName: GlobalStandard,   capacity: 50 }
+        additional:               # optional: more chat models, for automatic model selection (below)
+          - { deploymentName: gpt-5-nano, modelName: gpt-5-nano, modelVersion: "2025-08-07", skuName: GlobalStandard, capacity: 50 }
+          - { deploymentName: gpt-5,      modelName: gpt-5,      modelVersion: "2025-08-07", skuName: GlobalStandard, capacity: 20 }
 ```
+
+#### Automatic model selection: the `chat-auto` alias (optional, AI Gateway preview)
+
+With `features.autoModelSelection: true`, the environment gets a second chat alias, **`chat-auto-<env>`**, next to the
+unchanged `chat-<env>`. For each prompt, Foundry's **model router** ranks the alias's models and the gateway sends
+the prompt to the best fit: easy prompts to a small model, hard ones to a stronger one. Apps choose it simply by
+calling `chat-auto-<env>` instead of `chat-<env>`.
+
+| Setting | Values | Default |
+|---|---|---|
+| `features.autoModelSelection` | `true`, `false` | `false` |
+| `autoModelSelection.objective` | `Balanced` (quality and cost), `Quality`, `Cost` (case-sensitive) | `Balanced` |
+| `autoModelSelection.precedence` | `modelFirst` (best model across all priorities), `prioritiesFirst` (only the highest-priority backends) | `modelFirst` |
+| `foundry.models.additional` | More chat models; together with the primary they're what model router chooses from | none |
+
+```yaml
+    foundry:
+      models:
+        primary:  { deploymentName: gpt-5-mini, ... }     # unchanged: also in chat-auto
+        failover: { deploymentName: gpt-5-mini-dz, ... }  # unchanged: in chat-auto as the primary's backup
+        additional:
+          - { deploymentName: gpt-5-nano, modelName: gpt-5-nano, modelVersion: "2025-08-07", skuName: GlobalStandard, capacity: 50 }
+          - { deploymentName: gpt-5,      modelName: gpt-5,      modelVersion: "2025-08-07", skuName: GlobalStandard, capacity: 20 }
+    features:
+      autoModelSelection: true
+    autoModelSelection:
+      objective: Balanced
+      precedence: modelFirst
+```
+
+`chat-auto-<env>` gets the same daily token and cost limits as `chat-<env>`, the same failover on 429 and 5xx, the
+same content filter (it's on every deployment), and the same role assignments (your runtime principals, the agents
+project, the workload identity). The Foundry project's gateway connection offers it to prompt agents too.
+
+**Which model answered?** Every response names it (`"model": "gpt-5-nano-2025-08-07"`, and the gateway header
+`x-ms-served-model`). The smoke test and the agent tests show it, and the dashboard tile *AI Gateway: model that
+answered, per alias* counts it.
+
+**Before you turn it on:**
+
+- **Preview.** Automatic model selection is a preview feature of the AI Gateway: no SLA, not recommended for
+  production yet. That's why `chat-<env>` stays as it is; apps opt in by changing the alias name.
+- **Model router's pool.** Every model must be in model router's pool
+  ([list](https://learn.microsoft.com/azure/foundry/openai/concepts/model-router-models)); the pre-check warns
+  otherwise. `gpt-5-nano`, `gpt-5-mini` and `gpt-5` (2025-08-07) are, and all support Chat Completions and Responses.
+- **Parameters aren't adapted.** A parameter that the chosen model doesn't support (for example a non-default
+  `temperature`) returns an error.
+- **Follow-up turns stay put.** A Responses call with `previous_response_id` goes to the model that answered the
+  first turn; model router doesn't rank it again.
+- **Cost.** Model router charges no routing fee during the preview; you pay the chosen model's usage. Pay-as-you-go
+  deployments cost nothing while idle.
+
+The wizard asks for it (default no) and, when you say yes, adds `gpt-5-nano` and `gpt-5` and asks for the objective.
 
 #### Data services
 
@@ -433,6 +490,8 @@ its Foundry project. Prefer groups. Find an object ID with `az ad group show -g 
   They're a test tool: your real aliases' limits are untouched, and nobody's app uses them. Set `false` to leave them out.
 - **`containerRegistry`**: a private Container Registry for workload images.
 - **`containerAppsEnvironment`**: a private Container Apps environment for workloads.
+- **`autoModelSelection`**: the `chat-auto-<env>` alias, where model router picks the model per prompt (AI Gateway
+  preview). See [Automatic model selection](#automatic-model-selection-the-chat-auto-alias-optional-ai-gateway-preview).
 
 ```yaml
     features:
@@ -442,6 +501,7 @@ its Foundry project. Prefer groups. Find an object ID with `az ad group show -g 
       testAliases: true           # default; the smoke tests' governance checks
       containerRegistry: false
       containerAppsEnvironment: false
+      autoModelSelection: false   # true: the chat-auto-<env> alias (preview)
     jumpbox:
       adminUsername: azureadmin   # the password is asked for at deployment
       vmSize: Standard_D2as_v6

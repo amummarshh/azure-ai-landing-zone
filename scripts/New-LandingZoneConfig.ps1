@@ -216,6 +216,18 @@ foreach ($name in 'dev', 'test', 'prod') {
         testAliases              = AskYesNo '  Add test aliases (tiny limits) so the smoke tests can prove the 429, 403 and failover?' $true
         containerRegistry        = AskYesNo '  Deploy a Container Registry?' $false
         containerAppsEnvironment = AskYesNo '  Deploy a Container Apps environment?' $false
+        autoModelSelection       = AskYesNo '  Add the chat-auto alias: model router picks gpt-5-nano, gpt-5-mini or gpt-5 per prompt (AI Gateway preview)?' $false
+    }
+    if ($e.features.autoModelSelection) {
+        # The two extra chat models behind chat-auto, next to the primary (gpt-5-mini); all three are in model router's pool.
+        $e.foundry.models.additional = @(
+            [ordered]@{ deploymentName = 'gpt-5-nano'; modelName = 'gpt-5-nano'; modelVersion = '2025-08-07'; skuName = 'GlobalStandard'; capacity = [int](Ask '  gpt-5-nano capacity (K tokens per minute)' '50') }
+            [ordered]@{ deploymentName = 'gpt-5'; modelName = 'gpt-5'; modelVersion = '2025-08-07'; skuName = 'GlobalStandard'; capacity = [int](Ask '  gpt-5 capacity (K tokens per minute)' '20') }
+        )
+        $e.autoModelSelection = [ordered]@{
+            objective  = AskChoice '  What should model router optimize for' @('Balanced', 'Quality', 'Cost') 'Balanced'
+            precedence = 'modelFirst'
+        }
     }
     $vmSize = 'Standard_D2as_v6'
     if ($e.features.jumpbox) {
