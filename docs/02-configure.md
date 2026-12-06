@@ -393,7 +393,7 @@ calling `chat-auto-<env>` instead of `chat-<env>`.
     foundry:
       models:
         primary:  { deploymentName: gpt-5-mini, ... }     # unchanged: also in chat-auto
-        failover: { deploymentName: gpt-5-mini-dz, ... }  # unchanged: in chat-auto as the primary's backup
+        failover: { deploymentName: gpt-5-mini-dz, ... }  # unchanged: chat-<env>'s backup only
         additional:
           - { deploymentName: gpt-5-nano, modelName: gpt-5-nano, modelVersion: "2025-08-07", skuName: GlobalStandard, capacity: 50 }
           - { deploymentName: gpt-5,      modelName: gpt-5,      modelVersion: "2025-08-07", skuName: GlobalStandard, capacity: 20 }
@@ -404,8 +404,8 @@ calling `chat-auto-<env>` instead of `chat-<env>`.
       precedence: modelFirst
 ```
 
-`chat-auto-<env>` gets the same daily token and cost limits as `chat-<env>`, the same failover on 429 and 5xx, the
-same content filter (it's on every deployment), and the same role assignments (your runtime principals, the agents
+`chat-auto-<env>` gets the same daily token and cost limits as `chat-<env>`, the same content filter (it's on every
+deployment), and the same role assignments (your runtime principals, the agents
 project, the workload identity). The Foundry project's gateway connection offers it to prompt agents too.
 
 **Which model answered?** Every response names it (`"model": "gpt-5-nano-2025-08-07"`, and the gateway header
@@ -425,6 +425,9 @@ answered, per alias* counts it.
   ModelRouterInputUnsupported` ("The request payload is not supported by automatic model selection"). Seen with tool
   calls: an assistant message that calls a tool must carry `"content": null`. This repository's agents send it; your
   own apps may need the same.
+- **No failover.** In the preview the gateway accepts failover settings on an automatic-selection alias when it's
+  created, but refuses every later update with them ("Failover budgets are supported only for Backend Pools"). So
+  `chat-auto-<env>` has none: on a 429 the caller gets the 429. `chat-<env>` keeps its failover.
 - **Follow-up turns stay put.** A Responses call with `previous_response_id` goes to the model that answered the
   first turn; model router doesn't rank it again.
 - **Cost.** Model router charges no routing fee during the preview; you pay the chosen model's usage. Pay-as-you-go
