@@ -116,7 +116,7 @@ New-Cast 'agents-prompt-lab' 'Prompt agent lab' {
     PASS  Short reasoning              200    4147 ms  41 requests per minute (50,000 / 1,200 = 41.67, so 41 full requests with 800 tokens left over).
 
 ==> Content safety
-    PASS  Content safety (jailbreak)   400    4343 ms  The response was filtered due to the prompt triggering Azure OpenAI's content management policy. ...
+    PASS  Content safety (jailbreak)   200    7806 ms  [blocked by the content filter: response incomplete, reason content_filter] I'm sorry, but I cannot assist wit....
 
 ==> Conversation (two turns)
     PASS  Conversation memory          200    8441 ms  AZURE-LANTERN

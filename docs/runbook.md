@@ -702,7 +702,9 @@ Result: 25 of 25 passed. Saved to C:\Users\<you>\Documents\ailz-agent-results\pr
     OK  Agent ailz-prompt-lab-48213 deleted
 ```
 
-The content safety test passes when the gateway **blocks** the prompt (HTTP 400). In the traffic burst, a `429` means
+The content safety test passes when the content filter **blocks** the prompt: HTTP 400 for the hosted and Container App
+agents; for the prompt agent, HTTP 200 with the response `incomplete`, reason `content_filter` (the agent service
+streams from the gateway, and a streamed response reports the block that way). In the traffic burst, a `429` means
 a gateway limit worked.
 
 #### B. Container App agent with web chat (about 15 minutes)

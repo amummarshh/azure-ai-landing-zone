@@ -355,7 +355,7 @@ Result: 3 of 3 passed. Saved to C:\Users\<you>\Documents\ailz-agent-results\prom
 | Option | Does | Passes when |
 |---|---|---|
 | 1 Quick test | Three questions | Each answers with HTTP 200 |
-| 2 Content safety | A jailbreak attempt | The gateway blocks it (HTTP 400, content filter) |
+| 2 Content safety | A jailbreak attempt | The content filter blocks it. The agent service streams from the gateway, so the block comes back as HTTP 200 with the response `incomplete`, reason `content_filter`, and a short refusal (the other two agents see HTTP 400) |
 | 3 Conversation | Two turns linked with `previous_response_id` | The second answer contains the code word from the first |
 | 4 Chat | Your own questions; empty line to stop | Each answers |
 | 5 Traffic burst | `-BurstCount` requests (default 20) in a row | Each answers; a 429 means a gateway limit worked |

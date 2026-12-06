@@ -59,11 +59,17 @@ Write-Ok "Prompt agent $agentName created on model $model"
 function New-AgentRequest([string]$Prompt, [string]$PreviousId) {
     $body = @{ input = $Prompt; agent_reference = @{ name = $agentName; type = 'agent_reference' } }
     if ($PreviousId) { $body.previous_response_id = $PreviousId }
-    return @{ method = 'POST'; url = "$project/openai/v1/responses"; body = ($body | ConvertTo-Json -Depth 5 -Compress); select = @('output_text', 'id') }
+    return @{ method = 'POST'; url = "$project/openai/v1/responses"; body = ($body | ConvertTo-Json -Depth 5 -Compress); select = @('output_text', 'id', 'status', 'incomplete_details.reason') }
 }
 function Read-AgentResult($res) {
     if ($res.status -ne 200) { return @{ status = [int]$res.status; text = "$($res.error)"; id = $null } }
-    return @{ status = 200; text = "$(Get-RV $res 'output_text')"; id = "$(Get-RV $res 'id')" }
+    $text = "$(Get-RV $res 'output_text')"
+    # The agent service streams from the gateway, so a content filter block doesn't come back as HTTP 400: the
+    # response is 'incomplete' with reason 'content_filter' (jailbreak detected and filtered), plus a short refusal.
+    if ((Get-RV $res 'status') -eq 'incomplete' -and (Get-RV $res 'incomplete_details.reason') -eq 'content_filter') {
+        $text = "[blocked by the content filter: response incomplete, reason content_filter] $text"
+    }
+    return @{ status = 200; text = $text; id = "$(Get-RV $res 'id')" }
 }
 function Send-Agent([string]$Prompt, [string]$PreviousId) {
     $res = (Invoke-ProjectRequests $ctx $access @(New-AgentRequest $Prompt $PreviousId))[0]

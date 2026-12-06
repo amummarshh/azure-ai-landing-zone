@@ -1,4 +1,4 @@
-{"timestamp":1764460800,"width":176,"env":{"TERM":"xterm-256color","SHELL":"pwsh"},"title":"Foundry hosted agent with its web chat","version":2,"height":36}
+{"timestamp":1764460800,"title":"Foundry hosted agent with its web chat","height":36,"version":2,"width":176,"env":{"SHELL":"pwsh","TERM":"xterm-256color"}}
 [1.3,"o","\u001b[1mPS C:\\azure-ai-landing-zone> \u001b[0m"]
 [1.633,"o","\u001b[90m# Foundry hosted agent (preview): an Agent Framework container that Foundry runs, with its own web chat\u001b[0m"]
 [5.3,"o","\r\n"]
