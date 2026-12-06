@@ -490,6 +490,10 @@ its Foundry project. Prefer groups. Find an object ID with `az ad group show -g 
   They're a test tool: your real aliases' limits are untouched, and nobody's app uses them. Set `false` to leave them out.
 - **`containerRegistry`**: a private Container Registry for workload images.
 - **`containerAppsEnvironment`**: a private Container Apps environment for workloads.
+- **`keyVaultPurgeProtection`** (default `false`): Key Vault purge protection. **Off**, deleting the landing zone
+  removes the Key Vault completely (the delete script purges it), so you can redeploy with the same names right away.
+  **On**, Azure keeps a deleted vault and its secrets recoverable for 7 days, and nobody can purge it earlier: its
+  name stays taken for those 7 days. Azure doesn't allow turning purge protection off again on an existing vault.
 - **`autoModelSelection`**: the `chat-auto-<env>` alias, where model router picks the model per prompt (AI Gateway
   preview). See [Automatic model selection](#automatic-model-selection-the-chat-auto-alias-optional-ai-gateway-preview).
 
@@ -502,6 +506,7 @@ its Foundry project. Prefer groups. Find an object ID with `az ad group show -g 
       containerRegistry: false
       containerAppsEnvironment: false
       autoModelSelection: false   # true: the chat-auto-<env> alias (preview)
+      keyVaultPurgeProtection: false  # true: a deleted Key Vault is kept 7 days and can't be purged
     jumpbox:
       adminUsername: azureadmin   # the password is asked for at deployment
       vmSize: Standard_D2as_v6

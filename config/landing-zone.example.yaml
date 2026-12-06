@@ -189,6 +189,7 @@ environments:
       gatewayConnection: true     # Foundry project connection to the gateway (prompt agents)
       modelsProject: false        # a project on the models account too (playground, evaluations; bypasses the gateway)
       autoModelSelection: true    # chat-auto-<env> alias: model router picks the model per prompt (AI Gateway preview)
+      keyVaultPurgeProtection: false  # true: a deleted Key Vault is kept 7 days and can't be purged
       testAliases: true           # tiny-limit aliases so the smoke tests prove 429, 403 and failover (default: true)
       containerRegistry: false
       containerAppsEnvironment: false
@@ -232,6 +233,7 @@ environments:
       gatewayConnection: true
       modelsProject: false
       autoModelSelection: false
+      keyVaultPurgeProtection: false
       testAliases: true
       containerRegistry: false
       containerAppsEnvironment: false

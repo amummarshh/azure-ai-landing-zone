@@ -415,7 +415,7 @@ module agentLandingZone '../core/agent-landing-zone.bicep' = {
     projectName: names.projectName
     deployContainerRegistry: bool(features.?containerRegistry ?? false)
     deployContainerAppsEnvironment: bool(features.?containerAppsEnvironment ?? false) && isNewSpoke
-    keyVaultPurgeProtection: environmentName == 'prod'
+    keyVaultPurgeProtection: bool(features.?keyVaultPurgeProtection ?? false)
     projectUserGroupIds: []
   }
 }

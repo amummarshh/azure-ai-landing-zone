@@ -8,8 +8,9 @@ what the landing zone added (peerings, DNS zone links, subnets it created).
                           roles are removed from the gateway; the gateway stays.
   -All                    remove every environment, then the shared gateway, the new hub and monitoring.
 
-Soft-deleted Foundry accounts and this landing zone's Key Vaults are purged so names can be reused (a vault with
-purge protection, as in prod, is kept by Azure until its retention period ends).
+Soft-deleted Foundry accounts and this landing zone's Key Vaults are purged, so nothing is left and the names can be
+reused at once. Only a vault deployed with features.keyVaultPurgeProtection: true can't be purged: Azure keeps it for
+its retention period (7 days), then removes it.
 Asks for confirmation unless -Force is given.
 
 .EXAMPLE
@@ -347,7 +348,7 @@ foreach ($e in $targets) {
     $vaults = @(Invoke-AzCli keyvault list-deleted --subscription $e.subscriptionId --query '[].{name:name, id:properties.vaultId, protected:properties.purgeProtectionEnabled}' -AllowFailure | Where-Object { $_ })
     $mine = @($vaults | Where-Object { $_.id -like "/subscriptions/$($e.subscriptionId)/resourceGroups/$($e.aiRg)/providers/*" })
     foreach ($v in $mine) {
-        # Purge protection (on for prod) makes a purge impossible by design: not a problem, just say so.
+        # Purge protection (features.keyVaultPurgeProtection) makes a purge impossible by design: not a problem, just say so.
         if ($v.protected) { Write-Host "    ..  Key Vault $($v.name) has purge protection: Azure keeps it until its retention period ends, then removes it" ; continue }
         Invoke-Removal "Purged Key Vault $($v.name)" "Could not purge Key Vault $($v.name)" { az keyvault purge -n $v.name --subscription $e.subscriptionId --only-show-errors } | Out-Null
     }

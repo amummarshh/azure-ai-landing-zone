@@ -508,7 +508,7 @@ foreach ($e in $plan.environments) {
         if ($d) { Add-Error "${label}: Foundry account $acct is soft-deleted and blocks the name. Purge it: az cognitiveservices account purge -l $($d.location) -g $($e.aiRg) -n $acct --subscription $s" }
     }
     $v = $deletedVaults[$s] | Where-Object { $_.name -eq $n.keyVault } | Select-Object -First 1
-    if ($v -and $v.protected) { Add-Error "${label}: Key Vault $($n.keyVault) is soft-deleted with purge protection; Azure keeps the name until $($v.purgeDate). Set resourceGroups.ai to another name to get a new Key Vault name." }
+    if ($v -and $v.protected) { Add-Error "${label}: Key Vault $($n.keyVault) is soft-deleted with purge protection; Azure keeps the name until $($v.purgeDate). Set resourceGroups.ai to another name to get a new Key Vault name, or use another workload name." }
     elseif ($v) { Add-Error "${label}: Key Vault $($n.keyVault) is soft-deleted and blocks the name. Purge it: az keyvault purge -n $($n.keyVault) --subscription $s" }
 
     if ($errors.Count -eq $errorsBefore -and $offered -notcontains $false) { Write-Ok "${label}: Foundry, Storage, Key Vault and Agent Service are offered in $r; names are free or already this landing zone's" }

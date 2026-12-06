@@ -56,8 +56,8 @@ param deployContainerAppsEnvironment bool
 @description('Object IDs of Entra groups that build agents in the project. They get Foundry User on the agents account.')
 param projectUserGroupIds string[] = []
 
-@description('Turn on Key Vault purge protection. Keep true in production; dev uses false so teardown can purge.')
-param keyVaultPurgeProtection bool = true
+@description('Key Vault purge protection: a deleted vault (and its name) is kept for the retention period and cannot be purged. Off by default, so deleting the landing zone leaves nothing; once on, Azure does not allow turning it off.')
+param keyVaultPurgeProtection bool = false
 
 @description('Name of the agents Foundry account (foundry.agentsAccountName). Empty: aif-<namePrefix>-agents-<suffix>.')
 param accountNameOverride string = ''

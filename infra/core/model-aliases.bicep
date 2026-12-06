@@ -149,7 +149,11 @@ var autoModelList = join(concat([ primaryModelName ], map(additionalModels, a =>
 resource chatAuto 'Microsoft.ApiManagement/aigateways/workspaces/aliases@2026-11-01' = if (autoModelSelection) {
   parent: workspace
   name: 'chat-auto${aliasSuffix}'
+  // Failover settings first: union() keeps the last value of a property, and failoverSettings() has its own
+  // selectionOrder ['priority'], which would drop the autoModelSelection stage ("autoModelSelection and the model
+  // stage must be configured together").
   properties: union(
+    failoverSettings(failoverExcludeFor, 2),
     {
       description: 'Automatic model selection (${autoObjective}): model router picks ${autoModelList} per prompt.'
       backendModels: concat(
@@ -167,8 +171,7 @@ resource chatAuto 'Microsoft.ApiManagement/aigateways/workspaces/aliases@2026-11
         tokenLimitPolicy(tokensPerDayPerCaller, 'day', '')
         costLimitPolicy(guid(workspace.id, 'chat-auto${aliasSuffix}', 'costLimit'), costPerCallerPerDay, 'day', '')
       ]
-    },
-    failoverSettings(failoverExcludeFor, 2)
+    }
   )
 }
 

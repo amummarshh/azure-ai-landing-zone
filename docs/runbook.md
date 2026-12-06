@@ -364,7 +364,7 @@ Pre-check FAILED: 1 error(s) to fix before deploying.
 | `... is not offered in <region> for this subscription. Nearby regions that offer it: ...` | Use one of the listed regions for that environment |
 | `the name ... is already taken` | Global name used elsewhere in Azure: change `resourceGroups.ai` (it drives the names) |
 | `Foundry account ... is soft-deleted and blocks the name. Purge it: az cognitiveservices account purge ...` | Run the printed command |
-| `Key Vault ... is soft-deleted with purge protection` | Azure keeps the name until the date shown: change `resourceGroups.ai` |
+| `Key Vault ... is soft-deleted with purge protection` | The vault was deployed with `features.keyVaultPurgeProtection: true` (before December 2026, prod always was): Azure keeps the name until the date shown. Use another workload name, or change `resourceGroups.ai` |
 | `only N public IP addresses left` | Request a quota increase |
 | `hub.mode new: ... already exists and belongs to landing zone '...'` | Give this landing zone its own hub names, or use `hub.mode: existing` |
 

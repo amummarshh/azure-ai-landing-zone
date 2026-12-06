@@ -128,6 +128,7 @@
             "gatewayConnection": { "type": "boolean" },
             "modelsProject": { "type": "boolean", "default": false },
             "autoModelSelection": { "type": "boolean", "default": false, "description": "Adds the chat-auto alias: model router picks the model per prompt (AI Gateway preview)." },
+            "keyVaultPurgeProtection": { "type": "boolean", "default": false, "description": "Key Vault purge protection. Off: deleting the landing zone purges the vault. On: Azure keeps the deleted vault and its name for 7 days; it can never be turned off again." },
             "testAliases": { "type": "boolean", "default": true },
             "containerRegistry": { "type": "boolean" },
             "containerAppsEnvironment": { "type": "boolean" }
