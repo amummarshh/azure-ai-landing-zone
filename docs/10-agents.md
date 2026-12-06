@@ -191,7 +191,7 @@ the model and the tool calls.
 ./scripts/agents/Remove-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod
 ```
 
-It removes the agent's gateway roles and the agent with all its versions. Its images are deleted only when you run it
+It removes the agent's gateway roles and the agent with all its versions and open sessions. Its images are deleted only when you run it
 inside the network (the registry is private); from your machine they're kept, and each deploy keeps only the newest 3.
 
 ## Scenario 2: Container App agent with web chat

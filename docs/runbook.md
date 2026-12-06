@@ -836,7 +836,7 @@ current Microsoft Learn documentation (through the gateway's `learn` MCP server)
 **Redeploying:** each deploy adds a version and an image and keeps the newest 3 (`-KeepVersions`). After a settings
 change only, add `-SkipBuild`: no build, the registry stays closed.
 
-**3. Remove** when you're done (asks first; deletes the agent with all versions and its gateway roles):
+**3. Remove** when you're done (asks first; deletes the agent with all versions, its open sessions and its gateway roles):
 
 ```powershell
 ./scripts/agents/Remove-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod

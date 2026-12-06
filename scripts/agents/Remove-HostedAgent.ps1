@@ -35,7 +35,8 @@ try {
             Remove-RoleIfPresent $principal (Get-AliasScope $ctx $ctx.ChatAlias) $ctx.GatewaySubscription
             Remove-RoleIfPresent $principal (Get-ToolServerScope $ctx 'learn') $ctx.GatewaySubscription
         }
-        $d = (Invoke-ProjectRequests $ctx $access @(@{ method = 'DELETE'; url = $agentUrl }))[0]
+        # force=true also ends its sessions (active or idle ones block the delete with 409 until they expire).
+        $d = (Invoke-ProjectRequests $ctx $access @(@{ method = 'DELETE'; url = "$agentUrl&force=true" }))[0]
         if ($d.status -ge 300 -or $d.status -eq 0) { throw "Deleting the agent returned $($d.status): $($d.error)" }
         Write-Ok "Hosted agent $Name deleted"
     } else { Write-Ok "Hosted agent $Name doesn't exist" }

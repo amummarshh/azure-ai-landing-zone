@@ -112,7 +112,7 @@ try {
         $all = @(Get-RV $list 'data[].version' | Where-Object { "$_" -match '^\d+$' } | ForEach-Object { [int]$_ } | Sort-Object -Descending)
         $old = @($all | Select-Object -Skip $KeepVersions | Where-Object { $_ -ne [int]$version })
         if ($old.Count) {
-            $del = Invoke-ProjectRequests $ctx $access @($old | ForEach-Object { @{ method = 'DELETE'; url = "$project/agents/$Name/versions/$($_)?api-version=$ApiVersion" } })
+            $del = Invoke-ProjectRequests $ctx $access @($old | ForEach-Object { @{ method = 'DELETE'; url = "$project/agents/$Name/versions/$($_)?api-version=$ApiVersion&force=true" } })
             $gone = @(for ($i = 0; $i -lt $old.Count; $i++) { if ($del[$i].status -lt 300 -and $del[$i].status -gt 0) { $old[$i] } })
             Write-Ok "Old versions removed: $($gone -join ', ') (kept the newest $KeepVersions)"
         }
