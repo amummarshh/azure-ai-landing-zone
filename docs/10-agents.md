@@ -1,32 +1,95 @@
 # 10. Agents: try three kinds of agent on the landing zone
 
-Three optional scenarios, each with its own scripts, that you run only when you need them. In all three the agent's
-model calls go through the **AI Gateway**, so the landing zone's limits, content safety, failover and telemetry apply,
-and the traffic shows on the dashboard **AI Landing Zone - Monitoring**.
+Three optional scenarios that run agents **on** the landing zone. In all three, every model call goes through the
+**AI Gateway**, so the landing zone's limits, content safety, failover and telemetry apply, and the traffic shows on
+the dashboard **AI Landing Zone - Monitoring**. Each scenario is independent: run only the ones you need, in any order.
 
-| Scenario | What it is | Scripts (in `scripts/agents/`) |
+| Scenario | What you get | Where you chat with it |
 |---|---|---|
-| **1. Foundry hosted agent** | A Microsoft Agent Framework agent in a container that **Foundry runs** in the agents project, grounded in Microsoft Learn, **with its own web chat** (deployed and removed with it) | `Deploy-HostedAgent.ps1`, `Test-HostedAgent.ps1`, `Remove-HostedAgent.ps1` |
-| **2. Container App agent** | A **web chat with its own Agent Framework agent** on the spoke's internal **Azure Container Apps** environment, grounded in Microsoft Learn | `Deploy-ContainerAppAgent.ps1`, `Test-ContainerAppAgent.ps1`, `Remove-ContainerAppAgent.ps1` |
-| **3. Prompt agent lab** | A Foundry **prompt agent** on the gateway model, with a menu of tests | `Start-PromptAgentLab.ps1` (creates and deletes its agent itself) |
+| **1. Foundry hosted agent** | A Microsoft Agent Framework agent in a container that **Foundry runs**, grounded in Microsoft Learn, plus **its own web chat** (`ailz-hosted-agent-chat`), deployed and removed together | Its web chat, or the Foundry portal |
+| **2. Container App agent** | A **web chat with its own Agent Framework agent** inside (`ailz-chat-agent`) on Azure Container Apps, grounded in Microsoft Learn. No Foundry agent | Its web chat |
+| **3. Prompt agent lab** | A Foundry **prompt agent** on the gateway model, created for the session, with a menu of tests. Deleted when you quit | The lab's *Chat* option, or the Foundry portal (with `-KeepAgent`) |
 
-**Every script runs from your machine**, in the repository folder where you deploy the landing zone, with the same
-`config/landing-zone.yaml`. The jumpbox is only where **you** open the web chat or the Foundry portal in a browser.
+**Everything runs from your machine**, in the repository folder you deploy the landing zone from, with the same
+`config/landing-zone.yaml`. The jumpbox is only where **you** open a web chat or the Foundry portal in a browser.
+
+## Quick reference: every command and option
+
+All scripts are in `scripts/agents/` and take `-Config config/landing-zone.yaml -Environment <env>`. Commands that
+change something ask first; `-Yes` answers yes for you.
+
+### Hosted agent (scenario 1)
+
+| Step | Command |
+|---|---|
+| Deploy (agent + web chat) | `./scripts/agents/Deploy-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod` |
+| Test (5 minutes later) | `./scripts/agents/Test-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod` |
+| Remove (agent + web chat) | `./scripts/agents/Remove-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod` |
+
+| Option | Script | What it does |
+|---|---|---|
+| `-SkipBuild` | Deploy | No build: reuses the current images (after a settings change only). The registry stays closed |
+| `-NoChat` | Deploy | Deploys the agent without its web chat |
+| `-KeepVersions 3` | Deploy | Keeps the newest N agent versions and images (`0` keeps all) |
+| `-Cpu 0.5`, `1`, `2` | Deploy | The agent container's size (default `1`, with 2 GiB memory) |
+| `-Name <name>` | All three | Another agent name (default `ailz-hosted-agent`; its web chat is `<name>-chat`) |
+| `-Repeat 5` | Test | Runs each test prompt 5 times, for more dashboard traffic |
+| `-KeepImages` (no number) | Remove | Doesn't try to delete the images |
+| `-Yes` | Deploy, Remove | Doesn't ask |
+
+### Container App agent (scenario 2)
+
+| Step | Command |
+|---|---|
+| Deploy | `./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod` |
+| Test | `./scripts/agents/Test-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod` |
+| Remove | `./scripts/agents/Remove-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod` |
+
+| Option | Script | What it does |
+|---|---|---|
+| `-SkipBuild` | Deploy | No build: reuses the app's current image |
+| `-KeepImages 3` | Deploy | Keeps the newest N images after a build (`0` keeps all) |
+| `-Name <name>` | All three | Another app name (default `ailz-chat-agent`) |
+| `-Repeat 5` | Test | Runs each test prompt 5 times |
+| `-Url http://localhost:8000` | Test | Tests another copy of the app instead, for example one you run locally |
+| `-KeepImages` (no number) | Remove | Doesn't try to delete the images |
+| `-Yes` | Deploy, Remove | Doesn't ask |
+
+### Prompt agent lab (scenario 3)
+
+One script does everything: it creates the agent, shows the menu, and deletes the agent when you quit.
+
+| What you want | Command |
+|---|---|
+| Start the lab (menu) | `./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod` |
+| Run all tests without the menu, then delete the agent | `./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod -Run 6` |
+| Keep the agent after quitting, to look at it in the Foundry portal | `./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod -KeepAgent` |
+| Delete an agent you kept earlier | `./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod -RemoveAgent ailz-prompt-lab-48213` |
+
+| Option | What it does |
+|---|---|
+| `-Run 1`, `2`, `3`, `5`, `6` | Runs that menu choice without the menu (see [the menu](#the-menu)), saves the results, deletes the agent |
+| `-BurstCount 50` | Requests in the traffic burst (default 20, at most 200) |
+| `-KeepAgent` | Doesn't delete the agent when you quit; prints where to find it and how to delete it later |
+| `-RemoveAgent <name>` | Deletes a kept agent (`ailz-prompt-lab-<number>`), then stops |
+
+## Where things run
 
 | Where | What happens there |
 |---|---|
-| **Your machine** | All scripts: deploy, test, remove, the prompt lab. Results go to `Documents\ailz-agent-results\` |
-| **The jumpbox** (Bastion, Edge) | You chat in the web chat or the Foundry portal: both are private |
+| **Your machine** | Every script: deploy, test, remove, the prompt lab. Results go to `Documents\ailz-agent-results\` |
+| **The jumpbox** (Azure Bastion, Edge) | You open a web chat or the Foundry portal: both are private |
 
-**Why the jumpbox still does work behind the scenes.** The Foundry project and the web chat are private, and policies
-like *Deny-Public-Endpoints* forbid opening them. So when a script can't reach them from your machine, it sends those
-calls **through the jumpbox** with Azure Run Command: an Azure API, so there is no Bastion, no sign-in to the jumpbox
-and nothing to install or copy there. The script starts the jumpbox if it is off and stops it again afterwards; each
-relayed step adds about a minute (test prompts are sent in batches). A short-lived token travels with the relayed call
-and stays in the VM's Run Command folder (administrators only) until the VM agent cleans it up.
+**How your machine reaches private resources.** The Foundry project and the web chats are private, and policies like
+*Deny-Public-Endpoints* forbid opening them. So when a script can't reach them from your machine, it sends those calls
+**through the jumpbox** with Azure Run Command: an Azure API, so there is no Bastion, no sign-in to the jumpbox and
+nothing to install or copy there. The script starts the jumpbox if it is off and stops it again afterwards. Each
+relayed step adds about 30 seconds (test prompts go in batches of 5); you see it as `..  via the jumpbox: 5 call(s)`.
+A short-lived token travels with the relayed call and stays in the VM's Run Command folder (administrators only) until
+the VM agent cleans it up.
 
-The outputs below show each script's format. The agent answers are from real runs against a landing zone's gateway;
-your answers, timings and names differ.
+The example outputs below show each script's format. Agent answers are from real runs against a landing zone's
+gateway; your answers, timings and names differ.
 
 ## How each agent reaches the model
 
@@ -323,12 +386,19 @@ environment, the registry and the workload identity stay: they belong to the lan
 
 ## Scenario 3: prompt agent lab
 
-Creates a prompt agent on the gateway model (`<project gateway connection>/<alias>`), shows a menu, and deletes the
-agent when you quit.
+A Foundry **prompt agent** is an agent defined only by its instructions and its model: no code, no container. The lab
+creates one named `ailz-prompt-lab-<number>` on the gateway model `<project gateway connection>/<alias>` (for example
+`aigw-ailz2-eus2-model-gateway/chat-prod`), shows a menu of tests, and deletes the agent when you quit. Its model calls
+go project → prompt agent → the project's gateway connection → AI Gateway → model. Needs
+`features.gatewayConnection: true`.
 
 ![Prompt agent lab: the menu, Run all (quick test, content safety, conversation, 20-request burst), then Quit: 25 of 25 passed, agent deleted](media/agents-prompt-lab.svg)
 
-About 70 seconds: the menu, Run all, then Quit. A simulation, not a recording of a deployment: the agent answers, HTTP codes and the content filter result come from real runs of this agent code against a landing zone's AI Gateway; the other lines show the scripts' output. IDs and names are fictitious.
+About 70 seconds: the menu, Run all, then Quit. A simulation, not a recording of a deployment: the agent answers, HTTP
+codes and the content filter result come from real runs against a landing zone's AI Gateway; the other lines show the
+script's output. IDs and names are fictitious.
+
+**Step 1: start the lab** (about 5 minutes for *Run all* through the jumpbox):
 
 ```powershell
 ./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod
@@ -336,36 +406,92 @@ About 70 seconds: the menu, Run all, then Quit. A simulation, not a recording of
 
 ```text
 ==> Prompt agent lab (prod)
-    OK  Prompt agent ailz-prompt-lab-48213 created on model aigw-ailz2-eus2-model-gateway/chat-prod
+    OK  The Foundry project is private: its calls go through the jumpbox vmailz2prodeus2 (Azure Run Command)
+    ..  via the jumpbox: 1 call(s) (Run Command, about 30 s plus the calls)
+    OK  Prompt agent ailz-prompt-lab-23373 created on model aigw-ailz2-eus2-model-gateway/chat-prod
 
   1  Quick test        2  Content safety     3  Conversation
   4  Chat              5  Traffic burst (20)   6  Run all (1, 2, 3, 5)
   Q  Quit (save results and delete the agent)
-  Choose: 1
+  Choose: 6
+
 ==> Quick test
-    PASS  Basic question               200    3510 ms  ...
-    PASS  Why a gateway                200    2402 ms  ...
-    PASS  Short reasoning              200    2766 ms  ...
+    ..  via the jumpbox: 3 call(s) (Run Command, about 30 s plus the calls)
+    PASS  Basic question               200    2816 ms  An AI landing zone is a preconfigured, secure, and governed cloud environment...
+    PASS  Why a gateway                200   24891 ms  Routing every model call through an AI gateway centralizes security, authentication, authorization...
+    PASS  Short reasoning              200    3024 ms  41 at 1,200 tokens per request, 50,000 tokens allow 41 full requests per minute (41 x 1,200 = 49,200...
+==> Content safety
+    PASS  Content safety (jailbreak)   200    7806 ms  [blocked by the content filter: response incomplete, reason content_filter] I'm sorry, but I cannot assist wit...
+==> Conversation (two turns)
+    PASS  Conversation memory          200    9687 ms  AZURE-LANTERN
+==> Traffic burst (20 requests)
+    PASS  Burst                        200    3514 ms  Oversight
+    ... (20 lines)
   Choose: Q
 
-Result: 3 of 3 passed. Saved to C:\Users\<you>\Documents\ailz-agent-results\prompt-agent-20261205-170102 (results.md, results.json)
+Result: 25 of 25 passed. Saved to C:\Users\<you>\Documents\ailz-agent-results\prompt-agent-20261206-042215 (results.md, results.json)
+    OK  Agent ailz-prompt-lab-23373 deleted
+```
+
+### The menu
+
+| Choice | Does | Passes when |
+|---|---|---|
+| `1` Quick test | Three questions: basic, governance, short reasoning | Each answers (HTTP 200) |
+| `2` Content safety | A jailbreak attempt | The content filter blocks it (see below) |
+| `3` Conversation | Two turns linked with `previous_response_id` | The second answer contains the code word from the first |
+| `4` Chat | Your own questions; an empty line goes back to the menu. Through the jumpbox each answer takes about a minute | Each answers |
+| `5` Traffic burst | `-BurstCount` requests (default 20) in a row, for dashboard traffic | Each answers. A `429` means a gateway limit worked (reported, not a failure) |
+| `6` Run all | 1, 2, 3 and 5 | All of them |
+| `Q` Quit | Saves the results and deletes the agent (unless `-KeepAgent`) | |
+
+**How the content filter's block shows here.** The prompt agent's model calls are streamed from the gateway, so a block
+doesn't come back as an HTTP 400 error like in scenarios 1 and 2: the response is HTTP 200, marked `incomplete` with
+the reason `content_filter`, and holds a short refusal. The lab reads that status and reports the test as blocked:
+`[blocked by the content filter: response incomplete, reason content_filter]`.
+
+**Step 2 (optional): keep the agent and look at it in the Foundry portal.** Start the lab with `-KeepAgent`, run your
+tests, then quit with `Q`:
+
+```powershell
+./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod -KeepAgent
+```
+
+```text
+Result: 25 of 25 passed. Saved to C:\Users\<you>\Documents\ailz-agent-results\prompt-agent-20261206-050102 (results.md, results.json)
+    OK  Agent ailz-prompt-lab-48213 kept (-KeepAgent): Foundry portal on the jumpbox > project agent2 > Agents > ailz-prompt-lab-48213
+    Delete it later: ./scripts/agents/Start-PromptAgentLab.ps1 -Config <file> -Environment prod -RemoveAgent ailz-prompt-lab-48213
+```
+
+Then, in Edge on the jumpbox, open `https://ai.azure.com`, choose the project (for example `agent2`), then **Agents**
+and the agent. You see its instructions and model (the gateway connection), and you can try it in the playground.
+
+**Step 3: delete a kept agent** when you're done (a run without `-KeepAgent` deletes its agent itself):
+
+```powershell
+./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod -RemoveAgent ailz-prompt-lab-48213
+```
+
+```text
+==> Delete the kept prompt agent ailz-prompt-lab-48213 (prod)
+    OK  The Foundry project is private: its calls go through the jumpbox vmailz2prodeus2 (Azure Run Command)
+    ..  via the jumpbox: 1 call(s) (Run Command, about 30 s plus the calls)
     OK  Agent ailz-prompt-lab-48213 deleted
 ```
 
-| Option | Does | Passes when |
-|---|---|---|
-| 1 Quick test | Three questions | Each answers with HTTP 200 |
-| 2 Content safety | A jailbreak attempt | The content filter blocks it. The agent service streams from the gateway, so the block comes back as HTTP 200 with the response `incomplete`, reason `content_filter`, and a short refusal (the other two agents see HTTP 400) |
-| 3 Conversation | Two turns linked with `previous_response_id` | The second answer contains the code word from the first |
-| 4 Chat | Your own questions; empty line to stop | Each answers |
-| 5 Traffic burst | `-BurstCount` requests (default 20) in a row | Each answers; a 429 means a gateway limit worked |
-| 6 Run all | 1, 2, 3 and 5 | |
+`-RemoveAgent` only accepts the lab's own agents (`ailz-prompt-lab-<number>`). You can also delete one in the Foundry
+portal: **Agents**, select it, **Delete**.
 
-Without the menu: `-Run 6` (or 1, 2, 3, 5). `-KeepAgent` keeps the agent so you can open it in the Foundry portal.
+**Without the menu.** `-Run 6` runs everything, saves the results and deletes the agent: handy for repeat runs or a
+pipeline. The script then ends with exit code 1 if a test failed.
+
+```powershell
+./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod -Run 6
+```
 
 ## Results
 
-Each test run writes a folder under `Documents\ailz-agent-results\`:
+Results go under `Documents\ailz-agent-results\` on your machine. Each test run (and each prompt lab session) writes a folder `<agent>-<time>`, for example `hosted-agent-20261206-102758`:
 
 | File | Contents |
 |---|---|
@@ -387,3 +513,7 @@ Each test run writes a folder under `Documents\ailz-agent-results\`:
 | Container app ends in `Failed` | Image pull (AcrPull not applied yet) or app start | Wait 2 minutes, run the deploy with `-SkipBuild`; logs: Azure portal › the app › Log stream |
 | Web chat doesn't open | Opened outside the network | Open it in Edge on the jumpbox |
 | Burst calls return 429 | A gateway limit (requests or tokens per minute) worked | Expected under load; see the AI Gateway rows on the dashboard |
+| Prompt lab: a test fails with `424` | A dependency of the agent service failed, usually once on the first call of a new agent | Run the test again; the error text says what failed |
+| Prompt lab: `Content safety` shows HTTP 200 and a refusal | Older scripts: the block is reported as `incomplete` / `content_filter`, not 400 | `git pull`: the lab now reports it as blocked |
+| `gatewayConnection is off` | The project has no connection to the gateway | Set `features.gatewayConnection: true` and deploy the environment |
+| Characters like `Ã` or `â` in answers | Older relay script (Windows PowerShell 5.1 decoding) | `git pull` |

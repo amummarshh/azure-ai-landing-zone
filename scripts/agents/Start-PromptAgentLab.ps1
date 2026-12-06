@@ -22,6 +22,8 @@ in batches, and in Chat each answer takes about a minute.
 .EXAMPLE
 ./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod
 ./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod -Run 6   # no menu
+./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod -KeepAgent   # keep it to look at in the Foundry portal
+./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod -RemoveAgent ailz-prompt-lab-48213   # delete a kept agent
 #>
 param(
     [string]$Config = "$PSScriptRoot/../../config/landing-zone.yaml",
@@ -29,6 +31,7 @@ param(
     [ValidateSet('', '1', '2', '3', '5', '6')][string]$Run = '',
     [ValidateRange(1, 200)][int]$BurstCount = 20,
     [switch]$KeepAgent,
+    [ValidatePattern('^ailz-prompt-lab-\d+$')][string]$RemoveAgent,   # delete an agent an earlier run kept, then stop
     [string]$AgentApiVersion = 'v1'
 )
 . "$PSScriptRoot/../common.ps1"
@@ -40,6 +43,18 @@ if (-not $ctx.GatewayConnection) { throw "environments.$($ctx.Environment).featu
 $project = $ctx.ProjectEndpoint
 $model = "$($ctx.GatewayConnection)/$($ctx.ChatAlias)"
 $script:rows = [System.Collections.Generic.List[object]]::new()
+
+if ($RemoveAgent) {
+    Write-Step "Delete the kept prompt agent $RemoveAgent ($($ctx.Environment))"
+    $access = Get-ProjectAccess $ctx @{ Authorization = "Bearer $(Get-Token $script:FoundryScope)" }
+    try {
+        $d = (Invoke-ProjectRequests $ctx $access @(@{ method = 'DELETE'; url = "$project/agents/$($RemoveAgent)?api-version=$AgentApiVersion" }))[0]
+    } finally { Stop-JumpboxIfStarted $ctx }
+    if ($d.status -eq 404) { Write-Ok "Agent $RemoveAgent doesn't exist (already deleted)" }
+    elseif ($d.status -ge 300 -or $d.status -eq 0) { throw "Deleting $RemoveAgent returned $($d.status): $($d.error)" }
+    else { Write-Ok "Agent $RemoveAgent deleted" }
+    return
+}
 
 Write-Step "Prompt agent lab ($($ctx.Environment))"
 $access = Get-ProjectAccess $ctx @{ Authorization = "Bearer $(Get-Token $script:FoundryScope)" }
@@ -143,7 +158,10 @@ try {
                 Model = "$model (project connection to the AI Gateway)"; Time = (Get-Date).ToUniversalTime().ToString('u')
             })
     }
-    if ($KeepAgent) { Write-Ok "Agent $agentName kept (-KeepAgent): find it in the Foundry portal, project $($project.Split('/')[-1])" }
+    if ($KeepAgent) {
+        Write-Ok "Agent $agentName kept (-KeepAgent): Foundry portal on the jumpbox > project $($project.Split('/')[-1]) > Agents > $agentName"
+        Write-Host "    Delete it later: ./scripts/agents/Start-PromptAgentLab.ps1 -Config <file> -Environment $($ctx.Environment) -RemoveAgent $agentName"
+    }
     else {
         $null = Invoke-ProjectRequests $ctx $access @(@{ method = 'DELETE'; url = "$project/agents/$($agentName)?api-version=$AgentApiVersion" })
         Write-Ok "Agent $agentName deleted"

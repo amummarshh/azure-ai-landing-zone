@@ -119,28 +119,44 @@ Rules for the agent layer:
 - **See the traffic** on the dashboard *AI Landing Zone - Monitoring*: AI Gateway rows in 5–15 minutes, Foundry rows
   10–20 minutes later.
 
-## Partial runs
+## Redeploying after a change
 
-Only one environment (the other layers already exist):
+You don't have to deploy everything again after a change. Each layer is a separate Azure deployment, so `-Layer`
+deploys only the layers you name, and `-Environment` only the environments you name. The other layers are left as they
+are: the script reads what they created (names, IDs, addresses) from their deployment records.
+
+**Always the same three steps:** change `config/landing-zone.yaml`, preview the layer with `-WhatIf`, then deploy it.
+
+| You changed | Layer to deploy again |
+|---|---|
+| An environment's settings: `features` (for example `testAliases`, `modelsProject`, `jumpbox`, `containerRegistry`), models, limits, `access` | `-Layer environments -Environment <env>` |
+| Firewall or hub settings (`firewall`, `hub`) | `-Layer connectivity` |
+| The AI Gateway's settings (`aiGateway`, baseline limits, MCP servers) | `-Layer platform`, then `-Layer postdeploy` |
+| Dashboard, workbooks or alerts | `-Layer insights` |
+| Added an environment | `-Layer environments -Environment <new env>`, then `-Layer insights,postdeploy` (so the dashboard and the gateway include it) |
+
+Example: after turning on `testAliases` for prod, preview the environment layer:
 
 ```powershell
-./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Environment prod -Layer environments,postdeploy
+./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Layer environments -Environment prod -WhatIf
 ```
 
-Only the gateway policies and telemetry again:
+The preview lists what would be created (`+`), changed (`~`) or deleted (`-`); `!` lines are redeployed unchanged.
+Then deploy it:
 
 ```powershell
-./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Layer postdeploy
+./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Layer environments -Environment prod
 ```
 
-`-Layer` accepts `all` (default), `monitoring`, `connectivity`, `platform`, `environments`, `insights`, `postdeploy`.
-A partial run reads the outputs of layers that already ran from their deployment records.
+`-Layer` accepts `all` (the default), `monitoring`, `connectivity`, `platform`, `environments`, `insights` and
+`postdeploy`, several separated by commas. The first deployment of a landing zone deploys the layers in that order
+([Deploying layer by layer](#deploying-layer-by-layer)); a layer can only be deployed on its own once the layers before
+it exist.
 
 ## Re-running
 
-Every layer is idempotent: running the command again with the same configuration changes nothing. Change the
-configuration, run the pre-check, then deploy again to apply the change. If a layer fails because a new role
-assignment hadn't taken effect yet, the script retries it once after two minutes.
+Every layer is idempotent: running the command again with the same configuration changes nothing. If a layer fails
+because a new role assignment hadn't taken effect yet, the script retries it once after two minutes.
 
 ## Check the result
 
