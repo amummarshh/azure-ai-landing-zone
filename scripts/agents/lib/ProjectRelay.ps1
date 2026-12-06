@@ -51,10 +51,17 @@ function Send-Request($r, [string]$token) {
         $a = @{ Uri = $r.url; Method = $r.method; Headers = $h; UseBasicParsing = $true; TimeoutSec = 300 }
         if ($r.body) { $a.Body = [Text.Encoding]::UTF8.GetBytes([string]$r.body); $a.ContentType = 'application/json' }
         $resp = Invoke-WebRequest @a
-        $status = [int]$resp.StatusCode; $content = [string]$resp.Content
+        # Decode the bytes as UTF-8: Windows PowerShell 5.1 guesses ISO-8859-1 when the response names no charset,
+        # which turns characters like the multiplication sign into garbage.
+        $status = [int]$resp.StatusCode; $content = [Text.Encoding]::UTF8.GetString($resp.RawContentStream.ToArray())
     } catch [System.Net.WebException] {
         $er = $_.Exception.Response
-        if ($er) { $status = [int]$er.StatusCode; $content = (New-Object IO.StreamReader($er.GetResponseStream())).ReadToEnd() }
+        if ($er) {
+            $status = [int]$er.StatusCode
+            try { $content = (New-Object IO.StreamReader($er.GetResponseStream(), [Text.Encoding]::UTF8)).ReadToEnd() } catch { $content = '' }
+            if (-not $content -and $_.ErrorDetails) { $content = [string]$_.ErrorDetails.Message }
+            if (-not $content) { $content = "HTTP $status $($er.StatusDescription) (no response body)" }
+        }
         else { $content = $_.Exception.Message }
     } catch { $content = $_.Exception.Message }
     $sw.Stop()
