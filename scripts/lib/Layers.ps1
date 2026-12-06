@@ -202,6 +202,8 @@ function Get-FailureHint($Failure) {
         return @{ permanent = $true; hint = 'Cosmos DB has no capacity for new accounts in that region right now. Run the pre-check: it offers regions where your subscription may create Cosmos DB and, when you confirm one, sets environments.<env>.data.cosmosLocation. Then deploy again.' } }
     if ($c -in 'InsufficientResourcesAvailable', 'ZonalAllocationFailed', 'AllocationFailed', 'OverconstrainedAllocationRequest') {
         return @{ permanent = $true; hint = 'The region has no capacity for this resource right now. Try again later, or use another region (or VM size) for it.' } }
+    if ($c -eq 'OperationNotAllowed' -and $m -match 'storage account type change') {
+        return @{ permanent = $true; hint = 'The jumpbox OS disk type was changed outside the landing zone (often a cost automation on stopped VMs). Update the code (git pull): the deploy now keeps the existing disk type. Then deploy again.' } }
     if ($c -in 'SkuNotAvailable', 'NotAvailableForSubscription') {
         return @{ permanent = $true; hint = 'This size or SKU is restricted for your subscription in the region. Run the pre-check: it lists sizes you can use.' } }
     if ($c -match 'Quota' -or $m -match 'quota') {
@@ -292,6 +294,20 @@ function Wait-LayerDeployment([string]$Deployment, [string]$SubscriptionId) {
 # ---------------------------------------------------------------------------------------------------------------
 # Parameters per layer
 # ---------------------------------------------------------------------------------------------------------------
+
+function Get-JumpboxOsDiskType($Environment) {
+    # Azure refuses to change an existing VM's OS disk type through the VM, and an automation (for example a cost
+    # policy that moves stopped VMs to Standard HDD) may have changed it since the first deploy. Keep what is there.
+    $default = 'StandardSSD_LRS'
+    if (-not [bool](Get-Value $Environment.features 'jumpbox' $false)) { return $default }
+    $diskId = Invoke-AzCli vm show -g $Environment.networkRg -n $Environment.jumpboxVm --subscription $Environment.subscriptionId `
+        --query storageProfile.osDisk.managedDisk.id -AllowFailure
+    if (-not $diskId) { return $default }
+    $sku = "$(Invoke-AzCli disk show --ids "$diskId" --query sku.name -AllowFailure)"
+    if (-not $sku) { return $default }
+    if ($sku -ne $default) { Write-Warn "Jumpbox $($Environment.jumpboxVm): its OS disk is $sku (changed outside the landing zone); kept as is." }
+    return $sku
+}
 
 function Get-JumpboxRange($Environment) {
     if (-not [bool](Get-Value $Environment.features 'jumpbox' $false)) { return $null }
@@ -483,6 +499,7 @@ function Get-EnvironmentParameters($Plan, $Environment, $State, $Deployer) {
         cosmosLocation       = "$($e.cosmosLocation)"
         jumpboxAdminUsername = $e.jumpboxAdminUsername
         jumpboxVmSize        = $e.jumpboxVmSize
+        jumpboxOsDiskType    = Get-JumpboxOsDiskType $e
         firewallAzureServiceTags = @($Plan.firewall.azureServiceTags)
         firewallJumpboxInternetAccess = [bool]$Plan.firewall.jumpboxInternetAccess
         logAnalyticsWorkspaceId = $State.monitoring.logAnalyticsWorkspaceId

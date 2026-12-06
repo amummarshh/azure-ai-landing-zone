@@ -66,6 +66,8 @@ param jumpboxAdminUsername string = 'azureadmin'
 @secure()
 param jumpboxAdminPassword string = ''
 param jumpboxVmSize string = 'Standard_D2as_v6'
+@description('Jumpbox OS disk type: on a redeploy, the current type of the existing disk (set by the deploy script).')
+param jumpboxOsDiskType string = 'StandardSSD_LRS'
 
 param logAnalyticsWorkspaceId string
 param budgetContactEmails string[] = []
@@ -323,6 +325,7 @@ module jumpbox '../network/jumpbox.bicep' = if (bool(features.?jumpbox ?? false)
     tags: envTags
     subnetId: jumpboxSubnetId
     vmSize: jumpboxVmSize
+    osDiskType: jumpboxOsDiskType
     adminUsername: jumpboxAdminUsername
     adminPassword: jumpboxAdminPassword
   }

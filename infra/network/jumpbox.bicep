@@ -18,6 +18,9 @@ param subnetId string
 @description('VM size.')
 param vmSize string = 'Standard_D2as_v6'
 
+@description('OS disk type. New VM: StandardSSD_LRS. Existing VM: the deploy script passes the current disk type, because Azure refuses to change it through the VM (an automation may have changed it, for example to Standard_LRS while the VM was stopped).')
+param osDiskType string = 'StandardSSD_LRS'
+
 @description('Local administrator name.')
 param adminUsername string
 
@@ -89,7 +92,7 @@ resource vm 'Microsoft.Compute/virtualMachines@2024-07-01' = {
       osDisk: {
         createOption: 'FromImage'
         managedDisk: {
-          storageAccountType: 'StandardSSD_LRS'
+          storageAccountType: osDiskType
         }
         deleteOption: 'Delete'
       }
