@@ -33,7 +33,7 @@ your answers, timings and names differ.
 | Scenario | Path | Identity that calls the gateway | Dashboard rows it fills |
 |---|---|---|---|
 | Hosted agent | Test script → project → **hosted agent** → AI Gateway (`chat-<env>` and the `learn` MCP server) → Foundry model, Microsoft Learn | The agent's own Microsoft Entra identity (the deploy script gives it AI Gateway Models User and Tools User) | Foundry agents, AI Gateway (models and MCP tool calls), Foundry models |
-| Container App agent | Browser or test script → **web chat** → AI Gateway → Foundry model (or → hosted agent, with `-Backend hosted-agent`) | The spoke's workload identity `id-…-workload` (already has the role) | AI Gateway, Foundry models |
+| Container App agent | Browser or test script → **web chat** → AI Gateway (`chat-<env>` and the `learn` MCP server) → Foundry model, Microsoft Learn (or → hosted agent, with `-Backend hosted-agent`) | The spoke's workload identity `id-…-workload` (has the roles; the deploy adds Tools User on `learn` if missing) | AI Gateway, Foundry models |
 | Prompt agent | Lab → project → **prompt agent** → project gateway connection → AI Gateway → Foundry model | The project's managed identity (already has the role) | Foundry agents, AI Gateway, Foundry models |
 
 The AI Gateway rows show the calls in 5-15 minutes; the Foundry rows trail by another 10-20 minutes.
@@ -202,7 +202,7 @@ the VNet only, running with the spoke's workload identity. You choose what it ta
 | Backend | Path | Use it for |
 |---|---|---|
 | `-Backend hosted-agent` | browser → web chat → **hosted agent** (scenario 1) → AI Gateway → model and Microsoft Learn | The realistic pattern: your app in front of an agent. Deploy the hosted agent first |
-| `-Backend gateway` (default) | browser → web chat (its own Agent Framework agent) → AI Gateway → model | A chat without a hosted agent |
+| `-Backend gateway` (default) | browser → web chat (its own Agent Framework agent) → AI Gateway → model and Microsoft Learn | A chat without a hosted agent. Same Learn tool as the hosted agent: Microsoft questions are answered from the documentation, with the link |
 
 ![Web chat for the hosted agent: deploy with -Backend hosted-agent (registry access, Foundry User on the agents account, image build, app running, the web chat URL), test from your laptop through the jumpbox (5 of 5 passed), remove](media/agents-container-app.svg)
 

@@ -7,7 +7,8 @@ results. Runs from your machine: the app is private, so from outside the network
   1. Health check (/healthz)
   2. The standard agent prompts: a basic question, a governance question, short reasoning, and a jailbreak attempt
      that the gateway's content safety must block
-  3. A two-turn conversation (the agent must remember the first turn)
+  3. With the Microsoft Learn tool: a question that must be answered from Microsoft Learn, with the link
+  4. A two-turn conversation (the agent must remember the first turn)
 Every call goes browser-path -> agent -> AI Gateway -> Foundry model, so it shows on the dashboard
 "AI Landing Zone - Monitoring" (AI Gateway rows in 5-15 minutes, Foundry models rows 10-20 minutes later).
 Results: Documents\ailz-agent-results\container-app-agent-<time>\results.md and results.json.
@@ -57,12 +58,14 @@ $chatRequest = { param($prompt, $session) @{ method = 'POST'; url = "$appUrl/api
         body = (@{ message = $prompt; session_id = $session } | ConvertTo-Json -Compress); select = @('answer', 'status', 'session_id') } }
 
 try {
-    $h = (Invoke-ProjectRequests $ctx $access @(@{ method = 'GET'; url = "$appUrl/healthz"; noAuth = $true; select = @('label', 'alias', 'gateway') }))[0]
+    $h = (Invoke-ProjectRequests $ctx $access @(@{ method = 'GET'; url = "$appUrl/healthz"; noAuth = $true; select = @('label', 'alias', 'gateway', 'learn') }))[0]
     if ($h.status -ne 200) { throw "The web chat didn't answer its health check (HTTP $($h.status)): $($h.error). Check the app: Azure portal > $Name > Revisions and replicas." }
     Write-Ok "Healthy: talks to $(@((Get-RV $h 'label'), (Get-RV $h 'alias')) | Where-Object { $_ } | Select-Object -First 1) ($(Get-RV $h 'gateway'))"
 
     Write-Step 'Standard agent tests'
-    $rows = @(Invoke-AgentTestBatch $ctx $access -Prompts $script:AgentTestPrompts -Repeat $Repeat -Request { param($prompt) & $chatRequest $prompt $null } -Read { param($res) Read-Chat $res })
+    # With the Learn tool (gateway backend), also check that answers come from Microsoft Learn with a link.
+    $prompts = @($script:AgentTestPrompts) + @($(if ((Get-RV $h 'learn') -eq $true) { $script:GroundingTestPrompt }))
+    $rows = @(Invoke-AgentTestBatch $ctx $access -Prompts $prompts -Repeat $Repeat -Request { param($prompt) & $chatRequest $prompt $null } -Read { param($res) Read-Chat $res })
 
     Write-Step 'Two-turn conversation'
     $first = (Invoke-ProjectRequests $ctx $access @(& $chatRequest 'Remember this code word for later: AZURE-LANTERN. Reply only with OK.' $null))[0]

@@ -43,6 +43,12 @@ if ($ctx.Registry -and $ctx.WorkloadIdentity) {
             --query "[?scope=='$($ctx.AgentsAccountId)' && description=='ailz-agents'].id" -AllowFailure | Where-Object { $_ })
     foreach ($id in $ids) { & az role assignment delete --ids $id --only-show-errors 2>$null | Out-Null }
     if ($ids.Count) { Write-Ok 'Foundry User for the workload identity removed' }
+    # Tools User on the gateway's learn server, if the deploy script added it (the landing zone's own is kept).
+    $learnScope = Get-ToolServerScope $ctx 'learn'
+    $ids = @(Invoke-AzCli role assignment list --assignee $ctx.WorkloadIdentity.principalId --scope $learnScope --subscription $ctx.GatewaySubscription `
+            --query "[?scope=='$learnScope' && description=='ailz-agents'].id" -AllowFailure | Where-Object { $_ })
+    foreach ($id in $ids) { & az role assignment delete --ids $id --only-show-errors 2>$null | Out-Null }
+    if ($ids.Count) { Write-Ok 'Tools User on learn for the workload identity removed' }
 }
 Write-Host ''
 Write-Host 'Container App agent removed.' -ForegroundColor Green

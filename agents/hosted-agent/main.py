@@ -64,17 +64,20 @@ async def run_agent(messages: list[Message]) -> str:
     async with contextlib.AsyncExitStack() as stack:
         tools = []
         if MCP_LEARN_URL:
-            learn = MCPStreamableHTTPTool(
-                name="microsoft_learn",
-                url=MCP_LEARN_URL,
-                description="Search and read official Microsoft documentation on Microsoft Learn.",
-                static_headers={"Authorization": f"Bearer {token.token}"},
-                approval_mode="never_require",
-            )
-            try:
-                tools.append(await stack.enter_async_context(learn))
-            except Exception as e:  # tool server unreachable or refused (for example no Tools User role yet)
-                note = f" [Microsoft Learn search unavailable: {type(e).__name__}: {str(e)[:200]}]"
+            for attempt in (1, 2):  # one retry, with a fresh client: the first MCP handshake is sometimes slow
+                learn = MCPStreamableHTTPTool(
+                    name="microsoft_learn",
+                    url=MCP_LEARN_URL,
+                    description="Search and read official Microsoft documentation on Microsoft Learn.",
+                    static_headers={"Authorization": f"Bearer {token.token}"},
+                    approval_mode="never_require",
+                )
+                try:
+                    tools.append(await stack.enter_async_context(learn))
+                    note = ""
+                    break
+                except Exception as e:  # tool server unreachable or refused (for example no Tools User role yet)
+                    note = f" [Microsoft Learn search unavailable: {type(e).__name__}: {str(e)[:200]}]"
         agent = Agent(client=client, name="ailz-hosted-agent", instructions=INSTRUCTIONS, tools=tools or None)
         # Model refusals (content filter 400, 429) propagate to the handler as before.
         return (await agent.run(messages)).text + note

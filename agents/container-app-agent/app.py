@@ -5,6 +5,9 @@
   BACKEND=hosted-agent  the chat talks to a Foundry hosted agent (scripts/agents/Deploy-HostedAgent.ps1) through the
                         project's Responses endpoint; the hosted agent calls the AI Gateway itself.
 
+With MCP_LEARN_URL set, the gateway backend's agent also has the Microsoft Learn MCP server the gateway publishes
+(search and read official Microsoft documentation), like the hosted agent. Tool calls go through the gateway too.
+
 Either way the model call is governed (limits, content safety, failover) and appears on the dashboard. The Container
 Apps environment is internal, and so is the Foundry project: open the chat from the jumpbox.
 
@@ -14,16 +17,18 @@ Environment variables (set by scripts/agents/Deploy-ContainerAppAgent.ps1):
   MODEL_ALIAS              gateway alias, for example chat-prod (gateway backend)
   PROJECT_ENDPOINT         https://<account>.services.ai.azure.com/api/projects/<project> (hosted-agent backend)
   HOSTED_AGENT_NAME        hosted agent name, for example ailz-hosted-agent (hosted-agent backend)
+  MCP_LEARN_URL            optional: https://<gateway>/default/toolservers/learn/mcp (gateway backend)
   AZURE_CLIENT_ID          client ID of the user-assigned workload identity
   AGENT_INSTRUCTIONS       optional system instructions (gateway backend)
 """
+import contextlib
 import os
 import time
 import uuid
 from pathlib import Path
 
 import httpx
-from agent_framework import Agent, Message
+from agent_framework import Agent, MCPStreamableHTTPTool, Message
 from agent_framework.openai import OpenAIChatCompletionClient
 from azure.identity.aio import DefaultAzureCredential
 from fastapi import FastAPI
@@ -37,11 +42,17 @@ ENDPOINT = os.environ.get("GATEWAY_MODELS_ENDPOINT", "")
 ALIAS = os.environ.get("MODEL_ALIAS", "chat")
 PROJECT_ENDPOINT = os.environ.get("PROJECT_ENDPOINT", "").rstrip("/")
 HOSTED_AGENT = os.environ.get("HOSTED_AGENT_NAME", "ailz-hosted-agent")
+MCP_LEARN_URL = os.environ.get("MCP_LEARN_URL", "") if BACKEND == "gateway" else ""
 LABEL = f"hosted agent {HOSTED_AGENT}" if BACKEND == "hosted-agent" else ALIAS
 INSTRUCTIONS = os.environ.get(
     "AGENT_INSTRUCTIONS",
     "You are the AI Landing Zone web chat agent, built with Microsoft Agent Framework and hosted on Azure Container "
-    "Apps. Answer briefly. Every model call you make goes through the organization's AI Gateway.",
+    "Apps. Answer briefly. Every model call you make goes through the organization's AI Gateway. "
+    + ("For any question about Microsoft products, services, Azure or Microsoft Foundry, search the official "
+       "documentation with the Microsoft Learn tools right away (never ask for permission), base your answer on what "
+       "you find, and end with the URL of the page you used. Product names change; trust the documentation over what "
+       "you remember."
+       if MCP_LEARN_URL else ""),
 )
 
 # AZURE_CLIENT_ID selects the user-assigned identity; locally it falls back to your az login.
@@ -64,7 +75,7 @@ async def index():
 @app.get("/healthz")
 async def healthz():
     target = f"{PROJECT_ENDPOINT}/agents/{HOSTED_AGENT}" if BACKEND == "hosted-agent" else ENDPOINT
-    return {"status": "ok", "backend": BACKEND, "label": LABEL, "alias": LABEL, "gateway": target}
+    return {"status": "ok", "backend": BACKEND, "label": LABEL, "alias": LABEL, "gateway": target, "learn": bool(MCP_LEARN_URL)}
 
 
 async def ask_gateway(session_id: str, message: str) -> str:
@@ -72,13 +83,33 @@ async def ask_gateway(session_id: str, message: str) -> str:
     # Earlier turns go to the model as real chat messages (last 10). Pasting them into the new message as text
     # ("user: ... assistant: ...") looks like a prompt injection to the content filter, which then blocks it.
     prompt = [Message(t["role"], [t["text"]]) for t in history[-10:]] + [Message("user", [message])]
+    # One token (audience: the AI Gateway) authorizes both the model alias and the Learn tool server.
     token = await credential.get_token(GATEWAY_SCOPE)
-    agent = Agent(
-        client=OpenAIChatCompletionClient(model=ALIAS, base_url=ENDPOINT, api_key=token.token),
-        name="ailz-container-app-agent",
-        instructions=INSTRUCTIONS,
-    )
-    answer = (await agent.run(prompt)).text
+    note = ""
+    async with contextlib.AsyncExitStack() as stack:
+        tools = []
+        if MCP_LEARN_URL:
+            for attempt in (1, 2):  # one retry, with a fresh client: the first MCP handshake is sometimes slow
+                learn = MCPStreamableHTTPTool(
+                    name="microsoft_learn",
+                    url=MCP_LEARN_URL,
+                    description="Search and read official Microsoft documentation on Microsoft Learn.",
+                    static_headers={"Authorization": f"Bearer {token.token}"},
+                    approval_mode="never_require",
+                )
+                try:
+                    tools.append(await stack.enter_async_context(learn))
+                    note = ""
+                    break
+                except Exception as e:  # tool server unreachable or refused (for example no Tools User role yet)
+                    note = f" [Microsoft Learn search unavailable: {type(e).__name__}: {str(e)[:200]}]"
+        agent = Agent(
+            client=OpenAIChatCompletionClient(model=ALIAS, base_url=ENDPOINT, api_key=token.token),
+            name="ailz-container-app-agent",
+            instructions=INSTRUCTIONS,
+            tools=tools or None,
+        )
+        answer = (await agent.run(prompt)).text + note
     history += [{"role": "user", "text": message}, {"role": "assistant", "text": answer}]
     return answer
 

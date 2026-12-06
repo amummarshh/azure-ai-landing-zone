@@ -44,6 +44,11 @@ Write-Ok "Environment $($ctx.Environment): chat backend $(if ($Backend -eq 'host
 Write-Step 'Registry access for the workload identity'
 Enable-RegistryArmTokens $ctx
 Grant-RoleOnce $ctx.WorkloadIdentity.principalId 'AcrPull' $ctx.Registry.id $ctx.SubscriptionId
+$learnUrl = if ($Backend -eq 'gateway') { Get-LearnMcpUrl $ctx } else { $null }
+if ($learnUrl) {
+    Write-Step 'Microsoft Learn tool (the gateway''s learn MCP server)'
+    Grant-RoleOnce $ctx.WorkloadIdentity.principalId 'AI Gateway Tools User' (Get-ToolServerScope $ctx 'learn') $ctx.GatewaySubscription
+}
 if ($Backend -eq 'hosted-agent') {
     Write-Step "Access to the hosted agent $HostedAgentName"
     Grant-RoleOnce $ctx.WorkloadIdentity.principalId $script:FoundryUserRoleId $ctx.AgentsAccountId $ctx.SubscriptionId
@@ -86,6 +91,7 @@ $app = @{
                         @{ name = 'MODEL_ALIAS'; value = $ctx.ChatAlias }
                         @{ name = 'PROJECT_ENDPOINT'; value = $ctx.ProjectEndpoint }
                         @{ name = 'HOSTED_AGENT_NAME'; value = $HostedAgentName }
+                        @{ name = 'MCP_LEARN_URL'; value = "$learnUrl" }
                         @{ name = 'AZURE_CLIENT_ID'; value = $ctx.WorkloadIdentity.clientId }
                     )
                     probes    = @(@{ type = 'Readiness'; httpGet = @{ path = '/healthz'; port = 8000 }; periodSeconds = 10 })
@@ -115,7 +121,7 @@ Write-Ok "Container app $Name is running (revision $($s.revision))"
 $jumpbox = if ($ctx.Jumpbox) { "Azure portal > VM $($ctx.Jumpbox.name) > Connect > Bastion, then open the URL in Edge" } else { 'from a machine inside the network' }
 Write-UsageBlock 'Your web chat' @(
     , @('URL', $url)
-    , @('Talks to', $(if ($Backend -eq 'hosted-agent') { "the Foundry hosted agent $HostedAgentName (which calls the AI Gateway)" } else { "the AI Gateway alias $($ctx.ChatAlias)" }))
+    , @('Talks to', $(if ($Backend -eq 'hosted-agent') { "the Foundry hosted agent $HostedAgentName (which calls the AI Gateway)" } else { "the AI Gateway alias $($ctx.ChatAlias)$(if ($learnUrl) { ', with the Microsoft Learn tool (learn)' })" }))
     , @('Open it', "on the jumpbox (the address is private): $jumpbox")
     , @('Test it', "from here: ./scripts/agents/Test-ContainerAppAgent.ps1 -Config <file> -Environment $($ctx.Environment)")
     , @('Remove it', "./scripts/agents/Remove-ContainerAppAgent.ps1 -Config <file> -Environment $($ctx.Environment)")
