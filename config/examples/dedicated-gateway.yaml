@@ -30,7 +30,7 @@ environments:
     subscriptionId: ${env:AILZ_PROD_SUBSCRIPTION_ID}
     region: eastus2
     spoke: { mode: new, addressSpace: 10.11.0.0/21 }
-    features: { jumpbox: false, gatewayConnection: true, testAliases: false }
+    features: { jumpbox: false, gatewayConnection: true, testAliases: true }
     foundry:
       models:
         primary:    { deploymentName: gpt-5-mini,             modelName: gpt-5-mini,             modelVersion: "2025-08-07", skuName: GlobalStandard,   capacity: 50 }

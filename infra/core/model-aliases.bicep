@@ -3,7 +3,7 @@
 //   chat        primary model at priority 0, failover model at priority 1, fails over on 429 and 5xx (labs 22, 29),
 //               daily token limit and daily dollar budget per caller (labs 06, 07)
 //   embeddings  embeddings model with a daily token limit (lab 26)
-// With testAliases on (dev only), three more aliases with tiny limits let the smoke tests prove enforcement:
+// With testAliases on (the default, in every environment), three more aliases with tiny limits let the smoke tests prove enforcement:
 //   test-token-limit  50 tokens per minute per caller        expect 429
 //   test-cost-limit   $0.000001 per caller per day           expect 403
 //   test-failover     1K TPM primary, chat model as backup   expect 200 under burst
@@ -37,8 +37,8 @@ param costPerCallerPerDay string
 @description('How long a failing backend stays out of the chat alias, ISO 8601.')
 param failoverExcludeFor string = 'PT30S'
 
-@description('Deploy the dev-only test aliases.')
-param testAliases bool = false
+@description('Deploy the test aliases (tiny limits, used by the smoke tests).')
+param testAliases bool = true
 
 @description('Appended to every alias name, for example -dev on a gateway shared by several environments. Empty for a gateway per environment.')
 param aliasSuffix string = ''

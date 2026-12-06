@@ -46,7 +46,8 @@ The earlier form of the command also works: `-DeploymentName ailz-dev` means `-E
 | 14 | Governance (test aliases) | Failover | All `200` while the primary throttles |
 | 15–18 | MCP | Session, `learn_*` tools, blocked tool refused, allowed tool runs | `200`, names, `isError: true`, results |
 
-Governance tests run only where `features.testAliases: true` (dev). In prod they're skipped, and the report says so.
+Governance tests run where `features.testAliases: true`, the default in every environment. If you set it to `false`,
+they're skipped, and the report says so.
 
 ## The test report
 

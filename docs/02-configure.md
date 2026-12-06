@@ -428,7 +428,9 @@ its Foundry project. Prefer groups. Find an object ID with `az ad group show -g 
   people in `access.runtimePrincipals` get *Foundry User* on the models resource. Calls made there go to the models
   directly, **not through the AI Gateway** (no gateway limits or gateway telemetry; the content filter still applies).
   Off by default; the wizard asks.
-- **`testAliases`**: tiny-limit aliases the smoke tests use. **Dev only, never production.**
+- **`testAliases`** (default `true`, every environment): three aliases with tiny limits (`test-token-limit`,
+  `test-cost-limit`, `test-failover`) that the smoke tests use to prove the gateway returns 429, 403 and fails over.
+  They're a test tool: your real aliases' limits are untouched, and nobody's app uses them. Set `false` to leave them out.
 - **`containerRegistry`**: a private Container Registry for workload images.
 - **`containerAppsEnvironment`**: a private Container Apps environment for workloads.
 
@@ -437,7 +439,7 @@ its Foundry project. Prefer groups. Find an object ID with `az ad group show -g 
       jumpbox: true
       gatewayConnection: true
       modelsProject: false        # true: a project on the models resource too
-      testAliases: true           # prod: false
+      testAliases: true           # default; the smoke tests' governance checks
       containerRegistry: false
       containerAppsEnvironment: false
     jumpbox:

@@ -36,7 +36,7 @@ flowchart TD
   ENVS --> SPOKE{Spoke per environment?}
   SPOKE -- "new: one /21" --> MON
   SPOKE -- "existing: your VNet" --> MON
-  MON{Log Analytics workspace?<br/>new · existing} --> FEAT[Optional features<br/>jumpbox · gateway connection · test aliases dev only]
+  MON{Log Analytics workspace?<br/>new · existing} --> FEAT[Optional features<br/>jumpbox · gateway connection · test aliases]
   FEAT --> PRE[/Prerequisites: subscriptions, roles, quota, tools,<br/>git clone, az login, config/landing-zone.env, hub rules/]
   PRE --> HOW{How to write the configuration?}
   HOW -- wizard --> CFG[config/landing-zone.yaml]

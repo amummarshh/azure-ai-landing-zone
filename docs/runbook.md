@@ -588,8 +588,8 @@ Then prod:
 ./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment prod
 ```
 
-Expected: the same layout, **`Failed: 0`**, and more skips: the governance tests (429, 403, failover) run only where
-`features.testAliases: true`, which is off in prod.
+Expected: the same layout and **`Failed: 0`**, including the governance tests (429, 403, failover): they run in
+every environment with `features.testAliases: true`, the default. With `false` they're skipped.
 
 When something fails, the run ends with:
 

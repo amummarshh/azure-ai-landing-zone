@@ -162,7 +162,7 @@ environments:
     features:
       jumpbox: true
       gatewayConnection: true     # Foundry project connection to the gateway (prompt agents)
-      testAliases: true           # tiny-limit aliases for the smoke tests; never in prod
+      testAliases: true           # tiny-limit aliases so the smoke tests prove 429, 403 and failover (default: true)
       containerRegistry: false
       containerAppsEnvironment: false
     jumpbox:
@@ -200,6 +200,6 @@ environments:
     features:
       jumpbox: false
       gatewayConnection: true
-      testAliases: false
+      testAliases: true
       containerRegistry: false
       containerAppsEnvironment: false

@@ -81,7 +81,7 @@ One gateway serves every environment. Each environment adds to it:
 | On the shared gateway | Dev | Prod |
 |---|---|---|
 | Model provider | `foundry-dev` → dev models account | `foundry-prod` → prod models account |
-| Aliases | `chat-dev`, `embeddings-dev` (+ test aliases) | `chat-prod`, `embeddings-prod` |
+| Aliases | `chat-dev`, `embeddings-dev` (+ test aliases) | `chat-prod`, `embeddings-prod` (+ test aliases) |
 | Who may call them | Dev's runtime principals and dev's agents project, **on dev aliases only** | Prod's principals and project, **on prod aliases only** |
 
 The AI Gateway has a single workspace, so environments are separated by aliases and by role assignments scoped to each

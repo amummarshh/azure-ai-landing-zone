@@ -118,7 +118,7 @@
             "jumpbox": { "type": "boolean" },
             "gatewayConnection": { "type": "boolean" },
             "modelsProject": { "type": "boolean", "default": false },
-            "testAliases": { "type": "boolean" },
+            "testAliases": { "type": "boolean", "default": true },
             "containerRegistry": { "type": "boolean" },
             "containerAppsEnvironment": { "type": "boolean" }
           }

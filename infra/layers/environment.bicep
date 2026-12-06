@@ -108,7 +108,7 @@ var tinyTestDeployment = {
   capacity: 1
   supportedEndpoints: models.primary.supportedEndpoints
 }
-var testAliases = bool(features.?testAliases ?? false)
+var testAliases = bool(features.?testAliases ?? true)   // on by default in every environment: the smoke tests' governance checks
 var modelsProject = bool(features.?modelsProject ?? false)
 var modelDeployments = concat([ models.primary, models.failover, models.embeddings ], testAliases ? [ tinyTestDeployment ] : [])
 

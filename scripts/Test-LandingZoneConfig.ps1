@@ -177,7 +177,6 @@ foreach ($e in $plan.environments) {
         if (-not (Get-Value $e.models "$m.deploymentName")) { Add-Error "$p.foundry.models.$m is incomplete." }
     }
     if ($e.modelsAccount.Length -gt 64 -or $e.agentsAccount.Length -gt 64) { Add-Error "$p Foundry account names must be 64 characters or less." }
-    if ($e.name -eq 'prod' -and [bool](Get-Value $e.features 'testAliases' $false)) { Add-Warning 'environments.prod.features.testAliases is on. Turn it off in production.' }
     Write-Ok "Environment $($e.name): $($e.spokeMode) spoke $($e.addressSpace), $($e.region), models $($e.modelsAccount)"
 }
 
@@ -265,7 +264,11 @@ function Get-ModelKey($Model) { return "OpenAI.$($Model.skuName).$($Model.modelN
 function Get-ModelNeed([object[]]$Envs, [string]$Key) {
     # Capacity the landing zone asks for under one quota key, across the environments that share the quota.
     $n = 0
-    foreach ($o in $Envs) { foreach ($slot in $modelSlots) { if ((Get-ModelKey $o.models[$slot]) -eq $Key) { $n += [int]$o.models[$slot].capacity } } }
+    foreach ($o in $Envs) {
+        foreach ($slot in $modelSlots) { if ((Get-ModelKey $o.models[$slot]) -eq $Key) { $n += [int]$o.models[$slot].capacity } }
+        # Test aliases (default on) add a capacity-1 copy of the primary model for the failover test.
+        if ([bool](Get-Value $o.features 'testAliases' $true) -and (Get-ModelKey $o.models.primary) -eq $Key) { $n += 1 }
+    }
     return $n
 }
 $ownModelUse = @{}   # per subscription|region: capacity this landing zone's own deployments already use, per quota key

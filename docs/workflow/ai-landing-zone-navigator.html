@@ -209,7 +209,7 @@ const STEPS = [
    options: [
      { v: 'dev', label: 'dev', when: 'Where app teams build and the governance tests run.', meta: ['<b>Default spoke</b> 10.10.0.0/21'] },
      { v: 'test', label: 'test', when: 'A pre-production stage between dev and prod.', meta: ['<b>Spoke</b> any free /21, for example 10.12.0.0/21'] },
-     { v: 'prod', label: 'prod', when: 'Production workloads. Test aliases stay off here.', meta: ['<b>Default spoke</b> 10.11.0.0/21'] } ],
+     { v: 'prod', label: 'prod', when: 'Production workloads.', meta: ['<b>Default spoke</b> 10.11.0.0/21'] } ],
    min: 1, note: () => envs().length > 1 ? { cls: 'info', t: '<b>Quota is shared.</b> Environments in the same subscription and region share model quota; the pre-check adds them up.' } : null,
    doc: ['02-configure.md', 'Configure: 4. Environments'] },
 
@@ -233,7 +233,7 @@ const STEPS = [
    options: [
      { v: 'jumpbox', label: 'Jumpbox', when: 'A Windows VM in the spoke, reached through Bastion, to use private resources and the Foundry portal.', meta: ['<b>Asks</b> for a password at deployment; never stored in the file'] },
      { v: 'gatewayConnection', label: 'Gateway connection for agents', when: 'Connects the Foundry project to the gateway, so prompt agents use gateway models.', meta: ['<b>Status</b> an Emerging feature'] },
-     { v: 'testAliases', label: 'Test aliases (dev only)', when: 'Tiny-limit aliases the smoke tests use to prove token limits, budgets and failover.', meta: ['<b>Never</b> in production; the pre-check refuses them in prod'] },
+     { v: 'testAliases', label: 'Test aliases', when: 'Tiny-limit aliases the smoke tests use to prove token limits, budgets and failover.', meta: ['<b>Default</b> on in every environment; a test tool, your real limits are untouched'] },
      { v: 'containerRegistry', label: 'Container registry', when: 'A private registry for workload images.', meta: [] },
      { v: 'containerApps', label: 'Container Apps environment', when: 'A private environment to run workloads.', meta: [] } ],
    min: 0, doc: ['02-configure.md', 'Configure: optional features'] },
@@ -458,7 +458,7 @@ function yaml() {
     else { k(6, 'mode', 'new'); k(6, 'addressSpace', ranges[e]); }
     k(4, 'access'); k(6, 'runtimePrincipals', '[ { objectId: ${env:AILZ_OPERATOR_OBJECT_ID}, type: User } ]');
     const f = A.features || [];
-    k(4, 'features', `{ jumpbox: ${f.includes('jumpbox')}, gatewayConnection: ${f.includes('gatewayConnection')}, testAliases: ${f.includes('testAliases') && e !== 'prod'}, containerRegistry: ${f.includes('containerRegistry')}, containerAppsEnvironment: ${f.includes('containerApps')} }`);
+    k(4, 'features', `{ jumpbox: ${f.includes('jumpbox')}, gatewayConnection: ${f.includes('gatewayConnection')}, testAliases: ${f.includes('testAliases')}, containerRegistry: ${f.includes('containerRegistry')}, containerAppsEnvironment: ${f.includes('containerApps')} }`);
   }
   return L.join('\n');
 }
