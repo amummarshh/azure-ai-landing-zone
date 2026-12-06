@@ -182,8 +182,10 @@ function Get-FailedOperations([string]$Deployment, [string]$SubscriptionId, [str
         $e = $op.error; if ($e -and $e.PSObject.Properties['error']) { $e = $e.error }
         $code = if ($e -and $e.PSObject.Properties['code']) { "$($e.code)" } else { '' }
         $msg = if ($e -and $e.PSObject.Properties['message']) { "$($e.message)" } else { "$e" }
-        if ($e -and $e.PSObject.Properties['details'] -and @($e.details).Count) {
-            $d = @($e.details)[0]; if ($d.PSObject.Properties['code']) { $code = "$($d.code)"; $msg = "$($d.message)" }
+        # details can be present but null (@($null) has one item), so check the item itself.
+        $d = if ($e -and $e.PSObject.Properties['details']) { $e.details | Where-Object { $_ } | Select-Object -First 1 } else { $null }
+        if ($d) {
+            if ($d.PSObject.Properties['code']) { $code = "$($d.code)"; $msg = "$($d.message)" }
         }
         $result += [pscustomobject]@{ type = $op.type; name = $op.name; code = $code; message = $msg }
     }
