@@ -8,7 +8,8 @@ The standard agent prompts run against the agent: a basic question, a governance
 jailbreak attempt that the gateway's content safety must block. Calls go project -> hosted agent -> AI Gateway ->
 Foundry model, so they show on the dashboard "AI Landing Zone - Monitoring": the Foundry agents row (calls to the
 agents account), the AI Gateway rows (caller = the agent's identity) and the Foundry models row.
-The first call starts a session and can take up to a minute.
+The first call starts a session and can take up to a minute. When the agent's web chat (<name>-chat) is deployed, one
+more message goes through it, to check the path browser -> web chat -> hosted agent.
 Results: Documents\ailz-agent-results\hosted-agent-<time>\results.md and results.json.
 
 .EXAMPLE
@@ -31,6 +32,7 @@ $project = $ctx.ProjectEndpoint
 $headers = @{ Authorization = "Bearer $(Get-Token $script:FoundryScope)" }
 Write-Step "Foundry hosted agent $Name ($project)"
 $access = Get-ProjectAccess $ctx $headers
+$chat = Get-ChatApp $ctx (Get-HostedChatName $Name)
 try {
     $a = (Invoke-ProjectRequests $ctx $access @(@{ method = 'GET'; url = "$project/agents/$($Name)?api-version=$ApiVersion"; select = @('name') }))[0]
     if ($a.status -ne 200) { throw "Hosted agent $Name not found ($($a.status)). Run Deploy-HostedAgent.ps1 first." }
@@ -40,7 +42,9 @@ try {
     $endpoint = "$project/agents/$Name/endpoint/protocols/openai/responses?api-version=$ApiVersion"
     # With the Microsoft Learn tool, also check that answers about Microsoft products are grounded in the docs.
     $prompts = @($script:AgentTestPrompts) + @($(if (Get-LearnMcpUrl $ctx) { $script:GroundingTestPrompt }))
-    $calls = foreach ($p in $prompts) { foreach ($n in 1..$Repeat) { @{ method = 'POST'; url = $endpoint; body = (@{ input = $p.prompt } | ConvertTo-Json -Compress); select = @('output_text') } } }
+    $calls = @(foreach ($p in $prompts) { foreach ($n in 1..$Repeat) { @{ method = 'POST'; url = $endpoint; body = (@{ input = $p.prompt } | ConvertTo-Json -Compress); select = @('output_text') } } })
+    # Last: one message through the agent's web chat (our own app: no Foundry token), after the session is warm.
+    if ($chat) { $calls += @{ method = 'POST'; url = "$($chat.url)/api/chat"; noAuth = $true; body = (@{ message = 'Reply with exactly this text and nothing else: WEB-CHAT-OK' } | ConvertTo-Json -Compress); select = @('answer', 'status') } }
     Write-Step 'Standard agent tests (the first call starts a session and can take a minute)'
     $script:answers = [System.Collections.Queue]::new(@(Invoke-ProjectRequests $ctx $access @($calls)))
 } finally { Stop-JumpboxIfStarted $ctx }
@@ -55,11 +59,21 @@ $ask = {
     return @{ status = $status; text = $text; ms = $r.ms }
 }
 $rows = @(Invoke-AgentTestSet -Ask $ask -Prompts $prompts -Repeat $Repeat)
+if ($chat) {
+    Write-Step "Web chat $(Get-HostedChatName $Name) -> hosted agent"
+    $c = $script:answers.Dequeue()
+    $text = if ($c.status -eq 200) { "$(Get-RV $c 'answer')" } else { "$($c.error)" }
+    $ok = $c.status -eq 200 -and (Get-RV $c 'status') -eq 'ok' -and $text -match 'WEB-CHAT-OK'
+    $rows += [pscustomobject]@{ test = 'Web chat to the agent'; run = 1; status = [int]$c.status; ms = [int]$c.ms
+        result = $(if ($ok) { 'PASS' } else { 'FAIL' }); expected = 'answer'; prompt = 'Reply with exactly: WEB-CHAT-OK'; answer = $text }
+    Write-Host ("    {0}  {1,-28} {2,3}  {3,6} ms  {4}" -f $rows[-1].result, 'Web chat to the agent', $c.status, $c.ms, $(if ($text.Length -gt 110) { $text.Substring(0, 110) + '...' } else { $text })) -ForegroundColor $(if ($ok) { 'Green' } else { 'Red' })
+}
 $dir = Save-AgentResults -Name 'hosted-agent' -Rows $rows -Info ([ordered]@{
         Agent = "Foundry hosted agent $Name (Microsoft Agent Framework)"; Environment = $ctx.Environment; Project = $project
-        'Gateway alias' = $ctx.ChatAlias; Time = (Get-Date).ToUniversalTime().ToString('u')
+        'Gateway alias' = $ctx.ChatAlias; 'Web chat' = $(if ($chat) { $chat.url } else { 'not deployed' }); Time = (Get-Date).ToUniversalTime().ToString('u')
     })
+if ($chat) { Write-Host "Chat yourself: open $($chat.url) in Edge on the jumpbox (through Bastion)." -ForegroundColor Green }
 if (@($rows | Where-Object { $_.result -ne 'PASS' }).Count) {
-    Write-Host 'A 401 or 403 right after deploying means the agent''s gateway role isn''t active yet: wait 5 minutes and run again.' -ForegroundColor Yellow
+    Write-Host 'A 401 or 403 right after deploying means a role assignment (the agent''s gateway roles, or the web chat''s Foundry User) isn''t active yet: wait 5 minutes and run again.' -ForegroundColor Yellow
     exit 1
 }

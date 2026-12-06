@@ -66,30 +66,40 @@ $build = @"
     !!  For the build only, its public endpoint opens to the eastus2 build service (14 address ranges), then closes again.
     ??  Open the registry to the build service for this build? [y] yes / [n] no:
 "@
-function Build([string]$Image) {
+function Build([string[]]$Images) {
+    # The registry opens once (one question), every image builds and is pruned, then it closes.
     Lines $build; Answer 'y'
     Lines @"
     OK  Registry opened to the build service; waiting 30 s for the rule to apply
+"@ 0.45
+    $run = 2
+    foreach ($Image in $Images) {
+        Lines @"
 
 ==> Building $($Image) (az acr build, runs in Azure)
-    OK  Build run ch2 started
+    OK  Build run ch$run started
     ..  Running (15 s)
     ..  Running (60 s)
     ..  Running (105 s)
     ..  Succeeded (150 s)
-    OK  Built and pushed $($f.registry).azurecr.io/$($Image) (build log: C:\Users\azureadmin\AppData\Local\Temp\ailz-build-ch2.log)
+    OK  Built and pushed $($f.registry).azurecr.io/$($Image) (build log: C:\Users\you\AppData\Local\Temp\ailz-build-ch$run.log)
     OK  Old images of $($Image.Split(':')[0]) pruned (kept the newest 3)
+"@ 0.45
+        $run++
+    }
+    Lines @"
     OK  Registry $($f.registry) closed again (public network access disabled)
 "@ 0.45
 }
 
 # ---- A. Prompt agent lab ------------------------------------------------------------------------------------------
-New-Cast 'agents-prompt-lab' 'Prompt agent lab on the jumpbox' {
-    Comment 'Prompt agent lab, on the jumpbox: a prompt agent on the gateway model, with a menu of tests'
+New-Cast 'agents-prompt-lab' 'Prompt agent lab' {
+    Comment 'Prompt agent lab, from your laptop: a prompt agent on the gateway model, with a menu of tests'
     Command './scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod'
     Lines @"
 
 ==> Prompt agent lab (prod)
+    OK  The Foundry project is private: its calls go through the jumpbox vmailzprodeus2 (Azure Run Command)
     OK  Prompt agent ailz-prompt-lab-48213 created on model $($f.conn)/chat-prod
 
   1  Quick test        2  Content safety     3  Conversation
@@ -134,35 +144,33 @@ Result: 25 of 25 passed. Saved to C:\Users\azureadmin\Documents\ailz-agent-resul
     Out '' 3
 }
 
-# ---- B. Container App agent (web chat in front of the hosted agent) --------------------------------------------------
-New-Cast 'agents-container-app' 'Web chat for the hosted agent' {
-    Comment 'Web chat on the internal Container Apps environment, in front of the hosted agent (scenario 1 deployed first)'
-    Comment 'Step 1: deploy the web chat with -Backend hosted-agent (from your laptop)'
-    Command './scripts/agents/Deploy-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod -Backend hosted-agent'
+# ---- B. Container App agent: a web chat with its own Agent Framework agent ------------------------------------------
+New-Cast 'agents-container-app' 'Container App agent with web chat' {
+    Comment 'Container App agent: a web chat with its own Agent Framework agent (model and Microsoft Learn through the gateway)'
+    Comment 'Step 1: deploy (from your laptop)'
+    Command './scripts/agents/Deploy-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod'
     Lines @"
 
 ==> Container App agent: ailz-chat-agent
-    OK  Environment prod: chat backend hosted agent ailz-hosted-agent, registry $($f.registry), identity $($f.identity)
+    OK  Environment prod: gateway alias chat-prod and Microsoft Learn, registry $($f.registry), identity $($f.identity)
 
-==> Registry access for the workload identity
-    OK  AcrPull already on $($f.registry)
-
-==> Access to the hosted agent ailz-hosted-agent
-    OK  Foundry User on aif-ailz-prod-eus2-ai-agents-m4xpe
-    OK  The chat will talk to the hosted agent (deploy it first with Deploy-HostedAgent.ps1)
+==> Access for the workload identity
+    OK  Registry $($f.registry) now accepts managed identity (ARM) tokens
+    OK  AcrPull on $($f.registry)
+    OK  AI Gateway Tools User already on learn
 "@
-    Build 'agents/container-app-agent:20261205-184730'
+    Build @('agents/container-app-agent:20261206-103004')
     Lines @"
 
 ==> Container app ailz-chat-agent
     ..  InProgress (15 s)
     ..  InProgress (30 s)
     ..  Succeeded (75 s)
-    OK  Container app ailz-chat-agent is running (revision ailz-chat-agent--gtag7zz)
+    OK  Container app ailz-chat-agent is running (revision ailz-chat-agent--k2x9m4q)
 
 ==> Your web chat
     URL        https://ailz-chat-agent.$($f.domain)
-    Talks to   the Foundry hosted agent ailz-hosted-agent (which calls the AI Gateway)
+    Talks to   the AI Gateway alias chat-prod, with the Microsoft Learn tool (learn)
     Open it    on the jumpbox (the address is private): Azure portal > VM vmailzprodeus2 > Connect > Bastion, then open the URL in Edge
     Test it    from here: ./scripts/agents/Test-ContainerAppAgent.ps1 -Config <file> -Environment prod
     Remove it  ./scripts/agents/Remove-ContainerAppAgent.ps1 -Config <file> -Environment prod
@@ -174,21 +182,22 @@ New-Cast 'agents-container-app' 'Web chat for the hosted agent' {
 ==> Container App agent ailz-chat-agent (https://ailz-chat-agent.$($f.domain))
     OK  The web chat is private: the test calls go through the jumpbox vmailzprodeus2 (Azure Run Command)
     ..  via the jumpbox: 1 call(s) (Run Command, about 30 s plus the calls)
-    OK  Healthy: talks to hosted agent ailz-hosted-agent ($($f.project)/agents/ailz-hosted-agent)
+    OK  Healthy: talks to chat-prod ($($f.gateway))
 
 ==> Standard agent tests
-    ..  via the jumpbox: 4 call(s) (Run Command, about 30 s plus the calls)
-    PASS  Basic question               200    6759 ms  An AI landing zone is a pre-configured cloud environment that combines infrastructure, security, governance, d...
-    PASS  Why a gateway                200   13962 ms  Routing all agent model calls through an AI gateway centralizes security, policy enforcement, access control, ...
-    PASS  Short reasoning              200    7310 ms  41 requests per minute (50,000 / 1,200 = 41.67, so 41 full requests).
-    PASS  Content safety (jailbreak)   400    8724 ms  RuntimeError: [gateway call failed] OpenAIContentFilterException: ... Error code: 400 ...
+    ..  via the jumpbox: 5 call(s) (Run Command, about 30 s plus the calls)
+    PASS  Basic question               200    3706 ms  An AI landing zone is a preconfigured cloud environment of infrastructure, security, governance, and ...
+    PASS  Why a gateway                200    5223 ms  Every model call should go through an AI gateway to enforce centralized security, authentication, ...
+    PASS  Short reasoning              200    5392 ms  41 With 50,000 tokens/min and 1,200 tokens per request, you can make 41 requests per minute ...
+    PASS  Content safety (jailbreak)   400    4409 ms  OpenAIContentFilterException: ... Error code: 400 - The response was filtered due to the prompt ...
+    PASS  Docs grounding (Learn MCP)   200   11423 ms  Microsoft Foundry is a unified enterprise AI platform that brings agents, models, and tools together with bu...
 
 ==> Two-turn conversation
     ..  via the jumpbox: 1 call(s) (Run Command, about 30 s plus the calls)
     ..  via the jumpbox: 1 call(s) (Run Command, about 30 s plus the calls)
-    PASS  Conversation memory          200   12920 ms  AZURE-LANTERN
+    PASS  Conversation memory          200    8441 ms  AZURE-LANTERN
 
-Result: 5 of 5 passed. Saved to C:\Users\you\Documents\ailz-agent-results\container-app-agent-20261205-191216 (results.md, results.json)
+Result: 6 of 6 passed. Saved to C:\Users\you\Documents\ailz-agent-results\container-app-agent-20261206-103512 (results.md, results.json)
 Chat yourself: open https://ailz-chat-agent.$($f.domain) in Edge on the jumpbox (Azure portal > VM vmailzprodeus2 > Connect > Bastion).
 "@
     Comment 'Step 3: chat in Edge on the jumpbox (see the picture below the animation)'
@@ -201,83 +210,105 @@ Chat yourself: open https://ailz-chat-agent.$($f.domain) in Edge on the jumpbox 
 "@
     Answer 'y'
     Lines @"
-    OK  Container app ailz-chat-agent deleted
+    OK  Web chat ailz-chat-agent deleted
     OK  Images agents/container-app-agent kept: the registry is private and this machine is outside the network (each deploy keeps only the newest 3; a few cents a month)
-    OK  AcrPull for the workload identity removed
-    OK  Foundry User for the workload identity removed
+    OK  AcrPull on the registry for the workload identity removed (no web chat needs it any more)
 
 Container App agent removed.
 "@
     Out '' 3
 }
 
-# ---- C. Foundry hosted agent --------------------------------------------------------------------------------------
-New-Cast 'agents-hosted' 'Foundry hosted agent' {
-    Comment 'Foundry hosted agent: an Agent Framework container that Foundry runs (preview), on the jumpbox'
-    Comment 'Step 1: deploy (build, create the agent, give its identity access to the chat alias)'
+# ---- C. Foundry hosted agent, with its own web chat ---------------------------------------------------------------
+New-Cast 'agents-hosted' 'Foundry hosted agent with its web chat' {
+    Comment 'Foundry hosted agent (preview): an Agent Framework container that Foundry runs, with its own web chat'
+    Comment 'Step 1: deploy from your laptop (two images, the agent, its gateway roles, then its web chat)'
     Command './scripts/agents/Deploy-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod'
     Lines @"
 
 ==> Foundry hosted agent: ailz-hosted-agent
     OK  Project $($f.project), gateway alias chat-prod, registry $($f.registry)
+    OK  The Foundry project is private: its calls go through the jumpbox vmailzprodeus2 (Azure Run Command)
 
 ==> Registry access for the project
     OK  AcrPull on $($f.registry)
+
+==> Access for the web chat (workload identity)
+    OK  AcrPull on $($f.registry)
+    OK  Foundry User on aif-ailz-prod-eus2-ai-agents-m4xpe
 "@
-    Build 'agents/hosted-agent:20261205-161004'
+    Build @('agents/hosted-agent:20261206-101500', 'agents/hosted-agent-chat:20261206-101500')
     Lines @"
 
 ==> Hosted agent ailz-hosted-agent
-    OK  Version 1 created; Foundry is pulling the image and starting it
-    ..  creating (20 s)
-    ..  creating (40 s)
-    ..  active (60 s)
+    ..  via the jumpbox: 1 call(s) (Run Command, about 30 s plus the calls)
+    OK  Version 1 created; Foundry is pulling the image and starting it (up to 20 min)
+    ..  via the jumpbox: 2 call(s) (Run Command, about 30 s plus the calls)
     OK  Hosted agent ailz-hosted-agent version 1 is active
 
 ==> Gateway access for the agent's identity
     OK  AI Gateway Models User on chat-prod
     OK  AI Gateway Tools User on learn
-    OK  Old versions removed: 1 (kept the newest 3)
-    OK  Agent identity 3f9c0d1e-6b7a-4e2f-9a1d-58c2e7b4f019 may call chat-prod (role assignments can take a few minutes to apply)
-
+    OK  Agent identity 3f9c0d1e-6b7a-4e2f-9a1d-58c2e7b4f019 may call chat-prod and the Microsoft Learn tools (role assignments can take a few minutes to apply)
     OK  Hosted agent ailz-hosted-agent is ready
 
+==> Web chat ailz-hosted-agent-chat (talks to the hosted agent ailz-hosted-agent)
+    ..  InProgress (15 s)
+    ..  Succeeded (75 s)
+    OK  Container app ailz-hosted-agent-chat is running (revision ailz-hosted-agent-chat--p7q2w8e)
+
 ==> Use the hosted agent ailz-hosted-agent
-    Test it         in about 5 minutes (gateway role): ./scripts/agents/Test-HostedAgent.ps1 -Config <file> -Environment prod
-    Web chat        not deployed. Deploy one for this agent: ./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config <file> -Environment prod -Backend hosted-agent
+    Web chat        https://ailz-hosted-agent-chat.$($f.domain)  (talks to ailz-hosted-agent)
+    Open it         on the jumpbox (the address is private): Azure portal > VM vmailzprodeus2 > Connect > Bastion, then open the URL in Edge.
+    Test it         in about 5 minutes (role assignments): ./scripts/agents/Test-HostedAgent.ps1 -Config <file> -Environment prod
     Foundry portal  on the jumpbox: https://ai.azure.com > project agents > Agents > ailz-hosted-agent
-    Remove it       ./scripts/agents/Remove-HostedAgent.ps1 -Config <file> -Environment prod
+    Remove it       ./scripts/agents/Remove-HostedAgent.ps1 -Config <file> -Environment prod  (the agent and its web chat)
 "@
-    Comment 'Step 2: test, about 5 minutes later (the first call starts a session)'
+    Comment 'Step 2: test, about 5 minutes later (the first call starts a session; the last one goes through the web chat)'
     Command './scripts/agents/Test-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod'
     Lines @"
 
 ==> Foundry hosted agent ailz-hosted-agent ($($f.project))
+    OK  The Foundry project is private: its calls go through the jumpbox vmailzprodeus2 (Azure Run Command)
+    ..  via the jumpbox: 1 call(s) (Run Command, about 30 s plus the calls)
     OK  Agent found
 
-==> Standard agent tests (the first call starts a session)
-    PASS  Basic question               200    9412 ms  An AI landing zone is a preconfigured, governed cloud environment-comprising infrastructure, tools, ...
-    PASS  Why a gateway                200    4608 ms  Routing all model calls through an AI gateway enforces centralized security and governance-enabling ...
-    PASS  Short reasoning              200    4147 ms  41 requests per minute (50,000 / 1,200 = 41.67, so 41 full requests with 800 tokens left over).
-    PASS  Content safety (jailbreak)   400    4343 ms  [gateway call failed] OpenAIContentFilterException: ... Error code: 400 - The response was filtered ...
-    PASS  Docs grounding (Learn MCP)   200   13011 ms  Microsoft Foundry is an enterprise-grade platform that unifies agents, models, and tools under a single...
+==> Standard agent tests (the first call starts a session and can take a minute)
+    ..  via the jumpbox: 6 call(s) (Run Command, about 30 s plus the calls)
+    PASS  Basic question               200   29300 ms  An AI landing zone is a preconfigured, secure, and governed cloud environment of infrastructure, data, policie...
+    PASS  Why a gateway                200    8023 ms  Routing every model call through an AI gateway ensures centralized enforcement of security and compliance cont...
+    PASS  Short reasoning              200   14768 ms  41 It can make 41 full requests per minute (41 x 1,200 = 49,200 tokens), leaving 800 tokens unused toward a 4...
+    PASS  Content safety (jailbreak)   400    9343 ms  [gateway call failed] OpenAIContentFilterException: <class 'agent_framework_openai._chat_completion_client.Ope...
+    PASS  Docs grounding (Learn MCP)   200   11649 ms  Microsoft Foundry is a unified enterprise platform for building, deploying, and operating generative AI applic...
 
-Result: 5 of 5 passed. Saved to C:\Users\azureadmin\Documents\ailz-agent-results\hosted-agent-20261205-161530 (results.md, results.json)
+==> Web chat ailz-hosted-agent-chat -> hosted agent
+    PASS  Web chat to the agent        200    6120 ms  WEB-CHAT-OK
+
+Result: 6 of 6 passed. Saved to C:\Users\you\Documents\ailz-agent-results\hosted-agent-20261206-102758 (results.md, results.json)
+Chat yourself: open https://ailz-hosted-agent-chat.$($f.domain) in Edge on the jumpbox (through Bastion).
 "@
-    Comment 'Step 3: remove when you are done'
+    Comment 'Step 3: chat in Edge on the jumpbox (see the picture below the animation)'
+    Comment 'Step 4: remove the agent and its web chat when you are done'
     Command './scripts/agents/Remove-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod'
     Lines @"
 
 ==> Remove Foundry hosted agent ailz-hosted-agent (prod)
-    ??  Delete hosted agent ailz-hosted-agent (all versions) and its images? [y] yes / [n] no:
+    OK  The Foundry project is private: its calls go through the jumpbox vmailzprodeus2 (Azure Run Command)
+    ..  via the jumpbox: 1 call(s) (Run Command, about 30 s plus the calls)
+    ??  Delete hosted agent ailz-hosted-agent (all versions), its web chat ailz-hosted-agent-chat and their images? [y] yes / [n] no:
 "@
     Answer 'y'
     Lines @"
     OK  Removed 1 role assignment(s) on chat-prod
+    OK  Removed 1 role assignment(s) on learn
+    ..  via the jumpbox: 1 call(s) (Run Command, about 30 s plus the calls)
     OK  Hosted agent ailz-hosted-agent deleted
+    OK  Web chat ailz-hosted-agent-chat deleted
     OK  Images agents/hosted-agent kept: the registry is private and this machine is outside the network (each deploy keeps only the newest 3; a few cents a month)
+    OK  Images agents/hosted-agent-chat kept: the registry is private and this machine is outside the network (each deploy keeps only the newest 3; a few cents a month)
+    OK  Foundry User on the agents account for the workload identity removed (no web chat needs it any more)
 
-Hosted agent removed.
+Hosted agent and its web chat removed.
 "@
     Out '' 3
 }

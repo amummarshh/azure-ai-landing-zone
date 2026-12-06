@@ -55,7 +55,7 @@ box(740, 320, 410, 110, 'AI Gateway', ['alias chat-prod: limits, content safety,
 // ---- spoke ------------------------------------------------------------------------------------------------------
 zone(240, 480, 930, 290, C.spoke, 'Prod spoke VNet', '');
 box(260, 520, 210, 96, 'Jumpbox', ['Edge for the web chat', 'Run Command target']);
-box(260, 650, 210, 96, 'Web chat', ['Container App (internal)', 'workload identity']);
+box(260, 650, 210, 96, 'Agent web chat', ['ailz-hosted-agent-chat', 'Container App, workload identity']);
 box(500, 520, 300, 96, 'Private endpoints', ['Foundry agents project (agent2)', 'Foundry models · container registry']);
 box(500, 650, 300, 96, 'Hosted agent session', ['your container, started by Foundry', 'agent subnet · agent identity'], { stroke: C.run, sw: 2.2 });
 box(860, 650, 290, 96, 'Container registry', ['private (opened to the build service', 'only during a build)']);
@@ -105,15 +105,15 @@ out.unshift(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H + 400
 <rect width="${W}" height="${H + 400}" fill="#ffffff"/>`);
 const key = [
   ['Deploy', C.deploy, [
-    '1  Your laptop asks Azure to build the image (ACR build service).',
-    '2  The build pushes it to the private registry, opened to the build service only, then closed (old images pruned).',
+    '1  Your laptop asks Azure to build the images: the agent and its web chat (ACR build service).',
+    '2  The builds push them to the private registry, opened to the build service once, then closed (old images pruned).',
     '3  Your laptop sends the Foundry calls to the jumpbox through Run Command (Azure API, no Bastion, no sign-in).',
     '4  The jumpbox creates the agent version through the project\'s private endpoint.',
     '5  Foundry pulls the image from the registry (project identity, AcrPull).',
-    '6  Your laptop gives the agent\'s identity its gateway roles (Models User on chat-prod, Tools User on learn).']],
+    '6  Your laptop gives the agent\'s identity its gateway roles (Models User on chat-prod, Tools User on learn), then deploys its web chat.']],
   ['Chat', C.run, [
     'A  You reach the jumpbox through Bastion and open the web chat in Edge.',
-    'B  The web chat (Container App) receives your message.',
+    'B  The agent web chat (a Container App deployed and removed with the agent) receives your message.',
     'C  It calls the hosted agent through the project\'s private endpoint (workload identity).',
     'D  Foundry runs the agent in a session (your container).',
     'E  The agent calls the AI Gateway (through the hub firewall) with its own Entra token.',

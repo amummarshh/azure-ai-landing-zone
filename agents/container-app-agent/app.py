@@ -2,8 +2,9 @@
 
   BACKEND=gateway       (default) a Microsoft Agent Framework agent in this app calls the AI Gateway alias
                         (for example chat-prod) with the spoke's workload managed identity.
-  BACKEND=hosted-agent  the chat talks to a Foundry hosted agent (scripts/agents/Deploy-HostedAgent.ps1) through the
-                        project's Responses endpoint; the hosted agent calls the AI Gateway itself.
+  BACKEND=hosted-agent  the hosted agent's own web chat (deployed by scripts/agents/Deploy-HostedAgent.ps1): passes
+                        each message to the Foundry hosted agent through the project's Responses endpoint; the hosted
+                        agent calls the AI Gateway itself.
 
 With MCP_LEARN_URL set, the gateway backend's agent also has the Microsoft Learn MCP server the gateway publishes
 (search and read official Microsoft documentation), like the hosted agent. Tool calls go through the gateway too.
@@ -11,7 +12,7 @@ With MCP_LEARN_URL set, the gateway backend's agent also has the Microsoft Learn
 Either way the model call is governed (limits, content safety, failover) and appears on the dashboard. The Container
 Apps environment is internal, and so is the Foundry project: open the chat from the jumpbox.
 
-Environment variables (set by scripts/agents/Deploy-ContainerAppAgent.ps1):
+Environment variables (set by Publish-ChatApp in scripts/agents/lib/AgentCommon.ps1):
   BACKEND                  gateway | hosted-agent
   GATEWAY_MODELS_ENDPOINT  https://<gateway>/default/models/openai/v1 (gateway backend)
   MODEL_ALIAS              gateway alias, for example chat-prod (gateway backend)

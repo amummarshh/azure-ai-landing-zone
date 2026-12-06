@@ -116,8 +116,10 @@ function Invoke-PrivateAcrBuild {
     disabled), and Azure's build service can't reach it, so for the duration of the build the registry's public
     endpoint is opened to the AzureContainerRegistry service tag of its region only, then closed again: in a finally
     block, so it is closed even if the build fails or is interrupted.
+    -More: further builds (@{ Image; SourceDir }) in the same open window, so the user is asked once. Returns the full
+    image name of each build, in order.
     #>
-    param($Context, [string]$Image, [string]$SourceDir, [switch]$Yes, [int]$KeepImages = 0)
+    param($Context, [string]$Image, [string]$SourceDir, [switch]$Yes, [int]$KeepImages = 0, [object[]]$More = @())
     $reg = $Context.Registry
     if (-not $reg) { throw "This environment has no container registry. Set environments.$($Context.Environment).features.containerRegistry: true and deploy the environment." }
     $sub = $Context.SubscriptionId
@@ -137,6 +139,8 @@ function Invoke-PrivateAcrBuild {
     }
     $file = New-TemporaryFile
     $runId = $null; $status = ''
+    $builds = @(@{ Image = $Image; SourceDir = $SourceDir }) + @($More | Where-Object { $_ })
+    $built = @()
     try {
         if ($isPrivate) {
             $open = @{ properties = @{ publicNetworkAccess = 'Enabled'; networkRuleSet = @{ defaultAction = 'Deny'; ipRules = @($ranges | ForEach-Object { @{ action = 'Allow'; value = $_ } }) } } }
@@ -145,28 +149,33 @@ function Invoke-PrivateAcrBuild {
             Write-Ok 'Registry opened to the build service; waiting 30 s for the rule to apply'
             Start-Sleep -Seconds 30
         }
-        # --no-logs: streaming the log crashes the Azure CLI on a Windows console (pip prints characters the console
-        # code page can't show), and the registry must stay open until the build has pushed. So: start the build,
-        # follow its status, and read the log from Azure afterwards.
-        Write-Step "Building $Image (az acr build, runs in Azure)"
-        $run = Invoke-AzCli acr build -r $reg.name --subscription $sub -t $Image --platform linux/amd64 --no-logs $SourceDir
-        $runId = "$(Get-Prop $run 'runId')"
-        if (-not $runId) { throw 'The build did not start (no run ID returned).' }
-        Write-Ok "Build run $runId started"
-        $started = Get-Date; $status = ''
-        do {
-            Start-Sleep -Seconds 15
-            $status = "$(Invoke-AzCli acr task show-run -r $reg.name --run-id $runId --subscription $sub --query status -AllowFailure)"
-            Write-Host "    ..  $status ($([int]((Get-Date) - $started).TotalSeconds) s)"
-        } while ($status -in @('Queued', 'Started', 'Running', '') -and ((Get-Date) - $started).TotalMinutes -lt 30)
-        $logFile = Save-AcrRunLog $Context $runId
-        if ($status -ne 'Succeeded') {
-            Write-Host '    Last lines of the build log:' -ForegroundColor Yellow
-            if ($logFile) { Get-Content $logFile -Tail 25 | ForEach-Object { Write-Host "      $($_ -replace '[^\x20-\x7E]', '')" } }
-            throw "The image build ended '$status'.$(if ($logFile) { " Full log: $logFile" })"
+        foreach ($b in $builds) {
+            $Image = $b.Image; $SourceDir = "$($b.SourceDir)"
+            # --no-logs: streaming the log crashes the Azure CLI on a Windows console (pip prints characters the console
+            # code page can't show), and the registry must stay open until the build has pushed. So: start the build,
+            # follow its status, and read the log from Azure afterwards.
+            $runId = $null; $status = ''
+            Write-Step "Building $Image (az acr build, runs in Azure)"
+            $run = Invoke-AzCli acr build -r $reg.name --subscription $sub -t $Image --platform linux/amd64 --no-logs $SourceDir
+            $runId = "$(Get-Prop $run 'runId')"
+            if (-not $runId) { throw 'The build did not start (no run ID returned).' }
+            Write-Ok "Build run $runId started"
+            $started = Get-Date; $status = ''
+            do {
+                Start-Sleep -Seconds 15
+                $status = "$(Invoke-AzCli acr task show-run -r $reg.name --run-id $runId --subscription $sub --query status -AllowFailure)"
+                Write-Host "    ..  $status ($([int]((Get-Date) - $started).TotalSeconds) s)"
+            } while ($status -in @('Queued', 'Started', 'Running', '') -and ((Get-Date) - $started).TotalMinutes -lt 30)
+            $logFile = Save-AcrRunLog $Context $runId
+            if ($status -ne 'Succeeded') {
+                Write-Host '    Last lines of the build log:' -ForegroundColor Yellow
+                if ($logFile) { Get-Content $logFile -Tail 25 | ForEach-Object { Write-Host "      $($_ -replace '[^\x20-\x7E]', '')" } }
+                throw "The image build ended '$status'.$(if ($logFile) { " Full log: $logFile" })"
+            }
+            Write-Ok "Built and pushed $($reg.loginServer)/$Image (build log: $logFile)"
+            if ($KeepImages -gt 0) { Invoke-AcrPurge $Context ($Image.Split(':')[0]) $KeepImages }
+            $built += "$($reg.loginServer)/$Image"
         }
-        Write-Ok "Built and pushed $($reg.loginServer)/$Image (build log: $logFile)"
-        if ($KeepImages -gt 0) { Invoke-AcrPurge $Context ($Image.Split(':')[0]) $KeepImages }
     } finally {
         # Interrupted (Ctrl+C) while the build still runs: stop it, so nothing pushes to the registry once it's closed.
         if ($runId -and $status -in @('Queued', 'Started', 'Running', '')) {
@@ -181,7 +190,7 @@ function Invoke-PrivateAcrBuild {
         }
         Remove-Item $file -ErrorAction SilentlyContinue
     }
-    return "$($reg.loginServer)/$Image"
+    return $built
 }
 
 function Remove-RegistryImages($Context, [string]$Repository) {
@@ -377,13 +386,123 @@ function Write-UsageBlock([string]$Title, [object[]]$Rows) {
     }
 }
 
-function Get-ChatApp($Context, [string]$Name = 'ailz-chat-agent') {
-    # The web chat container app, if deployed: its URL and what it talks to.
-    $id = "/subscriptions/$($Context.SubscriptionId)/resourceGroups/$($Context.ResourceGroup)/providers/Microsoft.App/containerApps/$Name"
-    $app = Invoke-AzCli resource show --ids $id --api-version 2024-03-01 --query '{fqdn:properties.configuration.ingress.fqdn, env:properties.template.containers[0].env}' -AllowFailure
+# The two web chats: the Container App agent's own chat (scenario 2) and the hosted agent's chat (scenario 1, deployed
+# and removed with the hosted agent). Same code (agents/container-app-agent), different BACKEND.
+$script:ContainerChatName = 'ailz-chat-agent'
+function Get-HostedChatName([string]$AgentName) { return "$($AgentName.ToLower())-chat" }
+
+function Get-ChatAppId($Context, [string]$Name) {
+    return "/subscriptions/$($Context.SubscriptionId)/resourceGroups/$($Context.ResourceGroup)/providers/Microsoft.App/containerApps/$Name"
+}
+
+function Get-ChatApp($Context, [string]$Name = $script:ContainerChatName) {
+    # A web chat container app, if deployed: its URL, image and what it talks to.
+    $app = Invoke-AzCli resource show --ids (Get-ChatAppId $Context $Name) --api-version 2024-03-01 `
+        --query '{fqdn:properties.configuration.ingress.fqdn, image:properties.template.containers[0].image, env:properties.template.containers[0].env}' -AllowFailure
     if (-not $app -or -not (Get-Prop $app 'fqdn')) { return $null }
     $vars = @{}; foreach ($e in @($app.env)) { if ($e) { $vars[$e.name] = "$(Get-Prop $e 'value')" } }
-    return [pscustomobject]@{ url = "https://$($app.fqdn)"; backend = $(if ($vars['BACKEND']) { $vars['BACKEND'] } else { 'gateway' }); hostedAgent = $vars['HOSTED_AGENT_NAME'] }
+    return [pscustomobject]@{ url = "https://$($app.fqdn)"; image = "$(Get-Prop $app 'image')"; backend = $(if ($vars['BACKEND']) { $vars['BACKEND'] } else { 'gateway' }); hostedAgent = $vars['HOSTED_AGENT_NAME'] }
+}
+
+function Publish-ChatApp {
+    <#
+    Creates or updates a web chat container app (1 replica, 0.5 vCPU, 1 GiB) on the environment's internal Container
+    Apps environment, with the workload identity, and waits until it runs. Returns its private URL.
+    -Backend gateway: the app's own Agent Framework agent calls the gateway (and Microsoft Learn with -LearnUrl).
+    -Backend hosted-agent: the app passes each message to the hosted agent -HostedAgent.
+    #>
+    param($Context, [string]$Name, [string]$Image, [ValidateSet('gateway', 'hosted-agent')][string]$Backend,
+        [string]$HostedAgent = '', [string]$LearnUrl = '', [string]$Kind)
+    $appId = Get-ChatAppId $Context $Name
+    $uami = $Context.WorkloadIdentity.id
+    $app = @{
+        location   = $Context.Region
+        tags       = @{ 'ailz-agent' = $Kind; environment = $Context.Environment }
+        identity   = @{ type = 'UserAssigned'; userAssignedIdentities = @{ $uami = @{} } }
+        properties = @{
+            environmentId       = $Context.ContainerAppsEnvId
+            workloadProfileName = 'Consumption'
+            configuration       = @{
+                activeRevisionsMode = 'Single'
+                # external = reachable from the VNet; the environment itself is internal, so never from the internet.
+                ingress             = @{ external = $true; targetPort = 8000; transport = 'auto'; allowInsecure = $false }
+                registries          = @(@{ server = $Context.Registry.loginServer; identity = $uami })
+            }
+            template            = @{
+                containers = @(@{
+                        name      = 'agent'
+                        image     = $Image
+                        resources = @{ cpu = 0.5; memory = '1Gi' }
+                        env       = @(
+                            @{ name = 'BACKEND'; value = $Backend }
+                            @{ name = 'GATEWAY_MODELS_ENDPOINT'; value = $Context.GatewayEndpoint }
+                            @{ name = 'MODEL_ALIAS'; value = $Context.ChatAlias }
+                            @{ name = 'MCP_LEARN_URL'; value = $LearnUrl }
+                            @{ name = 'PROJECT_ENDPOINT'; value = $Context.ProjectEndpoint }
+                            @{ name = 'HOSTED_AGENT_NAME'; value = $HostedAgent }
+                            @{ name = 'AZURE_CLIENT_ID'; value = $Context.WorkloadIdentity.clientId }
+                        )
+                        probes    = @(@{ type = 'Readiness'; httpGet = @{ path = '/healthz'; port = 8000 }; periodSeconds = 10 })
+                    })
+                # One replica: the chat keeps conversations in memory.
+                scale      = @{ minReplicas = 1; maxReplicas = 1 }
+            }
+        }
+    }
+    $file = New-TemporaryFile
+    try {
+        $app | ConvertTo-Json -Depth 12 | Set-Content $file -Encoding utf8NoBOM
+        Invoke-AzCli rest --method put --url "https://management.azure.com$($appId)?api-version=2024-03-01" --body "@$file" --headers 'Content-Type=application/json' | Out-Null
+    } finally { Remove-Item $file -ErrorAction SilentlyContinue }
+    $started = Get-Date
+    do {
+        Start-Sleep -Seconds 15
+        $s = Invoke-AzCli resource show --ids $appId --api-version 2024-03-01 --query '{state:properties.provisioningState, fqdn:properties.configuration.ingress.fqdn, revision:properties.latestRevisionName}' -AllowFailure
+        $state = "$(Get-Prop $s 'state')"
+        Write-Host "    ..  $state ($([int]((Get-Date) - $started).TotalSeconds) s)"
+    } while ($state -in @('InProgress', 'Updating', 'Creating', '') -and ((Get-Date) - $started).TotalMinutes -lt 15)
+    if ($state -ne 'Succeeded') { throw "The container app $Name ended in state '$state'. Check: Azure portal > $Name > Revisions and replicas > Console logs." }
+    Write-Ok "Container app $Name is running (revision $($s.revision))"
+    return "https://$($s.fqdn)"
+}
+
+function Remove-ChatApp($Context, [string]$Name) {
+    $id = Get-ChatAppId $Context $Name
+    if (Invoke-AzCli resource show --ids $id --api-version 2024-03-01 --query id -AllowFailure) {
+        Invoke-AzCli resource delete --ids $id --api-version 2024-03-01 | Out-Null
+        Write-Ok "Web chat $Name deleted"
+    } else { Write-Ok "Web chat $Name doesn't exist" }
+}
+
+function Get-JumpboxHint($Context) {
+    if ($Context.Jumpbox) { return "Azure portal > VM $($Context.Jumpbox.name) > Connect > Bastion, then open the URL in Edge" }
+    return 'from a machine inside the network'
+}
+
+function Remove-UnusedWorkloadRoles($Context, [string]$HostedChat) {
+    <#
+    After a web chat is removed: takes away the roles the agent scripts gave the workload identity (description
+    'ailz-agents') that no remaining chat needs. The roles the landing zone itself gives (no such description) stay.
+      AcrPull on the registry        both chats pull their image with it
+      Foundry User on agents account the hosted agent's chat calls the hosted agent with it
+      Tools User on learn            the Container App agent's chat calls Microsoft Learn with it
+    #>
+    $w = $Context.WorkloadIdentity
+    if (-not $w) { return }
+    $containerChat = [bool](Get-ChatApp $Context $script:ContainerChatName)
+    $hostedChat = [bool]($HostedChat -and (Get-ChatApp $Context $HostedChat))
+    $checks = @(
+        @{ need = $containerChat -or $hostedChat; scope = "$($Context.Registry.id)"; sub = $Context.SubscriptionId; label = 'AcrPull on the registry' }
+        @{ need = $hostedChat; scope = "$($Context.AgentsAccountId)"; sub = $Context.SubscriptionId; label = 'Foundry User on the agents account' }
+        @{ need = $containerChat; scope = "$(Get-ToolServerScope $Context 'learn')"; sub = $Context.GatewaySubscription; label = 'Tools User on learn' }
+    )
+    foreach ($c in $checks) {
+        if ($c.need -or -not $c.scope -or $c.scope -eq '') { continue }
+        $ids = @(Invoke-AzCli role assignment list --assignee $w.principalId --scope $c.scope --subscription $c.sub `
+                --query "[?scope=='$($c.scope)' && description=='ailz-agents'].id" -AllowFailure | Where-Object { $_ })
+        foreach ($id in $ids) { & az role assignment delete --ids $id --only-show-errors 2>$null | Out-Null }
+        if ($ids.Count) { Write-Ok "$($c.label) for the workload identity removed (no web chat needs it any more)" }
+    }
 }
 
 function Get-Token([string]$Scope) {

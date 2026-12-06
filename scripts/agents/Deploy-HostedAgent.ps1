@@ -9,10 +9,12 @@ the agent's own Microsoft Entra identity.
   3. Creates the hosted agent (or a new version of it) and waits until it is active
   4. Gives the agent's identity AI Gateway Models User on the chat alias and, when the gateway publishes the Microsoft
      Learn MCP server, AI Gateway Tools User on it: the agent then searches current Microsoft documentation
+  5. Deploys the agent's own web chat (<name>-chat, on the internal Container Apps environment) that talks to it, and
+     prints its URL. -NoChat skips it. Remove-HostedAgent.ps1 removes the agent and its chat together.
 
-Runs from your machine or the jumpbox. The Foundry project is private: from outside the network its few calls are
-relayed through the environment's jumpbox (Azure Run Command; no sign-in to the jumpbox). Needs
-environments.<env>.features.containerRegistry: true.
+Runs from your machine. The Foundry project is private: from outside the network its few calls are relayed through
+the environment's jumpbox (Azure Run Command; no sign-in to the jumpbox). Needs
+environments.<env>.features.containerRegistry: true, and containerAppsEnvironment: true for the web chat.
 Hosted agents are a Foundry preview feature (regions: see docs/10-agents.md).
 
 .EXAMPLE
@@ -27,6 +29,7 @@ param(
     [string]$ApiVersion = 'v1',
     [switch]$SkipBuild,                                 # reuse the current version's image: no build, registry stays closed
     [ValidateRange(0, 50)][int]$KeepVersions = 3,      # keep only the newest N agent versions and images (0 = keep all)
+    [switch]$NoChat,                                    # don't deploy the agent's web chat
     [switch]$Yes
 )
 . "$PSScriptRoot/../common.ps1"
@@ -38,6 +41,13 @@ $ctx = Get-AgentContext $Config $Environment
 if (-not $ctx.Registry) { throw "No container registry in $($ctx.ResourceGroup). Set environments.$($ctx.Environment).features.containerRegistry: true and deploy the environment." }
 $project = $ctx.ProjectEndpoint
 Write-Ok "Project $project, gateway alias $($ctx.ChatAlias), registry $($ctx.Registry.name)"
+$chatName = Get-HostedChatName $Name
+$withChat = -not $NoChat
+if ($withChat -and -not ($ctx.ContainerAppsEnvId -and $ctx.WorkloadIdentity)) {
+    Write-Warn "No web chat: the environment has no Container Apps environment (set features.containerAppsEnvironment: true and deploy it). The agent is deployed without one."
+    $withChat = $false
+}
+if ($withChat -and $chatName -notmatch '^[a-z][a-z0-9-]{1,30}[a-z0-9]$') { throw "The web chat name $chatName isn't a valid container app name (lowercase, at most 32 characters). Use a shorter -Name, or -NoChat." }
 
 # The project is private: from outside the network its calls are relayed through the jumpbox (decided here, before
 # anything is built).
@@ -52,6 +62,12 @@ Enable-RegistryArmTokens $ctx
 $mode = "$(Invoke-AzCli acr show -n $ctx.Registry.name --subscription $ctx.SubscriptionId --query roleAssignmentMode -AllowFailure)"
 $role = if ($mode -match 'Abac') { 'Container Registry Repository Reader' } else { 'AcrPull' }
 Grant-RoleOnce $ctx.ProjectPrincipalId $role $ctx.Registry.id $ctx.SubscriptionId
+if ($withChat) {
+    # The web chat pulls its image with the workload identity and calls the hosted agent with it.
+    Write-Step 'Access for the web chat (workload identity)'
+    Grant-RoleOnce $ctx.WorkloadIdentity.principalId 'AcrPull' $ctx.Registry.id $ctx.SubscriptionId
+    Grant-RoleOnce $ctx.WorkloadIdentity.principalId $script:FoundryUserRoleId $ctx.AgentsAccountId $ctx.SubscriptionId
+}
 
 $agentUrl = "$project/agents/$($Name)?api-version=$ApiVersion"
 if ($SkipBuild) {
@@ -61,7 +77,16 @@ if ($SkipBuild) {
     if (-not $image) { Stop-JumpboxIfStarted $ctx; throw "-SkipBuild: agent $Name has no image to reuse (HTTP $($cur.status)). Run without -SkipBuild." }
     Write-Ok "Reusing image $image (no build; the registry stays closed)"
 } else {
-    $image = Invoke-PrivateAcrBuild -Context $ctx -Image "agents/hosted-agent:$Tag" -SourceDir (Resolve-Path "$PSScriptRoot/../../agents/hosted-agent").Path -Yes:$Yes -KeepImages $KeepVersions
+    $chatSource = (Resolve-Path "$PSScriptRoot/../../agents/container-app-agent").Path
+    $images = @(Invoke-PrivateAcrBuild -Context $ctx -Image "agents/hosted-agent:$Tag" -SourceDir (Resolve-Path "$PSScriptRoot/../../agents/hosted-agent").Path -Yes:$Yes -KeepImages $KeepVersions `
+            -More @($(if ($withChat) { @{ Image = "agents/hosted-agent-chat:$Tag"; SourceDir = $chatSource } })))
+    $image = $images[0]
+    $chatImage = if ($withChat) { $images[1] } else { $null }
+}
+if ($withChat -and $SkipBuild) {
+    # Reuse the chat's current image too; without one (first deploy with -SkipBuild), build just the chat.
+    $chatImage = "$((Get-ChatApp $ctx $chatName).image)"
+    if (-not $chatImage) { $chatImage = @(Invoke-PrivateAcrBuild -Context $ctx -Image "agents/hosted-agent-chat:$Tag" -SourceDir (Resolve-Path "$PSScriptRoot/../../agents/container-app-agent").Path -Yes:$Yes -KeepImages $KeepVersions)[0] }
 }
 
 Write-Step "Hosted agent $Name"
@@ -120,14 +145,15 @@ try {
 } finally { Stop-JumpboxIfStarted $ctx }
 
 Write-Ok "Hosted agent $Name is ready"
-# Where the user can talk to it: the web chat (if deployed and pointed at this agent), or how to deploy it.
-$chat = Get-ChatApp $ctx
-$chatRow = if ($chat -and $chat.backend -eq 'hosted-agent' -and $chat.hostedAgent -eq $Name) { @('Web chat', "$($chat.url)  (open it in Edge on the jumpbox)") }
-    elseif ($chat) { @('Web chat', "$($chat.url) talks to the gateway today. Point it at this agent: ./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config <file> -Environment $($ctx.Environment) -Backend hosted-agent -SkipBuild") }
-    else { @('Web chat', "not deployed. Deploy one for this agent: ./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config <file> -Environment $($ctx.Environment) -Backend hosted-agent") }
+$chatUrl = $null
+if ($withChat) {
+    Write-Step "Web chat $chatName (talks to the hosted agent $Name)"
+    $chatUrl = Publish-ChatApp -Context $ctx -Name $chatName -Image $chatImage -Backend hosted-agent -HostedAgent $Name -Kind 'hosted-agent-chat'
+}
 Write-UsageBlock "Use the hosted agent $Name" @(
-    , @('Test it', "in about 5 minutes (gateway role): ./scripts/agents/Test-HostedAgent.ps1 -Config <file> -Environment $($ctx.Environment)")
-    , $chatRow
+    , $(if ($chatUrl) { @('Web chat', "$chatUrl  (talks to $Name)") } else { @('Web chat', 'not deployed (-NoChat, or no Container Apps environment)') })
+    , @('Open it', "on the jumpbox (the address is private): $(Get-JumpboxHint $ctx). The first answer can take a minute (Foundry starts a session)")
+    , @('Test it', "in about 5 minutes (role assignments): ./scripts/agents/Test-HostedAgent.ps1 -Config <file> -Environment $($ctx.Environment)")
     , @('Foundry portal', "on the jumpbox: https://ai.azure.com > project $($project.Split('/')[-1]) > Agents > $Name")
-    , @('Remove it', "./scripts/agents/Remove-HostedAgent.ps1 -Config <file> -Environment $($ctx.Environment)")
+    , @('Remove it', "./scripts/agents/Remove-HostedAgent.ps1 -Config <file> -Environment $($ctx.Environment)  (the agent and its web chat)")
 )

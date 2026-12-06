@@ -59,9 +59,9 @@
 <text x="365" y="575" text-anchor="middle" class="s">Edge for the web chat</text>
 <text x="365" y="591" text-anchor="middle" class="s">Run Command target</text>
 <rect x="260" y="650" width="210" height="96" rx="9" fill="#ffffff" stroke="#46536a" stroke-width="1.6"/>
-<text x="365" y="687" text-anchor="middle" class="t">Web chat</text>
-<text x="365" y="705" text-anchor="middle" class="s">Container App (internal)</text>
-<text x="365" y="721" text-anchor="middle" class="s">workload identity</text>
+<text x="365" y="687" text-anchor="middle" class="t">Agent web chat</text>
+<text x="365" y="705" text-anchor="middle" class="s">ailz-hosted-agent-chat</text>
+<text x="365" y="721" text-anchor="middle" class="s">Container App, workload identity</text>
 <rect x="500" y="520" width="300" height="96" rx="9" fill="#ffffff" stroke="#46536a" stroke-width="1.6"/>
 <text x="650" y="557" text-anchor="middle" class="t">Private endpoints</text>
 <text x="650" y="575" text-anchor="middle" class="s">Foundry agents project (agent2)</text>
@@ -129,16 +129,16 @@
 <text x="214" y="790" text-anchor="start" class="zs">telemetry</text>
 <rect x="30" y="916" width="1140" height="176" rx="12" fill="#fafbfc" stroke="#b5620f" stroke-width="1.4"/>
 <text x="46" y="942" text-anchor="start" class="kb">Deploy</text>
-<text x="46" y="966" text-anchor="start" class="k">1  Your laptop asks Azure to build the image (ACR build service).</text>
-<text x="46" y="987" text-anchor="start" class="k">2  The build pushes it to the private registry, opened to the build service only, then closed (old images pruned).</text>
+<text x="46" y="966" text-anchor="start" class="k">1  Your laptop asks Azure to build the images: the agent and its web chat (ACR build service).</text>
+<text x="46" y="987" text-anchor="start" class="k">2  The builds push them to the private registry, opened to the build service once, then closed (old images pruned).</text>
 <text x="46" y="1008" text-anchor="start" class="k">3  Your laptop sends the Foundry calls to the jumpbox through Run Command (Azure API, no Bastion, no sign-in).</text>
 <text x="46" y="1029" text-anchor="start" class="k">4  The jumpbox creates the agent version through the project's private endpoint.</text>
 <text x="46" y="1050" text-anchor="start" class="k">5  Foundry pulls the image from the registry (project identity, AcrPull).</text>
-<text x="46" y="1071" text-anchor="start" class="k">6  Your laptop gives the agent's identity its gateway roles (Models User on chat-prod, Tools User on learn).</text>
+<text x="46" y="1071" text-anchor="start" class="k">6  Your laptop gives the agent's identity its gateway roles (Models User on chat-prod, Tools User on learn), then deploys its web chat.</text>
 <rect x="30" y="1106" width="1140" height="176" rx="12" fill="#fafbfc" stroke="#2357a8" stroke-width="1.4"/>
 <text x="46" y="1132" text-anchor="start" class="kb">Chat</text>
 <text x="46" y="1156" text-anchor="start" class="k">A  You reach the jumpbox through Bastion and open the web chat in Edge.</text>
-<text x="46" y="1177" text-anchor="start" class="k">B  The web chat (Container App) receives your message.</text>
+<text x="46" y="1177" text-anchor="start" class="k">B  The agent web chat (a Container App deployed and removed with the agent) receives your message.</text>
 <text x="46" y="1198" text-anchor="start" class="k">C  It calls the hosted agent through the project's private endpoint (workload identity).</text>
 <text x="46" y="1219" text-anchor="start" class="k">D  Foundry runs the agent in a session (your container).</text>
 <text x="46" y="1240" text-anchor="start" class="k">E  The agent calls the AI Gateway (through the hub firewall) with its own Entra token.</text>
