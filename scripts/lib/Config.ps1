@@ -86,12 +86,17 @@ function Get-HubOwner([string]$SubscriptionId, [string]$ResourceGroup, [string]$
     $vnet = & az network vnet show -g $ResourceGroup -n $VnetName --subscription $SubscriptionId --query id -o tsv --only-show-errors 2>$null
     if ($LASTEXITCODE -ne 0 -or -not $vnet) { return $null }
     $records = @(Invoke-AzCli deployment sub list --subscription $SubscriptionId `
-            --query "[?ends_with(name, '-connectivity')].{name:name, state:properties.provisioningState, rg:properties.parameters.resourceGroupName.value}" -AllowFailure |
+            --query "[?ends_with(name, '-connectivity')].{name:name, state:properties.provisioningState, rg:properties.parameters.resourceGroupName.value, time:properties.timestamp}" -AllowFailure |
             Where-Object { $_ -and "$($_.rg)" -eq $ResourceGroup })
     $mine = @($records | Where-Object { $_.name -eq "$Workload-connectivity" })
     $others = @($records | Where-Object { $_.name -ne "$Workload-connectivity" })
-    $othersDone = @($others | Where-Object { $_.state -eq 'Succeeded' })
-    if ($othersDone.Count) { return "landing zone '$(($othersDone | ForEach-Object { $_.name -replace '-connectivity$', '' }) -join "', '")'" }
+    # The owner is the landing zone that deployed the hub last. Deployment records outlive the hub: a deleted landing
+    # zone's old record must not block the landing zone that rebuilt the hub after it.
+    $latest = @($records | Where-Object { $_.state -eq 'Succeeded' } | Sort-Object { [datetime]"$($_.time)" } -Descending | Select-Object -First 1)
+    if ($latest.Count) {
+        if ($latest[0].name -eq "$Workload-connectivity") { return $null }
+        return "landing zone '$($latest[0].name -replace '-connectivity$', '')'"
+    }
     if ($mine.Count) { return $null }
     if ($others.Count) { return "landing zone '$(($others | ForEach-Object { $_.name -replace '-connectivity$', '' }) -join "', '")'" }
     return 'another deployment (no landing zone record)'
