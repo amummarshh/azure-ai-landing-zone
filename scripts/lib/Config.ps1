@@ -409,6 +409,7 @@ function Get-LandingZonePlan {
         # so existing environments keep their account.
         $x.agentsAccount = Resolve-Name (Get-Value $e 'foundry.agentsAccountName') "aif-$base-ai-agents-$suffix"
         $x.projectName = Resolve-Name (Get-Value $e 'foundry.projectName') 'agents'
+        $x.modelsProjectName = Resolve-Name (Get-Value $e 'foundry.modelsProjectName') 'models'   # used with features.modelsProject
         $x.models = Get-Value $e 'foundry.models'
         $x.searchSku = Get-Value $e 'data.searchSku' 'basic'
         $x.searchLocation = Get-Value $e 'data.searchLocation' $region

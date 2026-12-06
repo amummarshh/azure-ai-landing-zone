@@ -20,7 +20,7 @@ token, request and cost limits, routing, failover, MCP governance, telemetry).
 | Spoke per environment? | **new** (one /21, subnets carved for you) · **existing** (your VNet; we add only the subnets you ask for) |
 | Names, regions, models, limits, budgets, features | Per environment, in the same file |
 
-Every environment gets **its own Foundry for models** (only the gateway can call it) and **its own Foundry for
+Every environment gets **its own Foundry for models** (only the gateway can call it, unless you add its optional project) and **its own Foundry for
 agents** (projects use models only through the gateway). Dev and prod never share a Foundry.
 
 ```mermaid

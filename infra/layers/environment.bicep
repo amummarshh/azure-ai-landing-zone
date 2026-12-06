@@ -22,7 +22,7 @@ param location string
 param suffix string
 param tags object = {}
 
-@description('Names: networkRg, aiRg, opsRg, gatewayRg, gatewayName, vnetName, hubLinkName, modelsAccount, agentsAccount, projectName, appInsights, jumpboxVm.')
+@description('Names: networkRg, aiRg, opsRg, gatewayRg, gatewayName, vnetName, hubLinkName, modelsAccount, agentsAccount, projectName, modelsProjectName, appInsights, jumpboxVm.')
 param names object
 
 @description('Spoke: mode (new|existing), addressSpace, vnetId (existing), peerToHub, linkDnsZones, subnets (existing).')
@@ -109,6 +109,7 @@ var tinyTestDeployment = {
   supportedEndpoints: models.primary.supportedEndpoints
 }
 var testAliases = bool(features.?testAliases ?? false)
+var modelsProject = bool(features.?modelsProject ?? false)
 var modelDeployments = concat([ models.primary, models.failover, models.embeddings ], testAliases ? [ tinyTestDeployment ] : [])
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -377,6 +378,7 @@ module foundryModels '../core/foundry-models.bicep' = {
     tags: envTags
     deployments: modelDeployments
     contentSafetySeverity: string(governance.?contentSafetySeverity ?? 'Medium')
+    projectName: modelsProject ? string(names.?modelsProjectName ?? 'models') : ''
   }
 }
 
@@ -579,6 +581,19 @@ module projectUsers '../security/foundry-project-users.bicep' = {
   }
 }
 
+// With features.modelsProject, the same people also work in the models project (playground, evaluations).
+module modelsProjectUsers '../security/foundry-project-users.bicep' = if (modelsProject) {
+  name: 'models-project-users-${suffix}'
+  scope: rgAi
+  params: {
+    accountName: foundryModels.outputs.accountName
+    principals: any(map(runtimePrincipals, p => {
+      principalId: string(p.objectId)
+      principalType: string(p.?type ?? 'User')
+    }))
+  }
+}
+
 module gatewayConnection '../integration/agent-gateway-connection.bicep' = if (bool(features.?gatewayConnection ?? false)) {
   name: 'agent-gateway-connection-${suffix}'
   scope: rgAi
@@ -670,6 +685,7 @@ output AI_GATEWAY_MCP_ENDPOINTS object = toObject(mcpServerNames, n => n, n => '
 output AI_GATEWAY_BASELINE_POLICIES array = isShared ? [] : ownBaseline!.outputs.policies
 output FOUNDRY_MODELS_ACCOUNT string = foundryModels.outputs.accountName
 output FOUNDRY_MODELS_ENDPOINT string = foundryModels.outputs.endpoint
+output FOUNDRY_MODELS_PROJECT_ENDPOINT string = foundryModels.outputs.projectEndpoint
 output FOUNDRY_AGENTS_ACCOUNT string = agentLandingZone.outputs.accountName
 output FOUNDRY_PROJECT_NAME string = agentLandingZone.outputs.projectName
 output FOUNDRY_PROJECT_ENDPOINT string = agentLandingZone.outputs.projectEndpoint

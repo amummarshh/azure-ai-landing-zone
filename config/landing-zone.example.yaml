@@ -160,7 +160,7 @@ environments:
       ai: auto                    # rg-<workload>-dev-<region>-ai
       ops: auto
     foundry:
-      modelsAccountName: auto     # the gateway's backend: only the gateway can call it
+      modelsAccountName: auto     # the gateway's backend: only the gateway calls it (see features.modelsProject)
       agentsAccountName: auto     # agent projects: models come only through the gateway
       projectName: agents
       models:
@@ -184,6 +184,7 @@ environments:
     features:
       jumpbox: true
       gatewayConnection: true     # Foundry project connection to the gateway (prompt agents)
+      modelsProject: false        # a project on the models account too (playground, evaluations; bypasses the gateway)
       testAliases: true           # tiny-limit aliases for the smoke tests; never in prod
       containerRegistry: false
       containerAppsEnvironment: false
@@ -222,6 +223,7 @@ environments:
     features:
       jumpbox: false
       gatewayConnection: true
+      modelsProject: false
       testAliases: false
       containerRegistry: false
       containerAppsEnvironment: false

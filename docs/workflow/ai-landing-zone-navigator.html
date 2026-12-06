@@ -205,7 +205,7 @@ const STEPS = [
    doc: ['00-architecture.md', 'Architecture: the three placements'] },
 
  { id: 'envs', stage: 'design', kind: 'decision', key: 'envs', multi: true, title: 'Which environments do you need?',
-   intro: 'Each environment gets its own spoke, its own Foundry for models (only the gateway can call it), its own Foundry for agents, and its own data services. Dev and prod never share a Foundry account.',
+   intro: 'Each environment gets its own spoke, its own Foundry for models (only the gateway can call it, unless you add its optional project), its own Foundry for agents, and its own data services. Dev and prod never share a Foundry account.',
    options: [
      { v: 'dev', label: 'dev', when: 'Where app teams build and the governance tests run.', meta: ['<b>Default spoke</b> 10.10.0.0/21'] },
      { v: 'test', label: 'test', when: 'A pre-production stage between dev and prod.', meta: ['<b>Spoke</b> any free /21, for example 10.12.0.0/21'] },

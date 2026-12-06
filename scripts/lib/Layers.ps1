@@ -450,6 +450,7 @@ function Get-EnvironmentParameters($Plan, $Environment, $State, $Deployer) {
             modelsAccount = $e.modelsAccount
             agentsAccount = $e.agentsAccount
             projectName   = $e.projectName
+            modelsProjectName = $e.modelsProjectName
             appInsights   = $e.appInsightsName
             jumpboxVm     = $e.jumpboxVm
         }

@@ -423,6 +423,11 @@ its Foundry project. Prefer groups. Find an object ID with `az ad group show -g 
 
 - **`jumpbox`**: a Windows VM in the spoke, reached through Bastion, to use private resources and the Foundry portal.
 - **`gatewayConnection`**: connects the Foundry project to the gateway, so prompt agents use gateway models.
+- **`modelsProject`**: a Foundry project on the **models** resource too (named `foundry.modelsProjectName`, default
+  `models`), for the Foundry portal's playground, evaluations and fine-tuning against the model deployments. The
+  people in `access.runtimePrincipals` get *Foundry User* on the models resource. Calls made there go to the models
+  directly, **not through the AI Gateway** (no gateway limits or gateway telemetry; the content filter still applies).
+  Off by default; the wizard asks.
 - **`testAliases`**: tiny-limit aliases the smoke tests use. **Dev only, never production.**
 - **`containerRegistry`**: a private Container Registry for workload images.
 - **`containerAppsEnvironment`**: a private Container Apps environment for workloads.
@@ -431,6 +436,7 @@ its Foundry project. Prefer groups. Find an object ID with `az ad group show -g 
     features:
       jumpbox: true
       gatewayConnection: true
+      modelsProject: false        # true: a project on the models resource too
       testAliases: true           # prod: false
       containerRegistry: false
       containerAppsEnvironment: false

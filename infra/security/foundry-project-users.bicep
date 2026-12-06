@@ -1,5 +1,5 @@
-// Foundry User on the agents account for the people who build agents in the project (Foundry portal or SDK).
-// Models still come only through the AI Gateway: the agents account has no model deployments.
+// Foundry User on a Foundry account for the people who work in its project (Foundry portal or SDK): the agents
+// account (models come only through the AI Gateway) and, with features.modelsProject, the models account.
 targetScope = 'resourceGroup'
 
 param accountName string

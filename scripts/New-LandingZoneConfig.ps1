@@ -212,6 +212,7 @@ foreach ($name in 'dev', 'test', 'prod') {
     $e.features = [ordered]@{
         jumpbox                  = AskYesNo '  Deploy a jumpbox (to reach private resources and the Foundry portal)?' ($name -eq 'dev')
         gatewayConnection        = AskYesNo '  Connect the Foundry project to the AI Gateway (prompt agents)?' $true
+        modelsProject            = AskYesNo '  Also create a project on the Foundry models resource (playground, evaluations; calls there bypass the gateway)?' $true
         testAliases              = ($name -ne 'prod') -and (AskYesNo '  Add test aliases for the smoke tests?' $true)
         containerRegistry        = AskYesNo '  Deploy a Container Registry?' $false
         containerAppsEnvironment = AskYesNo '  Deploy a Container Apps environment?' $false
