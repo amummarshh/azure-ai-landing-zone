@@ -79,6 +79,15 @@ async def healthz():
     return {"status": "ok", "backend": BACKEND, "label": LABEL, "alias": LABEL, "gateway": target, "learn": bool(MCP_LEARN_URL)}
 
 
+def with_explicit_content(message, prepared: list[dict]) -> list[dict]:
+    # An assistant turn that only calls tools is sent without a "content" field. Chat aliases accept that, but the
+    # gateway's automatic model selection (model router, preview) rejects it: 400 ModelRouterInputUnsupported, "The
+    # request payload is not supported by automatic model selection". "content": null is valid for every alias.
+    for m in prepared:
+        if m.get("role") == "assistant" and "content" not in m:
+            m["content"] = None
+    return prepared
+
 def served_model(result) -> str | None:
     # The model that answered, from the last model response (the gateway returns it, for example gpt-5-nano-2025-08-07).
     # With chat-auto, model router picks it per prompt; with chat-<env> it is the primary or the failover model.
@@ -114,7 +123,7 @@ async def ask_gateway(session_id: str, message: str) -> tuple[str, str | None]:
                 except Exception as e:  # tool server unreachable or refused (for example no Tools User role yet)
                     note = f" [Microsoft Learn search unavailable: {type(e).__name__}: {str(e)[:200]}]"
         agent = Agent(
-            client=OpenAIChatCompletionClient(model=ALIAS, base_url=ENDPOINT, api_key=token.token),
+            client=OpenAIChatCompletionClient(model=ALIAS, base_url=ENDPOINT, api_key=token.token, message_preparer=with_explicit_content),
             name="ailz-container-app-agent",
             instructions=INSTRUCTIONS,
             tools=tools or None,

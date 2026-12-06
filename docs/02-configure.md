@@ -421,6 +421,10 @@ answered, per alias* counts it.
   otherwise. `gpt-5-nano`, `gpt-5-mini` and `gpt-5` (2025-08-07) are, and all support Chat Completions and Responses.
 - **Parameters aren't adapted.** A parameter that the chosen model doesn't support (for example a non-default
   `temperature`) returns an error.
+- **Stricter requests.** Model router rejects some requests that `chat-<env>` accepts, with `400
+  ModelRouterInputUnsupported` ("The request payload is not supported by automatic model selection"). Seen with tool
+  calls: an assistant message that calls a tool must carry `"content": null`. This repository's agents send it; your
+  own apps may need the same.
 - **Follow-up turns stay put.** A Responses call with `previous_response_id` goes to the model that answered the
   first turn; model router doesn't rank it again.
 - **Cost.** Model router charges no routing fee during the preview; you pay the chosen model's usage. Pay-as-you-go

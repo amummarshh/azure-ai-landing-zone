@@ -534,6 +534,7 @@ Results go under `Documents\ailz-agent-results\` on your machine. Each test run 
 | Hosted agent status `failed` | Image pull or start failure | Foundry portal › project › Agents › the agent › Logs; check the registry role and `authentication-as-arm` (the deploy script sets both) |
 | Container app ends in `Failed` | Image pull (AcrPull not applied yet) or app start | Wait 2 minutes, run the deploy with `-SkipBuild`; logs: Azure portal › the app › Log stream |
 | Web chat doesn't open | Opened outside the network | Open it in Edge on the jumpbox |
+| `The request payload is not supported by automatic model selection` (400 `ModelRouterInputUnsupported`) on `chat-auto` when the agent uses Microsoft Learn | Older agent code: after a tool call it sent an assistant message without `content`, which model router rejects | `git pull`, then deploy the agent again (with a build, not `-SkipBuild`) |
 | Burst calls return 429 | A gateway limit (requests or tokens per minute) worked | Expected under load; see the AI Gateway rows on the dashboard |
 | Prompt lab: a test fails with `424` | A dependency of the agent service failed, usually once on the first call of a new agent | Run the test again; the error text says what failed |
 | Prompt lab: `Content safety` shows HTTP 200 and a refusal | Older scripts: the block is reported as `incomplete` / `content_filter`, not 400 | `git pull`: the lab now reports it as blocked |

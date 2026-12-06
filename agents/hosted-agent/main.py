@@ -55,6 +55,15 @@ async def history_messages(context: ResponseContext) -> list[Message]:
     return messages[-10:]
 
 
+def with_explicit_content(message, prepared: list[dict]) -> list[dict]:
+    # An assistant turn that only calls tools is sent without a "content" field. Chat aliases accept that, but the
+    # gateway's automatic model selection (model router, preview) rejects it: 400 ModelRouterInputUnsupported, "The
+    # request payload is not supported by automatic model selection". "content": null is valid for every alias.
+    for m in prepared:
+        if m.get("role") == "assistant" and "content" not in m:
+            m["content"] = None
+    return prepared
+
 def served_model(result) -> str | None:
     # The model that answered (last model response). With chat-auto, model router picks it per prompt.
     raw = getattr(result, "raw_representation", None)
@@ -67,7 +76,7 @@ async def run_agent(messages: list[Message]) -> tuple[str, str | None]:
     # A fresh token per request: tokens expire after about an hour and hosted sessions can live longer. The same token
     # (audience: the AI Gateway) authorizes the model alias and the MCP tool server.
     token = await credential.get_token(GATEWAY_SCOPE)
-    client = OpenAIChatCompletionClient(model=ALIAS, base_url=ENDPOINT, api_key=token.token)
+    client = OpenAIChatCompletionClient(model=ALIAS, base_url=ENDPOINT, api_key=token.token, message_preparer=with_explicit_content)
     note = ""
     async with contextlib.AsyncExitStack() as stack:
         tools = []
