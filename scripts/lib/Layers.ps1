@@ -216,7 +216,10 @@ function Get-FailureHint($Failure) {
         return @{ permanent = $true; hint = 'A deleted resource with the same name still holds it. Purge it (the pre-check prints the command), then deploy again.' } }
     if ($c -match 'SkuChangeDisallowed|CannotChange|PropertyChangeNotAllowed' ) {
         return @{ permanent = $true; hint = 'This setting can''t be changed on an existing resource. Keep the deployed value, or delete and recreate the resource.' } }
-    if ($c -match 'AlreadyExists|NameNotAvailable|Conflict' -and $c -ne 'AnotherOperationInProgress') {
+    # "Another operation is in progress on the resource": two changes on one resource at the same time. Temporary.
+    if ($c -in 'RequestConflict', 'AnotherOperationInProgress', 'OperationInProgress' -or $m -match 'Another operation is in progress') {
+        return @{ permanent = $false; hint = 'Two changes hit the same resource at once; temporary. The script retries once; otherwise run the same command again.' } }
+    if ($c -match 'AlreadyExists|NameNotAvailable|Conflict') {
         return @{ permanent = $true; hint = 'The name is taken. Change the name in the configuration (resource names follow workload and resourceGroups).' } }
     if ($c -in 'PrincipalNotFound', 'AuthorizationFailed', 'LinkedAuthorizationFailed', 'AnotherOperationInProgress', 'RetryableError', 'InternalServerError') {
         return @{ permanent = $false; hint = 'Usually temporary (new identities and role assignments take minutes to apply): the script retries once.' } }

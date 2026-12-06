@@ -85,8 +85,12 @@ resource modelDeployments 'Microsoft.CognitiveServices/accounts/deployments@2025
   }
 }]
 
+// After the deployments: an account accepts one change at a time ("Another operation is in progress").
 resource project 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' = if (!empty(projectName)) {
   parent: account
+  dependsOn: [
+    modelDeployments
+  ]
   name: empty(projectName) ? 'none' : projectName
   location: location
   tags: tags
