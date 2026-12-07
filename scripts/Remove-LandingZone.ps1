@@ -195,13 +195,21 @@ function Remove-HubDnsLinks([string]$LinkName, [string[]]$Zones) {
     }
     if ($deleted -eq $Zones.Count) { Write-Ok "Deleted DNS zone link $LinkName from $deleted zones" }
 }
+function Write-SleepNote([datetime]$LastPoll) {
+    # The polls are 30 seconds apart. A much longer gap means this computer was asleep or the session paused: say so,
+    # so the elapsed minutes that follow aren't mistaken for Azure being slow (Azure kept deleting meanwhile).
+    $gap = [int]((Get-Date) - $LastPoll).TotalMinutes
+    if ($gap -ge 5) { Write-Warn "This computer was asleep or paused for about $gap min: the times below include that. Azure kept deleting meanwhile." }
+}
+
 function Wait-SubnetReleased([string]$SubnetId, [string]$Label) {
     # Agent Service and AI Gateway keep a service association link on their delegated subnet for a while after their
     # resource is gone; the subnet (and its VNet) can't be deleted until it is released. Prints the elapsed time and
     # what still holds the subnet every 2 minutes, so a long wait doesn't look stuck.
     if (-not (Invoke-AzCli network vnet subnet show --ids $SubnetId --query id -AllowFailure)) { return }
-    $start = Get-Date; $lastNote = [datetime]::MinValue; $timeout = 90
+    $start = Get-Date; $lastNote = [datetime]::MinValue; $timeout = 90; $lastPoll = Get-Date
     while ($true) {
+        Write-SleepNote $lastPoll; $lastPoll = Get-Date
         $links = @(Invoke-AzCli network vnet subnet show --ids $SubnetId --query 'serviceAssociationLinks[].name' -AllowFailure | Where-Object { $_ })
         $minutes = [int]((Get-Date) - $start).TotalMinutes
         if (-not $links.Count) { Write-Ok "$Label is free$(if ($minutes) { " (after $minutes min)" })"; return }
@@ -265,9 +273,10 @@ function Remove-Groups($List, [string]$Label) {
     # Wait for all of them together. Each group is reported as soon as it is gone, and every 2 minutes a progress line
     # shows the elapsed time and how many resources are still left in each remaining group.
     $pending = [System.Collections.Generic.List[object]]::new(); $accepted | ForEach-Object { $pending.Add($_) }
-    $start = Get-Date; $lastNote = Get-Date; $timeout = 60
+    $start = Get-Date; $lastNote = Get-Date; $timeout = 60; $lastPoll = Get-Date
     while ($pending.Count) {
         Start-Sleep -Seconds 30
+        Write-SleepNote $lastPoll; $lastPoll = Get-Date
         foreach ($g in @($pending)) {
             if ((& az group exists -n $g.rg --subscription $g.sub) -eq 'false') {
                 Write-Ok "$($g.rg) deleted ($([int]((Get-Date) - $start).TotalMinutes) min)"
@@ -365,6 +374,23 @@ if ($All) {
             Invoke-Removal '' "Could not delete the deployment record $dep" { az deployment sub delete -n $dep --subscription $l.s --only-show-errors } | Out-Null
         }
     }
+}
+
+# Resource groups Azure creates for some resources and doesn't always remove with them: the Container Apps
+# environment's ME_<environment>_<resource group>_<region>, and Application Insights' ai_<name>_<id>_managed. Matched
+# by this landing zone's exact names, so nothing else is touched.
+Write-Step 'Resource groups Azure created for these resources'
+$patterns = @(foreach ($e in $targets) { "ME_*_$($e.aiRg)_*"; "ai_$($e.appInsightsName)_*_managed" })
+$gatewayAppInsights = "$($plan.monitoring.gatewayAppInsights)"
+if ($All -and $gatewayAppInsights) { $patterns += "ai_$($gatewayAppInsights)_*_managed" }
+$leftovers = @(foreach ($s in @($groups | ForEach-Object { $_.sub } | Select-Object -Unique)) {
+        foreach ($n in @(Invoke-AzCli group list --subscription $s --query '[].name' -AllowFailure)) {
+            if (@($patterns | Where-Object { $n -like $_ }).Count) { [pscustomobject]@{ rg = $n; sub = $s } }
+        }
+    })
+if (-not $leftovers.Count) { Write-Ok 'None left' }
+foreach ($g in $leftovers) {
+    Invoke-Removal "Deletion of $($g.rg) started (Azure created it for this landing zone)" "Could not delete resource group $($g.rg)" { az group delete -n $g.rg --subscription $g.sub --yes --no-wait --only-show-errors } | Out-Null
 }
 
 Write-Host ''
