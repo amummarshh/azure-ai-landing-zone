@@ -309,8 +309,12 @@ Remove-Groups $wave1 'Foundry, data, operations and gateway resource groups'
 Write-Step 'Purge the Foundry accounts (releases the agent subnet)'
 foreach ($e in $targets) {
     $deleted = Get-DeletedFoundryAccounts $e.subscriptionId
+    # A purge an earlier run started (for example one interrupted by sleep) shows as 'Deleting': Azure refuses a
+    # second purge until it ends (RequestConflict). It releases the subnet on its own; the wait below covers it.
+    $purging = @(Invoke-AzCli cognitiveservices account list-deleted --subscription $e.subscriptionId --query "[?properties.provisioningState=='Deleting'].name" -AllowFailure | Where-Object { $_ })
     foreach ($name in $e.agentsAccount, $e.modelsAccount) {
         if ($name -notin $deleted) { continue }
+        if ($name -in $purging) { Write-Ok "$name is already being purged (started earlier)"; continue }
         Invoke-Removal "Purged $name" "Could not purge Foundry account $name" { az cognitiveservices account purge -l $e.region -g $e.aiRg -n $name --subscription $e.subscriptionId --only-show-errors } | Out-Null
     }
 }
