@@ -116,8 +116,8 @@ Copy-Item config/landing-zone.env.example config/landing-zone.env
 | 1 | [Prerequisites](docs/01-prerequisites.md) | Subscriptions, roles, tools, getting the code, signing in, your environment values |
 | 2 | [Configure](docs/02-configure.md) | The wizard, the YAML file section by section, ready-made examples |
 | 3 | [Prepare Azure and pre-check](docs/03-precheck.md) | Resource providers and tools; what is validated before deploying; firewall rules for an existing hub |
-| 4 | [Deploy](docs/04-deploy.md) | Layers, timing, partial runs, re-runs |
-| 5 | [Test and report](docs/05-test-and-report.md) | The 18 smoke tests, the evidence report (text, HTML, PDF), jumpbox and prompt agent tests |
+| 4 | [Deploy](docs/04-deploy.md) | Layers, timing, deploying one layer at a time, re-runs |
+| 5 | [Test and report](docs/05-test-and-report.md) | The 23 smoke tests, the evidence report (text, HTML, PDF), calling aliases, jumpbox and prompt agent tests |
 | 6 | [Monitor](docs/06-monitor.md) | The Azure Monitor dashboard (Foundry, AI Gateway, firewall), workbooks, alerts and what to do when one fires, useful queries |
 | 7 | [Operate](docs/07-operate.md) | Onboarding app teams, changing limits and models, adding environments |
 | 8 | [Delete](docs/08-delete.md) | Removing one environment or everything, safely |

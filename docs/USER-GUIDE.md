@@ -50,26 +50,26 @@ first time; afterwards, use the contents below to jump to the chapter you need.
 
 | Chapter | What you'll learn | Read it when |
 |---|---|---|
-| 19. Monitor | The dashboard tile by tile, workbooks, alerts, queries | *In progress* |
-| 20. Agents | The three agent types: deploy, chat, remove | *In progress* |
-| 21. Operate | Onboarding app teams, changing models and limits, adding an environment | *In progress* |
+| [19. Monitor](#c19) | The dashboard tile by tile, workbooks, alerts, queries | Daily, and when an alert fires |
+| [20. Agents](#c20) | The three agent types: deploy, chat, remove | To try agents on the landing zone |
+| [21. Operate](#c21) | Onboarding app teams, changing models and limits, adding an environment | For every change after the first deploy |
 
 ### Part 5: Remove
 
 | Chapter | What you'll learn | Read it when |
 |---|---|---|
-| 22. Delete | What's removed, in what order, how long it takes, and why nothing is left | *In progress* |
+| [22. Delete](#c22) | What's removed, in what order, how long it takes, and why nothing is left | When you're done |
 
 ### Appendices
 
 | Appendix | Contents |
 |---|---|
-| A. Command reference | Every script and every option in one table *(in progress)* |
-| B. Troubleshooting | Every known error, its cause and its fix *(in progress)* |
-| C. Resource names | How every name is built from workload, environment and region *(in progress)* |
-| D. Known preview limits | What the preview features can't do yet *(in progress)* |
-| E. Costs | What costs money while idle, and what doesn't *(in progress)* |
-| F. Glossary | The terms used in this guide *(in progress)* |
+| [A. Command reference](#appendix-a) | Every script and every option in one table |
+| [B. Troubleshooting](#appendix-b) | Every known error, its cause and its fix |
+| [C. Resource names](#appendix-c) | How every name is built from workload, environment and region |
+| [D. Known preview limits](#appendix-d) | What the preview features can't do yet |
+| [E. Costs](#appendix-e) | What costs money while idle, and what doesn't |
+| [F. Glossary](#appendix-f) | The terms used in this guide |
 
 ## Part 1: Understand
 
@@ -945,7 +945,7 @@ The prompt agent path doesn't report it (Foundry returns the agent's model name)
 **Results:** every test run writes `Documents\ailz-agent-results\<agent>-<time>\results.md` and `results.json` on your
 machine: every call with its HTTP status, time, result, the model that answered and the answer.
 
-How each agent is deployed, chatted with and removed: chapter 20 (in progress). Full reference:
+How each agent is deployed, chatted with and removed: [chapter 20](#c20). Full reference:
 [Agents](10-agents.md).
 
 <a id="c18"></a>
@@ -965,8 +965,467 @@ Open *Azure portal › Dashboard › Browse all dashboards › AI Landing Zone -
 
 The AI Gateway tiles fill in **5-15 minutes** after the calls; the Foundry tiles **10-20 minutes** later.
 
----
+## Part 4: Use and operate
 
-*Parts 4 and 5 and the appendices are being written; their chapters are listed in the [contents](#contents).*
+<a id="c19"></a>
+### 19. Monitor
+
+Everything the landing zone emits goes to **one Log Analytics workspace** in `rg-<workload>-monitor-<region>`. The
+insights layer adds three things on top of it:
+
+| Part | For | Where |
+|---|---|---|
+| **Dashboard** *AI Landing Zone - Monitoring* | One page for Foundry, the AI Gateway and the firewall | Azure portal › **Dashboard** › **Browse all dashboards** |
+| **Workbooks** (3) | Drilling down, with a time range picker | Azure portal › **Monitor** › **Workbooks** |
+| **Alerts** (8) and **budgets** | Being told when something needs action | Email to `monitoring.alertEmails` |
+
+**Where the data comes from:**
+
+| Source | Goes to | Contains |
+|---|---|---|
+| AI Gateway (OpenTelemetry) | Application Insights `appi-<workload>-aigw-<region>`, tables `OTelSpans`, `OTelLogs` | Every call: caller identity, alias, outcome, the model that answered, retries, policies, MCP tool calls, latency |
+| Foundry models and agents accounts | Log Analytics (diagnostic settings) | Requests, tokens, errors, throttling, latency, estimated cost |
+| Azure Firewall | Log Analytics (`AZFWApplicationRule`, `AZFWNetworkRule`) | Allowed and denied connections |
+| Cosmos DB, AI Search, Storage, Key Vault | Log Analytics | Data plane logs and metrics |
+| Agents projects | Application Insights `appi-<workload>-<env>-<region>` | Agent run traces (Foundry portal › **Tracing**) |
+
+**The dashboard, row by row:**
+
+| Row | Tiles | Look for |
+|---|---|---|
+| Foundry models | Requests per environment; latency; usage and **estimated cost** per environment | Growth, cost, errors |
+| Foundry agents | Calls per environment; calls, errors and latency | Agent activity |
+| AI Gateway | Calls by outcome (200, 400, 401, 403, 429); calls per alias with rejections; top callers; MCP tool calls; **model that answered, per alias** | Who calls what, what's refused, failover, model router's choices |
+| Firewall | Allowed and denied; **denied from the AI Gateway subnet**; top denied destinations | The gateway subnet tile **should be empty**: a row means the gateway is missing a dependency |
+
+People who open it need **Reader** on the monitoring resource group and **Log Analytics Reader** on the workspace.
+Changes made in the portal are overwritten by the next deployment: change `infra/observability/dashboard.bicep`, then
+`Deploy-LandingZone.ps1 -Layer insights`.
+
+**The workbooks:**
+
+| Workbook | Use it to |
+|---|---|
+| *AI Landing Zone - AI Gateway* | Chargeback, finding noisy callers, checking limits work |
+| *AI Landing Zone - Foundry models* | Capacity planning; spotting throttling behind the gateway |
+| *AI Landing Zone - Network and firewall* | Catching blocked dependencies before users notice |
+
+**The alerts** (to the action group `ag-<workload>-<region>`):
+
+| Alert | Severity | Fires when | What to do |
+|---|---|---|---|
+| Firewall denied traffic from the AI Gateway subnet | 1 | Any denial in 15 minutes | Network workbook: find the destination and port, allow it in the firewall policy |
+| Foundry server errors (per environment) | 1 | More than 5 in 15 minutes | Check Azure status for Foundry in the region. `chat-<env>` fails over meanwhile |
+| Foundry throttling (per environment) | 2 | More than 20 responses with 429 in 15 minutes | Raise the primary model's `capacity`, or lower per-caller limits |
+| Foundry model availability below 99 % (per environment) | 2 | Over 15 minutes | Same as server errors |
+| Many AI Gateway calls rejected | 3 | More than 50 calls with 429 or 403 in 15 minutes | AI Gateway workbook › calls per caller: a caller may be looping |
+| Azure budget (per environment) | — | 80 % spent, or 100 % forecast | Foundry models workbook (cost) and AI Gateway workbook (top callers) |
+
+**Two useful queries** (Log Analytics):
+
+```kusto
+// AI Gateway: calls per alias, caller and outcome, last 24 hours
+OTelSpans
+| where TimeGenerated > ago(24h) and Kind == 'Server' and Name startswith 'POST /default/models'
+| extend Alias = tostring(Attributes['gen_ai.request.model']), Caller = tostring(Attributes['azure.ai_gateway.identity.claims.oid']), Outcome = tostring(Attributes['http.response.status_code'])
+| summarize Calls = count() by Alias, Caller, Outcome
+```
+
+```kusto
+// What the firewall blocked, last hour
+union AZFWNetworkRule, AZFWApplicationRule
+| where TimeGenerated > ago(1h) and Action == 'Deny'
+| summarize count() by SourceIp, Destination = coalesce(Fqdn, DestinationIp), DestinationPort
+```
+
+The AI Gateway data appears **5-15 minutes** after the calls; the Foundry data **10-20 minutes** later.
+
+Full reference: [Monitor](06-monitor.md).
+
+<a id="c20"></a>
+### 20. Agents
+
+Three optional agents you can run **on** the landing zone. Every model call they make goes through the AI Gateway, so
+its limits, content safety and telemetry apply. They're independent: try one, two or all three, in any order.
+
+```mermaid
+flowchart LR
+  subgraph H["1. Hosted agent"]
+    direction TB
+    H1["Browser<br/>(jumpbox)"] --> H2["Its web chat"] --> H3["Foundry project"] --> H4["Hosted agent<br/>(your code)"] --> H5["AI Gateway"]
+  end
+  subgraph C["2. Container App agent"]
+    direction TB
+    C1["Browser<br/>(jumpbox)"] --> C2["Web chat with<br/>its own agent"] --> C5["AI Gateway"]
+  end
+  subgraph P["3. Prompt agent"]
+    direction TB
+    P1["Lab menu<br/>(your machine)"] --> P2["Foundry project"] --> P3["Prompt agent<br/>(no code)"] --> P5["AI Gateway"]
+  end
+  H ~~~ C ~~~ P
+```
+
+| | 1. Foundry hosted agent | 2. Container App agent | 3. Prompt agent lab |
+|---|---|---|---|
+| **What it is** | Your agent code (Microsoft Agent Framework) in a container that **Foundry runs** (preview), with its own web chat | A **web chat with an agent inside** on Azure Container Apps; no Foundry agent | A Foundry **prompt agent** (instructions + model, no code) for one session, with a test menu |
+| **Tools** | Microsoft Learn through the gateway's `learn` tool server | Microsoft Learn through `learn` | — |
+| **Calls the gateway as** | The agent's own identity | The spoke's workload identity | The project's identity (its gateway connection) |
+| **Needs** (`features`) | `jumpbox`, `containerRegistry`, `containerAppsEnvironment` | `jumpbox`, `containerRegistry`, `containerAppsEnvironment` | `jumpbox`, `gatewayConnection` |
+| **Deploy** | `./scripts/agents/Deploy-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod` (~15 min) | `./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod` (~8 min) | `./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod` |
+| **Test** | `./scripts/agents/Test-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod` | `./scripts/agents/Test-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod` | Menu choice `6` (Run all), or `-Run 6` |
+| **Chat** | Its web chat in Edge on the jumpbox, or the Foundry portal | Its web chat in Edge on the jumpbox | Menu choice `4`, or the Foundry portal with `-KeepAgent` |
+| **Remove** | `./scripts/agents/Remove-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod` (agent and web chat) | `./scripts/agents/Remove-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod` | `Q` in the menu (deletes the agent) |
+
+**Every option:**
+
+| Script | Option | What it does | Default |
+|---|---|---|---|
+| Deploy (both) | `-Alias chat-auto-prod` | The gateway alias the agent calls (model router picks per prompt) | `chat-<env>` |
+| | `-SkipBuild` | Reuses the current image: for settings changes, like `-Alias` | Builds |
+| | `-Name <name>` | Another agent or app name (lowercase, at most 32 characters) | `ailz-hosted-agent`, `ailz-chat-agent` |
+| | `-Yes` | Doesn't ask before opening the registry for the build | Asks |
+| `Deploy-HostedAgent` | `-NoChat` | Deploys the agent without its web chat | Web chat on |
+| | `-KeepVersions 3` | Keeps the newest N agent versions and images (`0` keeps all) | `3` |
+| | `-Cpu 0.5`, `1`, `2` | The container's size (memory 1, 2 or 4 GiB) | `1` |
+| `Deploy-ContainerAppAgent` | `-KeepImages 3` | Keeps the newest N images (`0` keeps all) | `3` |
+| Test (both) | `-Repeat 5` | Runs each test N times, for dashboard traffic | `1` |
+| | `-Name <name>` | Tests another agent or app | As deployed |
+| `Test-ContainerAppAgent` | `-Url http://localhost:8000` | Tests another copy, for example a local one | The deployed app |
+| Remove (both) | `-KeepImages`, `-Name`, `-Yes` | Keeps the images; another name; doesn't ask | |
+| `Start-PromptAgentLab` | `-Run 1`/`2`/`3`/`5`/`6` | Runs that menu choice without the menu; exit code 1 if a test failed | Menu |
+| | `-Alias chat-auto-prod` | The alias the prompt agent uses | `chat-<env>` |
+| | `-BurstCount 50` | Requests in the traffic burst (at most 200) | `20` |
+| | `-KeepAgent` | Keeps the agent when you quit, to look at it in the Foundry portal | Deletes |
+| | `-RemoveAgent <name>` | Deletes an agent you kept earlier (`ailz-prompt-lab-<number>`) | |
+
+**How the scripts reach private resources.** The Foundry project and the web chats are private, and policies like
+*Deny-Public-Endpoints* forbid opening them. So when a script runs on your machine, it sends those calls **through the
+jumpbox** with Azure Run Command: an Azure API, with no Bastion, no sign-in and nothing to install there.
+
+```mermaid
+sequenceDiagram
+  participant L as Your machine
+  participant A as Azure (Run Command)
+  participant J as Jumpbox
+  participant F as Foundry project
+  L->>A: The calls + a short-lived token
+  A->>J: Runs the relay script
+  J->>F: The calls, on the private network
+  F-->>J: Answers
+  J-->>A: Results
+  A-->>L: Results (~30 s per 5 calls)
+```
+
+The script starts the jumpbox if it's off and stops it again afterwards. You see it as `..  via the jumpbox: 5 call(s)`.
+
+**Building images in the private registry.** Agents 1 and 2 build with `az acr build` (it runs in Azure: no Docker
+needed). The registry is private, so the script asks, opens it **only to Azure's build service of the region**, builds,
+and **always closes it again**, even on failure or Ctrl+C.
+
+**Removing.** Each remove script deletes the agent and everything deployed with it (the hosted agent's versions, sessions,
+web chat and gateway roles; the Container App and its image). The environment's shared resources (registry, Container
+Apps environment) stay until you delete the environment.
+
+> **Presenting this:** the Container App agent on `chat-auto-<env>` shows the most in one screen: each answer cites
+> Microsoft Learn and shows the alias, the model that answered and the time, for example
+> `chat-auto-prod · gpt-5-nano-2025-08-07 · 2728 ms`.
+
+Full reference: [Agents](10-agents.md).
+
+<a id="c21"></a>
+### 21. Operate
+
+Every change follows the same loop:
+
+```mermaid
+flowchart LR
+  E["Edit<br/>landing-zone.yaml"] --> K["Pre-check"] --> W["Deploy -WhatIf<br/>(the layer)"] --> D["Deploy<br/>(the layer)"] --> T["Smoke test"]
+```
+
+**Common changes:**
+
+| I want to… | Change in the configuration | Then deploy |
+|---|---|---|
+| Give an app team access | Add `{ objectId: <group>, type: Group }` to `environments.<env>.access.runtimePrincipals` | `-Layer environments -Environment <env>` |
+| Change limits or budgets | `environments.<env>.governance` (per environment) or `aiGateway.baseline` (gateway-wide) | `-Layer environments -Environment <env>`, or `-Layer platform,postdeploy` |
+| Add model capacity | `environments.<env>.foundry.models.<model>.capacity` | Pre-check (quota), then `-Layer environments -Environment <env>` |
+| Change the model behind `chat` | `environments.<env>.foundry.models.primary` | The same. Apps keep calling the same alias |
+| Turn on `chat-auto`, or change its objective | `features.autoModelSelection: true`, `autoModelSelectionSettings.objective` | `-Layer environments -Environment <env>` |
+| Add an MCP tool server | `aiGateway.mcpServers` | `-Layer platform` |
+| Add an environment | `environments.<env>.enabled: true`, filled in, with its own spoke range | Pre-check, then `-Layer environments -Environment <env>`, then `-Layer insights,postdeploy`. With a new hub, also `-Layer connectivity` |
+| Remove an environment | — | `./scripts/Remove-LandingZone.ps1 -Config config/landing-zone.yaml -Environment <env>`, then `enabled: false` |
+| Restrict the gateway to known addresses | `aiGateway.baseline.allowedClientCidrs`, **including the hub firewall's public IP** (agents reach the gateway through it) | `-Layer platform,postdeploy` |
+
+**Onboarding an app team.** Add their Entra group to `access.runtimePrincipals`, deploy, then give them:
+
+| They need | Value |
+|---|---|
+| Base URL (OpenAI-compatible SDK) | `https://<gateway-host>/default/models/openai/v1`: the environment deployment's output `AI_GATEWAY_MODELS_ENDPOINT` |
+| Authentication | A Microsoft Entra token for `https://ai.gateway.azure.com/.default` (managed identity in Azure, `az login` locally). No keys |
+| Model | The alias: `chat-<env>`, `chat-auto-<env>` or `embeddings-<env>` |
+| MCP tools | `https://<gateway-host>/default/toolservers/<name>/mcp`, the same token |
+| Prompt agents | Foundry portal (from the jumpbox), their environment's project, model `<gateway>-model-gateway/chat-<env>` |
+| Their usage | The AI Gateway workbook, filtered by their identity |
+
+**Routine checks:**
+
+| How often | Check |
+|---|---|
+| After every change | The smoke tests |
+| Weekly | AI Gateway workbook: top callers, 429 and 403 trends, failovers |
+| Monthly | Budgets per environment; model quota headroom |
+| When an alert fires | The alert table in [chapter 19](#c19) |
+
+Full reference: [Operate](07-operate.md).
+
+## Part 5: Remove
+
+<a id="c22"></a>
+### 22. Delete
+
+`Remove-LandingZone.ps1` deletes **only what the configuration created**, and leaves nothing behind: Foundry accounts
+and Key Vaults are purged (not just soft-deleted), so every name can be used again at once.
+
+**Step 1.** Preview: lists everything it would remove, deletes nothing:
+
+```powershell
+./scripts/Remove-LandingZone.ps1 -Config config/landing-zone.yaml -All -WhatIf
+```
+
+**Step 2.** Delete. It shows the same list and asks you to confirm:
+
+| To remove | Command |
+|---|---|
+| Everything | `./scripts/Remove-LandingZone.ps1 -Config config/landing-zone.yaml -All` |
+| One environment (the hub and a shared gateway stay) | `./scripts/Remove-LandingZone.ps1 -Config config/landing-zone.yaml -Environment dev` |
+
+| Option | What it does |
+|---|---|
+| `-All` | All environments, then the shared gateway, a new hub and monitoring |
+| `-Environment dev,test` | Only those environments |
+| `-WhatIf` | Lists, deletes nothing |
+| `-Force` | Doesn't ask (automation) |
+
+**The order, and why:**
+
+```mermaid
+flowchart TB
+  subgraph R1[" "]
+    direction LR
+    S1["1. Links outside its groups<br/>peering, DNS links, aliases,<br/>budget"] --> S2["2. AI and ops<br/>resource groups;<br/>the gateway"] --> S3["3. Purge Foundry;<br/>wait for the subnets<br/>to be released"]
+  end
+  subgraph R2[" "]
+    direction LR
+    S4["4. Network groups;<br/>with -All, the hub<br/>and monitoring"] --> S5["5. Purge Key Vaults;<br/>Azure-created groups;<br/>deployment records"]
+  end
+  R1 --> R2
+```
+
+| Step | Removes | Why this order |
+|---|---|---|
+| 1 | Hub peering and DNS zone links of each spoke; on a shared gateway, the environment's aliases and model provider; its budget | They're outside the landing zone's own resource groups |
+| 2 | Each environment's `-ai` and `-ops` resource groups; with `-All`, the gateway's | Foundry, data, identities, gateway |
+| 3 | **Purges** the Foundry accounts, then waits until the agent and gateway subnets are released | Foundry Agent Service holds the agent subnet until its account is purged; the network can't be deleted before |
+| 4 | Each new spoke's network resource group; with `-All`, the hub and monitoring | Network last |
+| 5 | Purges soft-deleted Key Vaults; deletes the resource groups Azure created for the landing zone (`ME_*` for Container Apps, `ai_*_managed` for Application Insights); deletes the deployment records | Nothing left; names reusable |
+
+**What it never deletes:** anything your configuration marks as `existing` (your hub, firewall, DNS zones, spokes, Log
+Analytics workspace). For those it removes only what the landing zone added.
+
+**How long:** about 30 minutes, sometimes up to 45: purging Foundry and releasing the subnets take the longest (the
+script waits up to 90 minutes). Keep the computer awake: if it sleeps, the script says so and its timings include the
+sleep.
+
+**Key Vault purge protection.** With `features.keyVaultPurgeProtection: false` (the default, written explicitly by the
+wizard), the vault is purged with everything else. With `true`, Azure keeps the deleted vault for its retention period
+(7 days here) and **nobody** can purge it: its name stays reserved until then, so use a new workload name for the next
+landing zone. The pre-check warns about it.
+
+**If the script was interrupted**, run it again: it picks up what's left. To delete by hand, see
+[Delete](08-delete.md).
+
+## Appendices
+
+<a id="appendix-a"></a>
+### Appendix A. Command reference
+
+Every script takes `-Config config/landing-zone.yaml`.
+
+| Script | Options |
+|---|---|
+| `scripts/Initialize-Prerequisites.ps1` | `-Yes` (fix everything without asking), `-NonInteractive` (only report) |
+| `scripts/New-LandingZoneConfig.ps1` | `-Path` (where to write the file; default `config/landing-zone.yaml`) |
+| `scripts/Test-LandingZoneConfig.ps1` | `-SkipAzureChecks`, `-SkipCapacityTest`, `-NonInteractive` |
+| `scripts/Deploy-LandingZone.ps1` | `-WhatIf`, `-Layer monitoring,connectivity,platform,environments,insights,postdeploy`, `-Environment <names>` |
+| `scripts/Invoke-SmokeTest.ps1` | `-Environment`, `-ChatAlias`, `-ResultsDirectory`, `-NoReport`, `-DeploymentName` |
+| `scripts/Remove-LandingZone.ps1` | `-All`, `-Environment <names>`, `-WhatIf`, `-Force` |
+| `tests/private/Test-PrivateNetwork.ps1` (jumpbox) | `-Environment`, `-SpokePrefix`, `-DeploymentName`, `-SubscriptionId` |
+| `tests/private/Test-PromptAgent.ps1` (jumpbox) | `-Environment`, `-Alias`, `-AgentApiVersion`, `-DeploymentName`, `-SubscriptionId` |
+| `scripts/agents/Deploy-HostedAgent.ps1` | `-Environment`, `-Alias`, `-NoChat`, `-SkipBuild`, `-KeepVersions`, `-Cpu`, `-Name`, `-Tag`, `-ApiVersion`, `-Yes` |
+| `scripts/agents/Test-HostedAgent.ps1` | `-Environment`, `-Repeat`, `-Name`, `-ApiVersion` |
+| `scripts/agents/Remove-HostedAgent.ps1` | `-Environment`, `-KeepImages`, `-Name`, `-ApiVersion`, `-Yes` |
+| `scripts/agents/Deploy-ContainerAppAgent.ps1` | `-Environment`, `-Alias`, `-SkipBuild`, `-KeepImages`, `-Name`, `-Tag`, `-Yes` |
+| `scripts/agents/Test-ContainerAppAgent.ps1` | `-Environment`, `-Repeat`, `-Url`, `-Name` |
+| `scripts/agents/Remove-ContainerAppAgent.ps1` | `-Environment`, `-KeepImages`, `-Name`, `-Yes` |
+| `scripts/agents/Start-PromptAgentLab.ps1` | `-Environment`, `-Run`, `-Alias`, `-BurstCount`, `-KeepAgent`, `-RemoveAgent`, `-AgentApiVersion` |
+| `tools/guide/Build-UserGuide.ps1` | `-HtmlOnly`: rebuilds this guide's PDF |
+
+Every script with its expected output: [Runbook](runbook.md).
+
+<a id="appendix-b"></a>
+### Appendix B. Troubleshooting
+
+**Deploying:**
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `SkuNotAvailable` for the jumpbox | No capacity for that VM size in the region | Run the pre-check: it offers another size |
+| `InsufficientResourcesAvailable` on `srch-*` | No AI Search capacity in the region | Run the pre-check: it tests nearby regions and sets `data.searchLocation` |
+| `ServiceUnavailable` or "high demand" on `cosmos-*` | Cosmos DB takes no new accounts in the region | Run the pre-check: it sets `data.cosmosLocation` |
+| `InsufficientQuota` on a model deployment | Not enough quota | Lower `capacity` or request quota. Environments in one subscription and region share it |
+| A Key Vault name is already in use | A deleted vault with purge protection holds the name | Use a new workload name; set `keyVaultPurgeProtection: false` |
+| `RequestConflict` | Two changes on one resource at once | Temporary: the script retries once; otherwise run it again |
+| A role isn't active yet (403 during a deploy) | New role assignments take minutes | Temporary: the script retries; otherwise run it again |
+| The hub belongs to another landing zone | Another workload deployed the hub | Use its hub (`hub.mode: existing`) or another region |
+| `chat-auto` `ValidationError` on update | Failover settings aren't allowed on an automatic model selection alias | Use the current templates (`git pull`) |
+| What-if returns `InternalServerError` | What-if doesn't fully support the preview AI Gateway type | The script falls back to validation automatically |
+| Telemetry step times out | Application Insights hasn't created its endpoints yet | `-Layer postdeploy` again a few minutes later |
+| `SubscriptionNotRegisteredForFeature … AllowPrivateEndpoints` | Gateway inbound private endpoints need Microsoft's approval | Keep `aiGateway.inboundPrivateEndpoint: false` |
+
+**Testing and using:**
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `403` from the gateway on your own calls | Not in `runtimePrincipals`, another environment's alias, or a token older than the role | Check the alias and the access list; `az login` again |
+| `Unauthorized … missing Data.All scope` | Token for the wrong audience | Request `https://ai.gateway.azure.com/.default` |
+| Token limits never return 429 (cost limits work) | The firewall blocks the gateway's counters (TCP 6380) | Allow TCP 6380 to `AzureCloud` from the gateway subnet (rule `aigw-managed-redis`, in the templates) |
+| Governance tests skipped | `features.testAliases` is off | Turn it on, deploy the environment |
+| Jailbreak test *inconclusive* | The content filter let it through | Check the content filter on the models account |
+| `ModelRouterInputUnsupported` on `chat-auto` | Assistant tool-call messages without `content: null` | `git pull`, redeploy the agent with a build |
+| The Foundry portal doesn't load on the jumpbox | Its sites aren't allowed | The templates allow them (rule `jumpbox-portal-browsing`) |
+| Foundry project not listed in the portal | No Foundry User role yet | Add yourself to `runtimePrincipals`, deploy, wait 5-10 minutes |
+| Name checks fail in `Test-PrivateNetwork` | Run outside the network | Run it on the jumpbox |
+| Agent scripts: `The jumpbox relay returned no result` | Run Command failed (VM just started, or timeout) | Run again |
+| Agent test: 401 or 403 right after deploying | New roles not active yet | Wait 5 minutes |
+| Characters like `Ã` in agent answers | Older relay script | `git pull` |
+
+**Deleting:**
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| A network resource group won't delete; `snet-agent` has `legionservicelink` | The agents Foundry account was deleted but not purged | Run `Remove-LandingZone.ps1` again: it purges, then deletes |
+| The delete took hours | The computer slept | Keep it awake; the script reports sleep |
+
+**Where to look:**
+
+| Question | Where |
+|---|---|
+| Why did a deployment fail? | The script's explanation; or `az deployment operation sub list -n <deployment> --subscription <sub> --query "[?properties.provisioningState=='Failed'].properties.statusMessage"` |
+| What did the firewall block? | The Network and firewall workbook |
+| What did the gateway do with a call? | The AI Gateway workbook, or Application Insights › Transaction search |
+| Which parameters were deployed? | `.generated/<layer>.parameters.json` |
+
+Full reference: [Troubleshooting](troubleshooting.md).
+
+<a id="appendix-c"></a>
+### Appendix C. Resource names
+
+Every name is derived from the **workload** (`ailz5`), the **environment** (`prod`) and a **short region** code
+(`eus2`). Globally unique names add a 5-character **suffix**: a hash of the subscription, workload, environment and
+region, so it's the same on every run. Any name set to `auto` (or left out) uses these patterns; any other value is
+used as is.
+
+| Resource | Pattern | Example |
+|---|---|---|
+| Hub resource group, VNet | `rg-hub-<region>`, `vnet-hub-<region>` | `rg-hub-eus2` |
+| Firewall, Bastion | `afw-hub-<region>`, `bas-hub-<region>` | `afw-hub-eus2` |
+| AI Gateway (shared) and its group | `aigw-<workload>-<region>`, `rg-<workload>-aigw-<region>` | `aigw-ailz5-eus2` |
+| Monitoring group, workspace | `rg-<workload>-monitor-<region>`, `log-<workload>-<region>` | `log-ailz5-eus2` |
+| Gateway Application Insights, action group, dashboard | `appi-<workload>-aigw-<region>`, `ag-<workload>-<region>`, `dash-<workload>-<region>` | `ag-ailz5-eus2` |
+| Environment resource groups | `rg-<workload>-<env>-<region>-network`, `-ai`, `-ops` | `rg-ailz5-prod-eus2-ai` |
+| Spoke VNet | `vnet-<workload>-<env>-<region>` | `vnet-ailz5-prod-eus2` |
+| Foundry models account | `aif-<workload>-<env>-<region>-models-<suffix>` | `aif-ailz5-prod-eus2-models-7kq2d` |
+| Foundry agents account | `aif-<workload>-<env>-<region>-ai-agents-<suffix>` | `aif-ailz5-prod-eus2-ai-agents-7kq2d` |
+| Key Vault (≤ 24 characters) | `kv-<prefix without dashes><suffix>` | `kv-ailz5prodeus2ai7kq2d` |
+| Storage (≤ 24, no dashes) | `st<prefix>agt<suffix>` | `stailz5prodeus2aiagt7kq2d` |
+| Cosmos DB, AI Search | `cosmos-<prefix>-<suffix>`, `srch-<prefix>-<suffix>` | `srch-ailz5-prod-eus2-ai-7kq2d` |
+| Container registry | `cr<prefix><suffix>` | `crailz5prodeus2ai7kq2d` |
+| Container Apps environment | `cae-<workload>-<env>-<region>-ai` | `cae-ailz5-prod-eus2-ai` |
+| Jumpbox (≤ 15 characters) | `vm<workload><env><region>jb`, cut to 15 | `vmailz5prodeus2` |
+| Environment Application Insights | `appi-<workload>-<env>-<region>` | `appi-ailz5-prod-eus2` |
+| Deployments | `<workload>-<layer>`, `<workload>-env-<env>` | `ailz5-env-prod` |
+| Aliases (shared gateway) | `chat-<env>`, `chat-auto-<env>`, `embeddings-<env>`, `test-*-<env>` | `chat-auto-prod` |
+
+The `<prefix>` is the AI resource group's name without `rg-` (`ailz5-prod-eus2-ai`). Names are cut to each service's
+maximum length. This is why a **new workload name** gives a fresh set of names: nothing collides with a landing zone
+being deleted.
 
 <a id="appendix-d"></a>
+### Appendix D. Known preview limits
+
+| Feature | Limit | What the landing zone does |
+|---|---|---|
+| **AI Gateway** (`Microsoft.ApiManagement/aigateways`, preview) | What-if isn't fully supported | Falls back to validation |
+| | Only the `default` workspace | Environments are separated by aliases and alias-scoped roles |
+| | Inbound private endpoints need Microsoft's approval | The endpoint is public, Microsoft Entra tokens only; optional IP filter (`allowedClientCidrs`) |
+| | The `aigateway` Azure CLI extension is a preview | The prerequisites script installs it, checked by its SHA-256 |
+| **Automatic model selection** (`chat-auto`) | No failover settings on the alias | `chat-auto` has none; `chat-<env>` keeps failover |
+| | Assistant tool-call messages must carry `content: null` | The agents' code sends it |
+| | Model router decides: in our tests, **Balanced** picked `gpt-5-nano` for almost everything and **Quality** mostly `gpt-5-mini`; we never saw it pick `gpt-5` | The smoke tests report the model, they don't require a particular one |
+| **Foundry hosted agents** | Preview; the first call starts a session and can take a minute | The tests allow for it |
+| **Prompt agents** | Their model calls are streamed, so a content filter block returns HTTP 200 with the response `incomplete`, reason `content_filter`, not 400 | The tests and the lab treat that as blocked |
+| | Foundry reports the agent's model name, not the answering model | The dashboard's *model that answered* tile shows it |
+
+<a id="appendix-e"></a>
+### Appendix E. Costs
+
+The landing zone has a **fixed cost** while it exists, even with no traffic, and a **usage cost** per call. Check
+the [Azure pricing calculator](https://azure.microsoft.com/pricing/calculator/) for your region and prices: the table
+names what costs money, not exact amounts.
+
+| Resource | Default | Costs while idle? |
+|---|---|---|
+| Azure Firewall | `Basic` (per hour + per GB) | **Yes**: one of the largest fixed costs |
+| Azure Bastion | `Basic` (per hour) | **Yes** |
+| AI Search | `basic` per environment (per hour) | **Yes** |
+| Container registry | `Premium` (needed for private access, per day) | **Yes**, when `containerRegistry` is on |
+| Private endpoints | About 6-8 per environment (per hour + per GB) | **Yes**, small |
+| Jumpbox VM | `Standard_D2as_v6` with daily auto-shutdown at 19:00 | Only while it runs (its disk always) |
+| Cosmos DB, Storage, Key Vault | Per use and storage | Small |
+| Log Analytics, Application Insights | Per GB ingested | Little without traffic |
+| AI Gateway | Preview pricing | See its pricing page |
+| Container Apps environment | `Consumption` profile | Only while apps run |
+| Models | Per token (`GlobalStandard`, `DataZoneStandard`) | **No** |
+
+**To save money:** use one environment while trying it out; stop the jumpbox when you don't use it; delete the landing
+zone when you're done ([chapter 22](#c22)): it leaves nothing behind, and a fresh deploy takes about an hour. Per
+environment, `governance.monthlyBudget` sends emails at 80 % spent and 100 % forecast.
+
+<a id="appendix-f"></a>
+### Appendix F. Glossary
+
+| Term | Meaning |
+|---|---|
+| **AI Gateway** | Azure's managed gateway for AI traffic (`Microsoft.ApiManagement/aigateways`): authenticates, limits, filters and logs every model and tool call |
+| **Alias** | A name an app calls (`chat-prod`) instead of a model. The gateway maps it to models, with its own limits, roles and failover |
+| **Automatic model selection** | An alias setting (`chat-auto`) that lets model router pick a model per prompt, with an objective: Balanced, Quality or Cost |
+| **Model router** | The Foundry model that chooses which model answers a prompt |
+| **Failover** | When the primary model throttles or fails, the gateway sends the call to the backup deployment |
+| **Hub and spoke** | A network design: shared services (firewall, Bastion, DNS) in the hub; each environment in its own spoke VNet, peered to the hub |
+| **Private endpoint** | A private IP address in your VNet for an Azure service, so it's reached without the internet |
+| **Jumpbox** | A VM in the spoke, reached with Bastion, for what can only be done inside the network |
+| **Bastion** | Browser-based remote access to VMs, with no public IP on the VM |
+| **Foundry** | Microsoft Foundry: the models account (models) and the agents account (projects and agents) |
+| **Project** | A Foundry workspace for agents, with its own identity and connections |
+| **Hosted agent** | Your agent code in a container that Foundry runs (preview) |
+| **Prompt agent** | An agent defined by instructions and a model, with no code |
+| **MCP** | Model Context Protocol: how agents discover and call tools. The gateway publishes tool servers such as `learn` |
+| **Layer** | One part of the deployment, deployed as one Azure deployment (`<workload>-<layer>`) |
+| **Workload name** | The short name in every resource name (`ailz5`) |
+| **Runtime principals** | The users, groups and identities allowed to call an environment's aliases |
+| **What-if** | A preview of the changes a deployment would make |
+| **Soft delete, purge** | Deleted Foundry accounts and Key Vaults are kept for a while (soft delete); purging removes them for good and frees the name |
+| **Purge protection** | A Key Vault setting that forbids purging until the retention period ends. Off by default here |
+| **Smoke test** | A quick test that the deployed landing zone works as promised |
+| **Evidence** | The recorded requests and responses behind each test result |
+| **Relay** | How agent scripts reach private resources from your machine: Run Command on the jumpbox |
