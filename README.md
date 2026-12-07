@@ -10,6 +10,14 @@ Service, Zero Trust networking, rebuilt in plain Bicep) and the
 [AI Gateway labs](https://azure.github.io/aigateway/labs/quickstart/) (identity, private routing, content safety,
 token, request and cost limits, routing, failover, MCP governance, telemetry).
 
+## Start here: the user guide
+
+**[docs/USER-GUIDE.md](docs/USER-GUIDE.md)** is the complete end-to-end guide: the architecture, how a request flows,
+the design choices, then every stage in order (deploy, test, monitor, agents, operate, delete), with diagrams and the
+tests explained one by one. Also as a printable [PDF](docs/USER-GUIDE.pdf).
+
+The guides per stage below remain the detailed reference for each step.
+
 ## Your choices
 
 | Question | Options |

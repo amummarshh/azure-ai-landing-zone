@@ -25,3 +25,6 @@ config/*.env
 # Python
 __pycache__/
 *.pyc
+
+# The user guide preview (tools/guide/Build-UserGuide.ps1 -HtmlOnly)
+docs/USER-GUIDE.preview.html
