@@ -4,6 +4,8 @@ Bicep for a production-ready **Agent Landing Zone** with an **Azure AI Gateway**
 You describe your environment in **one YAML file** (or answer a **wizard**), and the scripts take you through every
 stage: prerequisites, configure, prepare and pre-check, deploy, test with a report, monitor, operate and delete.
 
+> **Disclaimer:** this code is provided **as is**, without warranty of any kind. Deploy and test it in a **test environment** first, and review it against your organization's security, compliance and cost requirements, before using it in production. You're responsible for the resources it deploys and their costs.
+
 Built from two Microsoft references:
 [Agent Landing Zone](https://azure.github.io/AI-Landing-Zones/agent-landing-zone/deploy-infra-only/) (Foundry, Agent
 Service, Zero Trust networking, rebuilt in plain Bicep) and the

@@ -4,6 +4,8 @@ The complete guide to the Azure AI Landing Zone in this repository: what it is, 
 step by step, how to test every part of it, how to run agents on it, and how to remove it. Read it top to bottom the
 first time; afterwards, use the contents below to jump to the chapter you need.
 
+> **Disclaimer:** this code is provided **as is**, without warranty of any kind. Deploy and test it in a **test environment** first, and review it against your organization's security, compliance and cost requirements, before using it in production. You're responsible for the resources it deploys and their costs.
+
 | | |
 |---|---|
 | **Who it's for** | Teams deploying the landing zone in their own Azure subscriptions, and colleagues presenting it. Notes marked **Presenting this** point out what's worth showing in a demo |
