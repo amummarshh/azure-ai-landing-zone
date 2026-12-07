@@ -217,6 +217,9 @@ foreach ($name in 'dev', 'test', 'prod') {
         containerRegistry        = AskYesNo '  Deploy a Container Registry?' $false
         containerAppsEnvironment = AskYesNo '  Deploy a Container Apps environment?' $false
         autoModelSelection       = AskYesNo '  Add the chat-auto alias: model router picks gpt-5-nano, gpt-5-mini or gpt-5 per prompt (AI Gateway preview)?' $false
+        # Written explicitly, off: deleting the landing zone then purges the Key Vault and leaves nothing behind.
+        # true would keep a deleted vault (and its name) for 7 days, and can never be turned off again.
+        keyVaultPurgeProtection  = $false
     }
     if ($e.features.autoModelSelection) {
         # The two extra chat models behind chat-auto, next to the primary (gpt-5-mini); all three are in model router's pool.

@@ -176,6 +176,11 @@ foreach ($e in $plan.environments) {
     foreach ($m in 'primary', 'failover', 'embeddings') {
         if (-not (Get-Value $e.models "$m.deploymentName")) { Add-Error "$p.foundry.models.$m is incomplete." }
     }
+    # Key Vault purge protection: off unless set to true.
+    $kvProtect = Get-Value $e.features 'keyVaultPurgeProtection' $null
+    if ($null -eq $kvProtect) { Write-Ok "$($e.name): Key Vault purge protection off (the default; set features.keyVaultPurgeProtection: false to write it explicitly)" }
+    elseif ([bool]$kvProtect) { Add-Warning "$p.features.keyVaultPurgeProtection is true: a deleted Key Vault keeps its name for 7 days, nobody can purge it earlier, and it can never be turned off again." }
+    else { Write-Ok "$($e.name): Key Vault purge protection off (deleting the landing zone purges the vault)" }
     # More chat models, and the chat-auto alias (automatic model selection, AI Gateway preview).
     $additional = @(@(Get-Value $e.models 'additional' @()) | Where-Object { $_ })
     $names = @(@('primary', 'failover', 'embeddings' | ForEach-Object { "$(Get-Value $e.models "$_.deploymentName")" }) + @($additional | ForEach-Object { "$($_.deploymentName)" }))
