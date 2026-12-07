@@ -24,8 +24,9 @@ $body = (ConvertFrom-Markdown -Path $md).Html
 $body = [regex]::Replace($body, '<pre><code class="language-mermaid">(.*?)</code></pre>', {
         param($m) "<div class=""mermaid"">$([System.Net.WebUtility]::HtmlDecode($m.Groups[1].Value))</div>"
     }, 'Singleline')
-# Links between chapters stay inside the PDF; links to other pages of the repository point at them.
-$body = $body -replace 'href="(?!https?:|#)([^"#]+\.md)', 'href="$1'
+# Links between chapters (#…) stay links inside the PDF. Links to other files of the repository become plain text:
+# Edge would print them as absolute file:/// links to this computer's folders (its user name and path).
+$body = [regex]::Replace($body, '<a href="(?!https?:|#)[^"]*">(.*?)</a>', '$1', 'Singleline')
 
 $page = @"
 <!doctype html>
