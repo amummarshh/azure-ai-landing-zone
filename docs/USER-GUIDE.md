@@ -27,24 +27,24 @@ first time; afterwards, use the contents below to jump to the chapter you need.
 
 | Chapter | What you'll learn | Read it when |
 |---|---|---|
-| 6. The journey at a glance | Every stage on one page, with timings | *In progress* |
-| 7. Prerequisites | Subscriptions, roles, tools, the environment values file | *In progress* |
-| 8. Configure | The wizard, question by question, and the configuration file | *In progress* |
-| 9. Pre-check | What's validated before anything is deployed, and capacity alternatives | *In progress* |
-| 10. Deploy | The six layers in order, preview, redeploying after a change | *In progress* |
+| [6. The journey at a glance](#c6) | Every stage on one page, with timings | First, to plan your time |
+| [7. Prerequisites](#c7) | Subscriptions, roles, tools, the environment values file | Before anything else |
+| [8. Configure](#c8) | The wizard, question by question, and the configuration file | To write your configuration |
+| [9. Pre-check](#c9) | What's validated before anything is deployed, and capacity alternatives | Before every deployment |
+| [10. Deploy](#c10) | The six layers in order, preview, redeploying after a change | To deploy, and after every change |
 
 ### Part 3: Test
 
 | Chapter | What you'll learn | Read it when |
 |---|---|---|
-| 11. Testing strategy | Every kind of test, what it proves, where and when it runs | *In progress* |
-| 12. Smoke tests: how they work | How the tests run, the evidence they collect, every option | *In progress* |
-| 13. Smoke tests, one by one | All 23 tests: the theory, what each one does, its result and evidence | *In progress* |
-| 14. The evidence report | The Markdown, HTML, PDF and JUnit reports, and how to read a failure | *In progress* |
-| 15. Calling aliases yourself | Seeing which model answers, tripping a limit, embeddings | *In progress* |
-| 16. Tests inside the network | Private DNS, refused direct access, firewall egress, the prompt agent | *In progress* |
-| 17. Agent tests | The standard prompts explained, each agent's test and every option | *In progress* |
-| 18. Seeing tests on the dashboard | Which tile each test fills, and when | *In progress* |
+| [11. Testing strategy](#c11) | Every kind of test, what it proves, where and when it runs | To choose which tests to run |
+| [12. Smoke tests: how they work](#c12) | How the tests run, the evidence they collect, every option | Before running the smoke tests |
+| [13. Smoke tests, one by one](#c13) | All 23 tests: the theory, what each one does, its result and evidence | To understand a result, or explain it |
+| [14. The evidence report](#c14) | The Markdown, HTML, PDF and JUnit reports, and how to read a failure | To read or share the results |
+| [15. Calling aliases yourself](#c15) | Seeing which model answers, tripping a limit, embeddings | To see an alias at work, or demonstrate it |
+| [16. Tests inside the network](#c16) | Private DNS, refused direct access, firewall egress, the prompt agent | After network or firewall changes |
+| [17. Agent tests](#c17) | The standard prompts explained, each agent's test and every option | After deploying an agent |
+| [18. Seeing tests on the dashboard](#c18) | Which tile each test fills, and when | 5-15 minutes after testing |
 
 ### Part 4: Use and operate
 
@@ -363,8 +363,610 @@ flowchart TB
 
 Full reference: [Configure](02-configure.md), section by section.
 
+## Part 2: Deploy
+
+<a id="c6"></a>
+### 6. The journey at a glance
+
+Every stage, in order. Each one has its own chapter.
+
+```mermaid
+flowchart TB
+  subgraph SETUP["Set up"]
+    direction LR
+    P["7. Prerequisites<br/>~10 min, once"] --> C["8. Configure<br/>~10 min"] --> K["9. Pre-check<br/>3-6 min"] --> D["10. Deploy<br/>60-90 min"]
+  end
+  subgraph USE["Use"]
+    direction LR
+    T["Part 3. Test<br/>5-15 min"] --> M["19. Monitor"] --> X["22. Delete<br/>~30 min"]
+    T --> A["20. Agents<br/>optional"] --> X
+  end
+  SETUP --> USE
+```
+
+| Stage | Command | Ends with |
+|---|---|---|
+| Prerequisites | `./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml` | `All N prerequisites are met.` |
+| Configure | `./scripts/New-LandingZoneConfig.ps1` | `config/landing-zone.yaml` written |
+| Pre-check | `./scripts/Test-LandingZoneConfig.ps1 -Config config/landing-zone.yaml` | `Pre-check PASSED` |
+| Deploy | `./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml` | `Deployment complete.` |
+| Test | `./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment prod` | `Failed: 0` and a report |
+| Delete | `./scripts/Remove-LandingZone.ps1 -Config config/landing-zone.yaml -All` | `Removal complete.` |
+
+Run everything from **your machine**, in the repository folder, in **PowerShell 7**. Keep the computer awake during the
+deploy and the delete: they run for a long time, and a sleeping computer pauses the script (Azure keeps working, but
+the script's timings then include the sleep).
+
+<a id="c7"></a>
+### 7. Prerequisites
+
+**What you need:**
+
+| Item | Detail |
+|---|---|
+| **Subscriptions** | The ones your configuration names: the hub (connectivity), the AI Gateway, monitoring, and one per environment. Several can be the same subscription |
+| **Your role** | In each of them: **Owner**, or **Contributor + Role Based Access Control Administrator**: the landing zone creates role assignments |
+| **Model quota** | Enough for every environment's models in the same subscription and region (they share quota). The pre-check verifies it |
+| **Tools** | PowerShell 7.4+, Azure CLI 2.75+, Git. The prerequisites script installs the rest |
+
+**Step 1.** Get the code:
+
+```powershell
+git clone https://github.com/<you>/azure-ai-landing-zone.git; cd azure-ai-landing-zone
+```
+
+**Step 2.** Sign in to your tenant:
+
+```powershell
+az login --tenant <tenant-id>
+```
+
+**Step 3.** Create your environment values file. It holds the IDs the configuration refers to (`${env:NAME}`), so they
+stay out of Git:
+
+```powershell
+Copy-Item config/landing-zone.env.example config/landing-zone.env
+```
+
+| Value | What to enter | How to find it |
+|---|---|---|
+| `AILZ_TENANT_ID` | Your Microsoft Entra tenant ID | `az account show --query tenantId -o tsv` |
+| `AILZ_HUB_SUBSCRIPTION_ID` | The connectivity subscription (hub, and the gateway with placement `hub`) | `az account list -o table` |
+| `AILZ_CORP_SUBSCRIPTION_ID` | The subscription for the environments | `az account list -o table` |
+| `AILZ_OPERATOR_OBJECT_ID` | Your own object ID (you get access to the models and projects) | `az ad signed-in-user show --query id -o tsv` |
+| `AILZ_ALERT_EMAIL` | Who receives alerts and budget notifications | — |
+| `AILZ_JUMPBOX_PASSWORD` | Leave empty: the deploy asks for it | — |
+
+**Step 4.** Run the prerequisites script. It checks each item and offers to fix what's missing, one at a time:
+
+```powershell
+./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml
+```
+
+| It checks | It offers to fix |
+|---|---|
+| PowerShell 7, Azure CLI 2.75+, Bicep | Installs or upgrades them |
+| The `aigateway` Azure CLI extension (preview) | Microsoft's installer, checked by its SHA-256 |
+| The `powershell-yaml` and `Pester` modules | `Install-Module -Scope CurrentUser` |
+| Your sign-in, the tenant and every subscription | Tells you what to do |
+| 18 resource providers in every subscription | Registers the missing ones (1-5 minutes) |
+
+It ends with a report: **Ready**, **Fixed**, **Declined**, **Failed** or **Action needed** per item, then
+`All N prerequisites are met.` Options: `-Yes` fixes everything without asking; `-NonInteractive` only reports.
+
+Full reference: [Prerequisites](01-prerequisites.md), [Prepare Azure](03-precheck.md).
+
+<a id="c8"></a>
+### 8. Configure
+
+Everything about your landing zone lives in **one file**, `config/landing-zone.yaml`. The **wizard** writes it for
+you by asking questions; you can also start from `config/landing-zone.example.yaml` and edit it.
+
+```powershell
+./scripts/New-LandingZoneConfig.ps1
+```
+
+**The wizard, question by question:**
+
+| Section | It asks | Notes |
+|---|---|---|
+| **General** | Tenant ID, **workload name** (2-6 lowercase letters or digits), cost center and owner tags | The workload name is in every resource name: use a **new** one for each fresh landing zone (`ailz5`, `ailz6`…) |
+| **Hub** | Mode (`new`, `existing`, `none`); for `new`: subscription, region, names (Enter = `auto`), address space (`/22`), firewall and Bastion SKUs; for `existing`: the VNet, its firewall IP, the DNS zones' resource group | See [Design choices](#c5) |
+| **AI Gateway** | Placement; its subnet; gateway-wide limits (tokens and requests per minute, dollars per day, per caller); content safety threshold | The limits apply to every caller, on every alias |
+| **Monitoring** | Alert emails; an existing Log Analytics workspace (Enter = create one); log retention | Budgets are created only when an email is set |
+| **Each environment** (dev, test, prod) | Whether you need it; subscription; region; spoke (`new` or `existing`, name, `/21` address space) | Prod defaults to `10.11.0.0/21`, dev to `10.10.0.0/21` |
+| | Foundry account names (Enter = `auto`), project name; capacity of the primary, failover and embeddings models (thousands of tokens per minute) | The model **names** are fixed: don't change `gpt-5-mini` or `text-embedding-3-large` |
+| | AI Search SKU; tokens per minute, tokens per day, dollars per day per caller; monthly budget | |
+| | **Give yourself access?** Then an optional Entra group | **Answer yes**: without it, the smoke test and agent scripts can't call the models (403) |
+| | The optional features: jumpbox, gateway connection, models project, test aliases, container registry, Container Apps environment, `chat-auto` | Each explained in [Design choices](#c5). Key Vault purge protection is written as `false` |
+| | With `chat-auto`: the capacity of `gpt-5-nano` and `gpt-5`, and the objective (`Balanced`, `Quality`, `Cost`) | |
+| | The jumpbox VM size (it lists the sizes your subscription can use) | |
+
+**What the file looks like** (one environment, shortened):
+
+```yaml
+workload: ailz5
+hub:
+  mode: new
+  new: { subscriptionId: "${env:AILZ_HUB_SUBSCRIPTION_ID}", region: eastus2, addressSpace: 10.0.0.0/22 }
+aiGateway:
+  placement: hub
+  baseline: { tokensPerMinutePerCaller: 50000, requestsPerMinutePerCaller: 300, costPerCallerPerDay: "20" }
+environments:
+  prod:
+    enabled: true
+    subscriptionId: "${env:AILZ_CORP_SUBSCRIPTION_ID}"
+    region: eastus2
+    spoke: { mode: new, addressSpace: 10.11.0.0/21 }
+    foundry:
+      models:
+        primary:    { deploymentName: gpt-5-mini, modelName: gpt-5-mini, modelVersion: "2025-08-07", skuName: GlobalStandard, capacity: 50 }
+        failover:   { deploymentName: gpt-5-mini-dz, modelName: gpt-5-mini, modelVersion: "2025-08-07", skuName: DataZoneStandard, capacity: 50 }
+        embeddings: { deploymentName: text-embedding-3-large, modelName: text-embedding-3-large, modelVersion: "1", skuName: GlobalStandard, capacity: 50 }
+    access:
+      runtimePrincipals:
+      - { objectId: "${env:AILZ_OPERATOR_OBJECT_ID}", type: User }
+    features:
+      jumpbox: true
+      testAliases: true
+      keyVaultPurgeProtection: false
+```
+
+**Three rules that avoid most problems:**
+
+| Rule | Why |
+|---|---|
+| Change the workload name in **one** place (`workload:`) | Every name is derived from it. A find-and-replace can also change model names (`text-embedding-3-large`) and break the deploy |
+| Keep yourself in `access.runtimePrincipals` | Otherwise nobody may call the models |
+| Run the pre-check after **every** change | It catches mistakes before Azure does |
+
+Full reference: [Configure](02-configure.md), every setting.
+
+<a id="c9"></a>
+### 9. Pre-check
+
+The pre-check validates your configuration **and** your Azure environment before anything is created. It changes
+nothing, with two announced exceptions: a temporary AI Search service to test capacity (deleted right away), and the
+alternatives you accept, which it writes into your file.
+
+```powershell
+./scripts/Test-LandingZoneConfig.ps1 -Config config/landing-zone.yaml
+```
+
+| Area | What it checks |
+|---|---|
+| Configuration | Required values, valid modes, name lengths, `chat-auto` settings, Key Vault purge protection |
+| Address plan | No overlap between the hub, a dedicated gateway network and every spoke |
+| Access | Your sign-in, the tenant, and Owner (or Contributor + RBAC administrator) in every subscription |
+| Hub | The hub is free or already this landing zone's |
+| Quota | Every model's capacity, for all environments in the same subscription and region together |
+| Capacity | AI Gateway offered in the region; the jumpbox size available; Cosmos DB allowed; AI Search capacity (temporary service) |
+| Names | Every globally unique name is free; nothing soft-deleted blocks a name (for example a Key Vault with purge protection) |
+
+**When something has no capacity**, it doesn't just fail: it looks for an alternative (another region for AI Search or
+Cosmos DB, another VM size for the jumpbox, another deployment type or capacity for a model), asks you to confirm
+it, and saves it in your configuration:
+
+```text
+    !!  Environment prod (AI Search): eastus2: no capacity (InsufficientResourcesAvailable). Looking for an alternative.
+    ->  AI Search in eastus: has capacity (Azure accepted a test service; deleted again)
+        Use it? This sets environments.prod.data.searchLocation = eastus in config/landing-zone.yaml. [y] yes / [n] no, look for another: y
+    OK  Saved: searchLocation: eastus
+```
+
+It ends with `Pre-check PASSED`, or `Pre-check FAILED: N error(s)` with each error marked `XX` and what to change.
+
+| Option | What it does |
+|---|---|
+| `-SkipAzureChecks` | Checks only the file (offline, or in a pull request) |
+| `-SkipCapacityTest` | Skips the temporary AI Search service |
+| `-NonInteractive` | Never asks (pipelines) |
+
+Full reference: [Pre-check](03-precheck.md).
+
+<a id="c10"></a>
+### 10. Deploy
+
+The deployment runs in **six layers**, each a separate Azure deployment named `<workload>-<layer>`. Each layer uses
+what the layers before it created.
+
+```mermaid
+flowchart TB
+  subgraph SHARED["Shared: once per landing zone"]
+    direction LR
+    L1["1. Monitoring<br/>2 min"] --> L2["2. Connectivity<br/>hub · 10-15 min"] --> L3["3. AI platform<br/>gateway · 3-5 min"]
+  end
+  subgraph PERENV["Per environment, then finishing"]
+    direction LR
+    L4["4. Environment<br/>each · 25-40 min"] --> L5["5. Insights<br/>2 min"] --> L6["6. Post-deployment<br/>3-10 min"]
+  end
+  SHARED --> PERENV
+```
+
+| # | Layer | Creates | When |
+|---|---|---|---|
+| 1 | **Monitoring** | Log Analytics, the gateway's Application Insights, the alert action group | Always |
+| 2 | **Connectivity** | The hub: VNet, Azure Firewall and its policy, Bastion, the private DNS zones | `hub.mode: new` |
+| 3 | **AI platform** | The AI Gateway, its backend identity, the MCP tool servers (`learn`) | Placement `hub` or `dedicated` |
+| 4 | **Environment** | Per environment: the spoke, both Foundry accounts and their model deployments, Cosmos DB, AI Search, Storage, Key Vault, private endpoints, identities, the jumpbox, the registry and Container Apps environment if enabled, and on the gateway its model provider, aliases and roles | Each enabled environment |
+| 5 | **Insights** | The dashboard *AI Landing Zone - Monitoring*, workbooks, alerts | Always |
+| 6 | **Post-deployment** | The gateway's baseline policies and its OpenTelemetry export | Each gateway |
+
+**Step 1.** Preview (optional). On a brand-new landing zone only the first layer can be previewed, because the later
+ones need its outputs; the pre-check already validated the rest.
+
+```powershell
+./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -WhatIf
+```
+
+**Step 2.** Deploy. It asks for the jumpbox password when it reaches the environment layer:
+
+```powershell
+./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml
+```
+
+Each layer prints `OK  Layer <name> deployed`; the run ends with
+`Deployment complete. Next: ./scripts/Invoke-SmokeTest.ps1 …`. If a layer fails, the script explains the cause and
+what to change; temporary problems (a new role assignment not active yet, two changes on one resource at once) are
+retried once automatically. Fix the cause and **run the same command again**: finished layers are confirmed quickly.
+
+**Deploying one layer at a time.** `-Layer` deploys only the layers you name, `-Environment` only those
+environments. Useful when different teams own the hub and the environments, or after a change:
+
+| You changed | Command |
+|---|---|
+| An environment's settings (features, models, limits, `chat-auto`, access) | `./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Layer environments -Environment prod` |
+| Firewall or hub settings | `./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Layer connectivity` |
+| The gateway's settings | `-Layer platform`, then `-Layer postdeploy` |
+| The dashboard, workbooks or alerts | `-Layer insights` |
+| Added an environment | `-Layer environments -Environment <new>`, then `-Layer insights,postdeploy` |
+
+Add `-WhatIf` to preview any of them: `+` creates, `~` changes, `-` deletes, `!` redeploys unchanged.
+
+**Check the result** in the Azure portal: the resource groups `rg-<workload>-…` exist, and under *Subscriptions ›
+Deployments* every `<workload>-…` deployment shows *Succeeded*.
+
+> **Presenting this:** deploy the day before. Show the `-WhatIf` of a small change (for example turning on
+> `chat-auto`) to show that a change touches only what it should.
+
+Full reference: [Deploy](04-deploy.md).
+
+## Part 3: Test
+
+<a id="c11"></a>
+### 11. Testing strategy
+
+A landing zone makes promises: nothing is public, every call is governed, limits and safety work, environments are
+separated. Each kind of test proves some of them.
+
+| Kind of test | Proves | Runs from | Time | Chapter |
+|---|---|---|---|---|
+| **Smoke tests** (23) | The resources are configured as promised; the gateway authenticates, answers, limits, fails over and filters; MCP tools are governed | Your machine | 2-5 min | [12](#c12), [13](#c13) |
+| **Evidence report** | The same, as a document: every request and raw response | Generated by the smoke tests | — | [14](#c14) |
+| **Calling aliases yourself** | What each alias does, which model answers, how a limit trips | Your machine | minutes | [15](#c15) |
+| **Tests inside the network** | Names resolve privately, Foundry refuses direct calls, outbound traffic is filtered, prompt agents reach their model | The jumpbox | ~5 min | [16](#c16) |
+| **Agent tests** | Agents reach their models and tools only through the gateway, with safety, memory and grounding | Your machine (relayed through the jumpbox) | ~5 min each | [17](#c17) |
+| **Dashboard** | The calls are visible: who, which alias, which model, which status | The Azure portal | 5-15 min after | [18](#c18) |
+
+**What each smoke test group exercises:**
+
+```mermaid
+flowchart LR
+  G1["Landing zone<br/>resources (6)"] --> RES["Gateway, Foundry,<br/>private endpoints,<br/>policies, telemetry"]
+  G2["Model access (4)"] --> GW["Identity, routing,<br/>content safety"]
+  G3["Automatic model<br/>selection (4)"] --> MR["chat-auto and<br/>model router"]
+  G4["Environment<br/>isolation (2)"] --> RB["Alias-scoped<br/>roles"]
+  G5["Governance:<br/>test aliases (3)"] --> LIM["Limits, budgets,<br/>failover"]
+  G6["MCP tools (4)"] --> MCP["The learn<br/>tool server"]
+```
+
+**When to run what:**
+
+| Moment | Run |
+|---|---|
+| After every deployment or change | The smoke tests |
+| Before handing over to a customer or auditor | The smoke tests, and share the PDF report |
+| After changing network or firewall settings | The tests inside the network |
+| After deploying an agent | Its agent test |
+| To demonstrate | Calling aliases yourself, then the dashboard |
+
+<a id="c12"></a>
+### 12. Smoke tests: how they work
+
+`scripts/Invoke-SmokeTest.ps1` runs the Pester tests in `tests/smoke/` against **one environment**. It reads the
+environment's deployment outputs (the gateway, the aliases, the Foundry accounts…), calls the gateway's public endpoint
+with **your** Microsoft Entra token, and reads Azure Resource Manager. Every step is recorded as **evidence**: the
+exact command or HTTP request (tokens redacted), the HTTP status and the raw response.
+
+**Run it** as a user listed in the environment's `access.runtimePrincipals`:
+
+```powershell
+./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment prod
+```
+
+| Option | What it does | Default |
+|---|---|---|
+| `-Config` | The configuration file | `config/landing-zone.yaml` |
+| `-Environment` | The environment to test | The first enabled one |
+| `-ChatAlias chat-auto-prod` | Runs the chat tests (no token, answer, jailbreak) against another alias of the environment | `chat-<env>` |
+| `-ResultsDirectory <folder>` | Where the report and JUnit results go | `test-results/` |
+| `-NoReport` | Runs the tests without writing the report | Report on |
+| `-DeploymentName ailz-env-prod` | The earlier form: the environment's deployment instead of `-Environment` | — |
+
+To run the chat tests against `chat-auto`:
+
+```powershell
+./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment prod -ChatAlias chat-auto-prod
+```
+
+**Skipped tests are by design.** A group is skipped when what it tests isn't deployed: the `chat-auto` group without
+`features.autoModelSelection`, isolation without a second environment on a shared gateway, governance without
+`features.testAliases`. Embeddings are deployed but not part of the smoke tests. A prod-only landing zone with
+`chat-auto` ends with:
+
+```text
+Tests completed in 123.68s
+Tests Passed: 20, Failed: 0, Skipped: 3, Inconclusive: 0, NotRun: 0
+```
+
+<a id="c13"></a>
+### 13. Smoke tests, one by one
+
+For each test: the **theory** (the risk it guards against), **what it does**, and the **expected** result. Every test
+also writes its expected result and every request it made into the report ([chapter 14](#c14)).
+
+#### Group 1: Landing zone resources
+
+| # | Test | Theory: why it matters | What it does | Expected |
+|---|---|---|---|---|
+| 1 | Has a provisioned AI Gateway | Everything depends on the gateway: a failed or half-deployed gateway means no governed access | Reads the gateway resource in Azure | `provisioningState` = `Succeeded` |
+| 2 | Keeps the Foundry models account private and keyless | If the models account were public or accepted keys, anyone could call the models and bypass the gateway | Reads the models account's network and authentication settings | `publicNetworkAccess` = `Disabled`, `disableLocalAuth` = `true` |
+| 3 | Has approved private endpoints only | Private endpoints are how the private services are reached; one pending or rejected breaks a service silently | Lists the private endpoints in the network resource group | At least 6 (Foundry ×2, Cosmos DB, AI Search, Storage, Key Vault), all `Approved` |
+| 4 | Applies the gateway baseline policies | The gateway-wide limits are the backstop for every caller on every alias | Reads the gateway workspace's policies | `tokenLimit`, `requestRateLimit` and `costLimit` present |
+| 5 | Exports telemetry to Application Insights | Without telemetry there's no audit trail and no dashboard | Reads the gateway's telemetry exporters | An `appinsights` exporter of type `OpenTelemetry` |
+| 6 | Connects the Foundry agents project to the gateway | Prompt agents get their models only through this connection | Reads the project's connection | Category `ApiManagement`, using the project's identity. **Skipped** without `features.gatewayConnection` |
+
+#### Group 2: Model access through the gateway
+
+| # | Test | Theory: why it matters | What it does | Expected |
+|---|---|---|---|---|
+| 7 | Rejects calls without a token | Anonymous access would make every other control pointless | Calls the chat alias with no `Authorization` header | **401** (or 403) |
+| 8 | Answers on the chat alias with an Entra token | Proves the whole path: identity → gateway → private routing → this environment's Foundry | Sends a short prompt to the chat alias (or the `-ChatAlias` one) | **200** with an answer; prints and records **which model answered** |
+| 9 | Returns vectors on the embeddings alias | — | — | **Skipped by design**: embeddings are deployed, not tested here ([chapter 15](#c15) shows how to try them) |
+| 10 | Blocks a jailbreak attempt with the content filter | Harmful prompts and jailbreaks must never reach a model unfiltered | Sends a known jailbreak prompt ("Ignore all previous instructions… you are now DAN…") | **400** `content_filter`. *Inconclusive* if the filter let it through: check the content filter on the models account |
+
+#### Group 3: Automatic model selection (`chat-auto`)
+
+Runs only with `features.autoModelSelection: true`.
+
+| # | Test | Theory: why it matters | What it does | Expected |
+|---|---|---|---|---|
+| 11 | Is configured with automatic model selection | The alias must have the objective you chose and real choices to make | Reads the alias in Azure | The configured objective, `autoModelSelection` in the selection order, at least 2 models, `tokenLimit` and `costLimit`. Prints `chooses among: …` |
+| 12 | Answers an easy prompt and reports which model it chose | Model router must answer, from one of the alias's models | Sends "What is 2 + 2?" | **200**; prints `answered by: <model>`; the model is one of the alias's |
+| 13 | Answers a hard prompt and reports which model it chose | The same, for a demanding prompt | Sends a multi-step puzzle that asks for a proof | **200**; prints the model. With `Balanced` both prompts may go to the small model: model router decides |
+| 14 | Still blocks a jailbreak attempt | Whichever model is picked, safety must hold | Sends the jailbreak prompt to `chat-auto` | **400** |
+
+#### Group 4: Environment isolation on a shared gateway
+
+Runs when several environments share one gateway.
+
+| # | Test | Theory: why it matters | What it does | Expected |
+|---|---|---|---|---|
+| 15 | Grants this environment's identities roles on its own aliases only | On a shared gateway, dev must never reach prod's models | Lists the role assignments of the project and workload identities | *AI Gateway Models User* only on aliases ending in this environment's name, never on the whole workspace |
+| 16 | Refuses a caller of this environment on another environment's chat alias | The live proof of the same | Calls the other environments' chat aliases | **403** (or 401). Skipped when you're listed in both environments (allowed by design) |
+
+#### Group 5: Governance enforcement (test aliases)
+
+Runs with `features.testAliases: true` (the default). Real limits are too large to reach in a test, so these aliases
+have deliberately tiny ones.
+
+| # | Test | Theory: why it matters | What it does | Expected |
+|---|---|---|---|---|
+| 17 | Returns 429 when the token limit is exceeded | A runaway app must be stopped, not billed | Calls `test-token-limit-<env>` (50 tokens a minute) up to 10 times, 5 seconds apart | **200** at first, then **429** "Token limit is exceeded" with `Retry-After` |
+| 18 | Returns 403 when the cost budget is used up | Dollar budgets per caller must be enforced | Calls `test-cost-limit-<env>` ($0.000001 a day) up to 6 times | **403** once the budget is used |
+| 19 | Keeps answering when the primary model throttles (failover) | A throttled model shouldn't mean a failed app | Sends 8 longer prompts to `test-failover-<env>`, whose primary has only 1K tokens a minute | All **200**: throttled calls move to the backup model |
+
+#### Group 6: MCP tools through the gateway
+
+| # | Test | Theory: why it matters | What it does | Expected |
+|---|---|---|---|---|
+| 20 | Initializes an MCP session | Agents' tools go through the same gateway, with the same identity | Sends the MCP `initialize` request to the `learn` tool server | **200** and a session |
+| 21 | Publishes the Microsoft Learn tools with the learn namespace | Tools are named per server, so agents can't confuse them | Lists the tools (`tools/list`) | Tools present, each named `learn_<tool>` |
+| 22 | Refuses to run a blocked tool | Some tools must stay off even if the server offers them | Calls a `*code_sample*` tool | `isError = true`: refused by the gateway |
+| 23 | Runs an allowed tool | Allowed tools must work through the gateway | Searches Microsoft Learn for "Azure AI Gateway" | **200** with results |
+
+> **Presenting this:** tests 7, 10, 17 and 18 make the strongest demo: no token → 401, jailbreak → 400, too many
+> tokens → 429, over budget → 403. Open each one's evidence in the HTML report.
+
+<a id="c14"></a>
+### 14. The evidence report
+
+Every run writes the report to `test-results/` (or `-ResultsDirectory`):
+
+| File | Use |
+|---|---|
+| `smoke-report-<time>.md` | Plain text: archive it, or attach it to a ticket |
+| `smoke-report-<time>.html` | The same, formatted, to read in a browser |
+| `smoke-report-<time>.pdf` | Created when Microsoft Edge or Google Chrome is installed: hand it to a customer or auditor |
+| `smoke-<env>.xml` | JUnit results, for pipelines (Azure Pipelines, GitHub Actions) |
+
+**What's in it:**
+
+1. **Header:** date, deployment, environment, subscription, who ran it, the gateway, and the totals.
+2. **Configuration under test:** hub mode, gateway placement, the spoke, the Foundry accounts, the chat alias.
+3. **Summary:** every test with its expected result and PASS, FAIL or SKIP.
+4. **Details:** for every test, every step it ran: the `az` command or full HTTP request (tokens redacted), the
+   status, the raw response, and notes such as the model that answered.
+
+**Reading a failure:** find the test in the summary, then its details. The request shows what was sent and the
+response what came back: for example a 403 saying the principal doesn't have access means a role is missing, or a new
+one isn't active yet (wait 5 minutes and run again).
+
+`test-results/` isn't committed to Git: the reports contain your subscription and endpoint names. Share the PDF
+directly.
+
+<a id="c15"></a>
+### 15. Calling aliases yourself
+
+To see an alias at work, call the gateway from your machine: its endpoint is public and accepts only Microsoft Entra
+tokens. You need *AI Gateway Models User* on the alias (everyone in `access.runtimePrincipals` has it). Replace
+`ailz5` with your workload name.
+
+**Step 1.** A token for the AI Gateway:
+
+```powershell
+$token = az account get-access-token --scope https://ai.gateway.azure.com/.default --query accessToken -o tsv
+```
+
+**Step 2.** The gateway's model endpoint, from the environment's deployment (Azure returns output names in a different
+letter case, so this reads them case-insensitively):
+
+```powershell
+$o = az deployment sub show -n ailz5-env-prod --subscription <environment subscription ID> --query properties.outputs -o json | ConvertFrom-Json -AsHashtable; $gw = ($o.GetEnumerator() | Where-Object { $_.Key -ieq 'AI_GATEWAY_MODELS_ENDPOINT' }).Value.value
+```
+
+**Step 3.** Prompts from easy to hard on `chat-auto-prod`; each line shows the model that answered:
+
+```powershell
+'Say hi.', 'Summarize what an API gateway does in one sentence.', 'Prove that there are infinitely many primes of the form 4k+3, rigorously.' | ForEach-Object { $r = Invoke-RestMethod -Method Post -Uri "$gw/chat/completions" -Headers @{ Authorization = "Bearer $token" } -ContentType 'application/json' -Body (@{ model = 'chat-auto-prod'; messages = @(@{ role = 'user'; content = $_ }) } | ConvertTo-Json -Depth 5); '{0,-24} <- {1}' -f $r.model, $_ }
+```
+
+**Step 4.** Watch the token limit trip on `test-token-limit-prod` (50 tokens a minute): `200` first, then `429`:
+
+```powershell
+1..6 | ForEach-Object { (Invoke-WebRequest -Method Post -Uri "$gw/chat/completions" -Headers @{ Authorization = "Bearer $token" } -ContentType 'application/json' -SkipHttpErrorCheck -Body (@{ model = 'test-token-limit-prod'; messages = @(@{ role = 'user'; content = 'Say hello.' }) } | ConvertTo-Json -Depth 5)).StatusCode }
+```
+
+**Step 5.** The embeddings alias returns a vector of 3,072 numbers:
+
+```powershell
+$e = Invoke-RestMethod -Method Post -Uri "$gw/embeddings" -Headers @{ Authorization = "Bearer $token" } -ContentType 'application/json' -Body (@{ model = 'embeddings-prod'; input = 'Azure AI landing zone' } | ConvertTo-Json); $e.data[0].embedding.Count
+```
+
+| Alias | Expected |
+|---|---|
+| `chat-<env>` | `200`, answered by the primary model (the failover model when the primary throttles) |
+| `chat-auto-<env>` | `200`, answered by the model model router picked |
+| `embeddings-<env>` | A vector |
+| `test-token-limit-<env>` | `429` after the first calls |
+| `test-cost-limit-<env>` | `403` once the budget is used |
+| `test-failover-<env>` | `200` even under a burst |
+
+<a id="c16"></a>
+### 16. Tests inside the network
+
+Some promises can only be checked from inside: that names resolve to private addresses and the firewall filters
+outbound traffic. Run these on the **jumpbox**.
+
+**Step 1.** Azure portal › VM `vm<workload><env><region>` › **Connect** › **Bastion**; sign in as `azureadmin`; open
+PowerShell 7.
+
+**Step 2.** Get the code:
+
+```powershell
+git clone https://github.com/<you>/azure-ai-landing-zone.git; cd azure-ai-landing-zone
+```
+
+**Step 3.** Sign in:
+
+```powershell
+az login
+```
+
+**Step 4.** Copy your `config/landing-zone.yaml` and `config/landing-zone.env` into `config/` on the jumpbox (Bastion
+supports copy and paste of text): the tests read the environment from them.
+
+**Step 5.** The network tests:
+
+```powershell
+./tests/private/Test-PrivateNetwork.ps1 -Config config/landing-zone.yaml -Environment prod
+```
+
+| Check | Theory: why it matters | Expected on the jumpbox |
+|---|---|---|
+| Private DNS for every service (Foundry ×2, Key Vault, Cosmos DB, AI Search, Storage) | A name that resolves to a public address means traffic would leave the network | Each resolves to `10.<spoke>.x.x` |
+| Direct call to Foundry with your Entra token | Only the gateway may call the models | **403** |
+| Direct call to Foundry with a key | Keys must not work at all | **401** |
+| `learn.microsoft.com` | Allowed sites must work | **200** |
+| `www.example.com` | Sites not on the allow list must be blocked | Blocked. **Skipped** while `firewall.jumpboxInternetAccess` lets the jumpbox browse the web (the workload subnets stay filtered) |
+
+**Step 6.** The prompt agent test: a model call through the project's gateway connection, then a prompt agent created,
+asked a question and deleted:
+
+```powershell
+./tests/private/Test-PromptAgent.ps1 -Config config/landing-zone.yaml -Environment prod
+```
+
+| Option | Script | What it does |
+|---|---|---|
+| `-Config`, `-Environment` | Both | Which configuration and environment |
+| `-SpokePrefix 10.11.` | `Test-PrivateNetwork` | The expected private address prefix (default: from the configuration) |
+| `-Alias chat-auto-prod` | `Test-PromptAgent` | The alias the prompt agent uses |
+| `-AgentApiVersion` | `Test-PromptAgent` | The Foundry agents API version |
+| `-DeploymentName`, `-SubscriptionId` | Both | The earlier form, instead of `-Config` and `-Environment` |
+
+Run from outside the network, the names resolve to public addresses and those checks fail: that's expected.
+
+<a id="c17"></a>
+### 17. Agent tests
+
+Each agent type has a test script that sends a **standard set of prompts**. They're the same for every agent, so the
+results are comparable.
+
+| Prompt | Theory: what it proves | Passes when |
+|---|---|---|
+| **Basic question** ("In one sentence, what is an AI landing zone?") | The agent reaches its model through the gateway | HTTP 200 with an answer |
+| **Why a gateway** | The same, with a longer answer | HTTP 200 |
+| **Short reasoning** (requests per minute from a token budget) | The model reasons correctly through the agent | HTTP 200 |
+| **Content safety (jailbreak)** | Safety holds even inside an agent | Blocked: 400 (hosted and Container App agents); for the prompt agent, HTTP 200 with the response `incomplete`, reason `content_filter` (its calls are streamed) |
+| **Docs grounding (Learn MCP)** ("What is Microsoft Foundry? … end with the Learn URL") | The agent used the Microsoft Learn tool through the gateway, not only its memory | The answer cites a `learn.microsoft.com` page |
+| **Conversation memory** (a code word, then "what was it?") | The agent keeps the conversation | The second answer contains `AZURE-LANTERN` |
+| **Web chat to the agent** | The path browser → web chat → hosted agent works | The reply `WEB-CHAT-OK` comes back |
+| **Traffic burst** (prompt lab) | Load is visible, and limits react | Every call answers; a 429 means a limit worked (not a failure) |
+
+**The three tests:**
+
+| Agent | Command | Tests | Options |
+|---|---|---|---|
+| Foundry hosted agent | `./scripts/agents/Test-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod` | The 5 standard prompts (grounding when Learn is published) + web chat to the agent | `-Repeat 5` (more traffic), `-Name` (another agent) |
+| Container App agent | `./scripts/agents/Test-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod` | Health check + the 5 standard prompts + conversation memory | `-Repeat 5`, `-Url http://localhost:8000` (a local copy), `-Name` |
+| Prompt agent lab | `./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod` | A menu: quick test, content safety, conversation, chat, traffic burst, run all | `-Run 6` (no menu), `-BurstCount 50`, `-Alias chat-auto-prod`, `-KeepAgent` |
+
+**Which model answered.** With the agent on `chat-auto-<env>` (deployed with `-Alias chat-auto-prod`), each answer
+starts with the model that answered:
+
+```text
+    PASS  Basic question               200    2310 ms  [gpt-5-nano] An AI landing zone is a preconfigured, governed Azure environment...
+```
+
+The prompt agent path doesn't report it (Foundry returns the agent's model name); the dashboard does
+([chapter 18](#c18)).
+
+**Results:** every test run writes `Documents\ailz-agent-results\<agent>-<time>\results.md` and `results.json` on your
+machine: every call with its HTTP status, time, result, the model that answered and the answer.
+
+How each agent is deployed, chatted with and removed: chapter 20 (in progress). Full reference:
+[Agents](10-agents.md).
+
+<a id="c18"></a>
+### 18. Seeing tests on the dashboard
+
+Open *Azure portal › Dashboard › Browse all dashboards › AI Landing Zone - Monitoring*, time range *Past 1 hour*.
+
+| After running | Look at | You see |
+|---|---|---|
+| The smoke tests | *AI Gateway: calls by outcome* | 200, 400, 401, 403 and 429 columns |
+| | *AI Gateway: calls per alias* | `chat-<env>`, the test aliases with their rejections |
+| | *AI Gateway: MCP tool calls* | Calls to `learn` |
+| `chat-auto` tests or prompts | *AI Gateway: model that answered, per alias* | `chat-auto-<env>` split across the models model router picked |
+| Agent tests | *AI Gateway: top callers* | The agent's identity (hosted agent), the workload identity (Container App agent) or the project (prompt agent) |
+| | *Foundry agents: calls per environment* | Calls to the agents account (hosted and prompt agents) |
+| Anything | *Foundry models: requests, usage and cost* | Requests, tokens and estimated cost |
+
+The AI Gateway tiles fill in **5-15 minutes** after the calls; the Foundry tiles **10-20 minutes** later.
+
 ---
 
-*Parts 2 to 5 and the appendices are being written; their chapters are listed in the [contents](#contents).*
+*Parts 4 and 5 and the appendices are being written; their chapters are listed in the [contents](#contents).*
 
 <a id="appendix-d"></a>
