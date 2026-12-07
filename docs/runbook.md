@@ -635,32 +635,44 @@ On the jumpbox, in PowerShell 7:
 ```powershell
 git clone https://github.com/<owner>/azure-ai-landing-zone.git; cd azure-ai-landing-zone
 az login
-./tests/private/Test-PrivateNetwork.ps1 -DeploymentName ailz-env-dev -SubscriptionId <landing-zone-subscription-id>
+./tests/private/Test-PrivateNetwork.ps1 -Config config/landing-zone.yaml -Environment prod
 ```
 
-Expected output (one line per host; each resolves to a private endpoint in the dev spoke's `snet-pe`, `10.10.2.0/24`):
+The tests read your configuration, so copy `config/landing-zone.yaml` and `config/landing-zone.env` from your machine
+into the clone's `config/` folder on the jumpbox first (Bastion supports copy and paste of text).
+
+Expected output (one line per host; each resolves to a private endpoint in the spoke's `snet-pe`, for prod
+`10.11.2.0/24`):
 
 ```text
+Environment deployment ailz-env-prod, spoke addresses 10.11.*
+
 ==> Private DNS: every PaaS endpoint resolves into the spoke
-    OK  aif-ailz-dev-eus2-models-7kq2d.cognitiveservices.azure.com  -> 10.10.2.x
-    OK  aif-ailz-dev-eus2-ai-agents-7kq2d.cognitiveservices.azure.com  -> 10.10.2.x
-    OK  aif-ailz-dev-eus2-ai-agents-7kq2d.services.ai.azure.com  -> 10.10.2.x
-    OK  kv-ailzdeveus2ai7kq2d.vault.azure.net  -> 10.10.2.x
-    OK  cosmos-ailz-dev-eus2-ai-7kq2d.documents.azure.com  -> 10.10.2.x
-    OK  srch-ailz-dev-eus2-ai-7kq2d.search.windows.net  -> 10.10.2.x
-    OK  stailzdeveus2aiagt7kq2d.blob.core.windows.net  -> 10.10.2.x
+    OK  aif-ailz-prod-eus2-models-7kq2d.cognitiveservices.azure.com  -> 10.11.2.x
+    OK  aif-ailz-prod-eus2-ai-agents-7kq2d.cognitiveservices.azure.com  -> 10.11.2.x
+    OK  aif-ailz-prod-eus2-ai-agents-7kq2d.services.ai.azure.com  -> 10.11.2.x
+    OK  kv-ailzprodeus2ai7kq2d.vault.azure.net  -> 10.11.2.x
+    OK  cosmos-ailz-prod-eus2-ai-7kq2d.documents.azure.com  -> 10.11.2.x
+    OK  srch-ailz-prod-eus2-ai-7kq2d.search.windows.net  -> 10.11.2.x
+    OK  stailzprodeus2aiagt7kq2d.blob.core.windows.net  -> 10.11.2.x
 
 ==> Foundry refuses calls that bypass the gateway
-    OK  ...
+    OK  Direct call with your Entra token  -> 403 (only the gateway's identity has Foundry User)
+    OK  Direct call with an API key  -> 401 (key auth is disabled)
 
 ==> Egress goes through the firewall allow list
-    OK  ...
+    OK  learn.microsoft.com (allowed)  -> 200
+    --  www.example.com (not on the list): skipped. firewall.jumpboxInternetAccess lets the jumpbox browse the web; the workload subnets stay on the allow list
 
 All private network checks passed.
 ```
 
+With `firewall.jumpboxInternetAccess: false`, the last check runs instead: `OK  www.example.com (not on the list)  ->
+blocked by the firewall`. Run from outside the network, the names resolve to public addresses and those checks fail:
+that's expected.
+
 ```powershell
-./tests/private/Test-PromptAgent.ps1 -DeploymentName ailz-env-dev -SubscriptionId <landing-zone-subscription-id>
+./tests/private/Test-PromptAgent.ps1 -Config config/landing-zone.yaml -Environment prod
 ```
 
 ```text

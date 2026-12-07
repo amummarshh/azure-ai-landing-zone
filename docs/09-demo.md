@@ -257,8 +257,8 @@ Numbered as in the report:
 ```powershell
 git clone https://github.com/<you>/azure-ai-landing-zone.git; cd azure-ai-landing-zone
 az login
-./tests/private/Test-PrivateNetwork.ps1 -DeploymentName ailz-env-dev -SubscriptionId <landing-zone-subscription-id>   # private DNS, no direct Foundry access, firewall egress
-./tests/private/Test-PromptAgent.ps1   -DeploymentName ailz-env-dev -SubscriptionId <landing-zone-subscription-id>    # model call and a prompt agent through the gateway
+./tests/private/Test-PrivateNetwork.ps1 -Config config/landing-zone.yaml -Environment prod   # private DNS, no direct Foundry access, firewall egress
+./tests/private/Test-PromptAgent.ps1 -Config config/landing-zone.yaml -Environment prod    # model call and a prompt agent through the gateway
 ```
 
 ## If something goes wrong during the demo

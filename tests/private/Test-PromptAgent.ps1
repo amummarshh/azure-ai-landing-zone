@@ -9,15 +9,29 @@ Proves the agent path: Foundry project -> gateway connection -> AI Gateway -> Fo
   2. Prompt agent: creates an agent on <connection>/chat, asks it a question, then deletes it
 
 .EXAMPLE
-./tests/private/Test-PromptAgent.ps1 -DeploymentName ailz-env-dev -SubscriptionId <subscription-id>
+./tests/private/Test-PromptAgent.ps1 -Config config/landing-zone.yaml -Environment prod
+./tests/private/Test-PromptAgent.ps1 -Config config/landing-zone.yaml -Environment prod -Alias chat-auto-prod
 #>
 param(
-    [string]$DeploymentName = 'ailz-env-dev',
+    [string]$Config = "$PSScriptRoot/../../config/landing-zone.yaml",
+    [string]$Environment,
+    [string]$DeploymentName,   # instead of -Config/-Environment: the environment's deployment, for example ailz-env-prod
     [string]$SubscriptionId,
     [string]$Alias,
     [string]$AgentApiVersion = '2025-11-15-preview'
 )
 . "$PSScriptRoot/../../scripts/common.ps1"
+. "$PSScriptRoot/../../scripts/lib/Config.ps1"
+. "$PSScriptRoot/../../scripts/lib/Layers.ps1"
+# The environment's deployment and subscription come from the configuration (like every other script);
+# -DeploymentName and -SubscriptionId override them.
+if (-not $DeploymentName) {
+    $plan = Get-LandingZonePlan -Path $Config
+    $e = if ($Environment) { $plan.environments | Where-Object { $_.name -eq $Environment } | Select-Object -First 1 } else { $plan.environments | Select-Object -First 1 }
+    if (-not $e) { throw "Environment '$Environment' is not enabled in $Config." }
+    $DeploymentName = Get-DeploymentNameFor $plan "env-$($e.name)"
+    if (-not $SubscriptionId) { $SubscriptionId = $e.subscriptionId }
+}
 
 $o = Get-DeploymentOutputs -DeploymentName $DeploymentName -SubscriptionId $SubscriptionId
 $project = $o.FOUNDRY_PROJECT_ENDPOINT

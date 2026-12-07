@@ -192,18 +192,39 @@ $e = Invoke-RestMethod -Method Post -Uri "$gw/embeddings" -Headers @{ Authorizat
 
 ## Tests from inside the network (jumpbox)
 
-Connect to the jumpbox with Bastion (Azure portal › VM › **Connect** › **Bastion**), then:
+These prove what can only be seen from inside: that names resolve to private addresses and the firewall filters
+outbound traffic. Connect to the jumpbox with Bastion (Azure portal › VM › **Connect** › **Bastion**), open PowerShell 7,
+and follow these steps.
+
+**Step 1.** Get the code and sign in:
 
 ```powershell
 git clone https://github.com/<you>/azure-ai-landing-zone.git; cd azure-ai-landing-zone
+```
+
+```powershell
 az login
-./tests/private/Test-PrivateNetwork.ps1 -DeploymentName ailz-env-dev -SubscriptionId <sub>
-./tests/private/Test-PromptAgent.ps1   -DeploymentName ailz-env-dev -SubscriptionId <sub>
+```
+
+**Step 2.** Copy your `config/landing-zone.yaml` and `config/landing-zone.env` from your machine into `config/` on the
+jumpbox (Bastion supports copy and paste of text): the tests read the environment from them.
+
+**Step 3.** The network checks:
+
+```powershell
+./tests/private/Test-PrivateNetwork.ps1 -Config config/landing-zone.yaml -Environment prod
+```
+
+**Step 4.** A model call and a prompt agent through the project's gateway connection (`-Alias chat-auto-prod` to use
+automatic model selection):
+
+```powershell
+./tests/private/Test-PromptAgent.ps1 -Config config/landing-zone.yaml -Environment prod
 ```
 
 | Script | Checks |
 |---|---|
-| `Test-PrivateNetwork.ps1` | Every PaaS name resolves to a private IP in the spoke; Foundry refuses direct calls (Entra or key) that bypass the gateway; egress is filtered by the firewall |
+| `Test-PrivateNetwork.ps1` | Every PaaS name resolves to a private IP in the spoke; Foundry refuses direct calls (Entra or key) that bypass the gateway; egress is filtered by the firewall (the example.com check is skipped while `firewall.jumpboxInternetAccess` lets the jumpbox browse) |
 | `Test-PromptAgent.ps1` | A model call through the project's gateway connection, then a prompt agent created on the gateway model, asked a question, and deleted |
 
 ## Prompt agent in the Foundry portal
