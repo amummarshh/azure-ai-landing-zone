@@ -14,6 +14,7 @@ the Markdown and the PDF stay the same.
 param([switch]$HtmlOnly)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot/../..").Path
+. (Join-Path $root 'scripts/common.ps1')
 $md = Join-Path $root 'docs/USER-GUIDE.md'
 $pdf = Join-Path $root 'docs/USER-GUIDE.pdf'
 # The HTML sits next to the Markdown, so relative links to media/ resolve while Edge renders it.
@@ -69,8 +70,7 @@ $edge = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$en
 if (-not $edge) { throw 'Microsoft Edge not found: it draws the diagrams and prints the PDF.' }
 try {
     # virtual-time-budget lets mermaid.js finish drawing before Edge prints.
-    & $edge --headless=new --disable-gpu --no-pdf-header-footer --virtual-time-budget=30000 --print-to-pdf="$pdf" "file:///$($html.Replace('\', '/'))" 2>$null | Out-Null
-    Start-Sleep -Seconds 3
+    $printed = Invoke-HeadlessPrint -Browser $edge -Url "file:///$($html.Replace('\', '/'))" -Pdf $pdf -ExtraArguments '--virtual-time-budget=30000'
 } finally { Remove-Item $html -ErrorAction SilentlyContinue }
-if (-not (Test-Path $pdf)) { throw 'Edge did not write the PDF.' }
+if (-not $printed) { throw 'Edge did not write the PDF.' }
 Write-Host "Wrote $pdf ($([math]::Round((Get-Item $pdf).Length / 1KB)) KB)"

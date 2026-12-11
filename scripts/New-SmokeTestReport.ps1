@@ -17,6 +17,7 @@ param(
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/common.ps1"
 
 $stamp = (Get-Date).ToUniversalTime().ToString('yyyyMMdd-HHmmss')
 $base = Join-Path $OutputDirectory "smoke-report-$stamp"
@@ -161,9 +162,7 @@ $browsers = @(
 $pdf = $null
 if ($browsers) {
     $fileUri = ([uri](Resolve-Path "$base.html").Path).AbsoluteUri
-    & $browsers --headless=new --disable-gpu --no-pdf-header-footer "--print-to-pdf=$base.pdf" $fileUri 2>$null | Out-Null
-    Start-Sleep -Seconds 2
-    if (Test-Path "$base.pdf") { $pdf = "$base.pdf" }
+    if (Invoke-HeadlessPrint -Browser $browsers -Url $fileUri -Pdf "$base.pdf") { $pdf = "$base.pdf" }
 }
 
 [pscustomobject]@{

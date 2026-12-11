@@ -77,3 +77,40 @@ function Wait-Until {
     }
     throw "Timed out after $TimeoutSeconds seconds waiting for $Description"
 }
+
+function Invoke-HeadlessPrint {
+    <#
+    .SYNOPSIS
+    Prints a page to PDF with a headless Edge or Chrome, and returns $true when the PDF was written.
+    Headless Edge sometimes keeps running after it has written the PDF; waiting for it to exit (& msedge ... | Out-Null)
+    then hangs forever. So: print to a new temporary file, stop waiting once that file stops growing, stop the browser,
+    and move the file into place (an older PDF at the same path is replaced only by a complete new one).
+    .EXAMPLE
+    Invoke-HeadlessPrint -Browser $edge -Url $fileUri -Pdf "$base.pdf"
+    #>
+    param(
+        [Parameter(Mandatory)][string]$Browser,
+        [Parameter(Mandatory)][string]$Url,
+        [Parameter(Mandatory)][string]$Pdf,
+        [string[]]$ExtraArguments = @(),
+        [int]$TimeoutSeconds = 120
+    )
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) "ailz-print-$([guid]::NewGuid().ToString('N')).pdf"
+    # Start-Process joins the arguments with spaces, so quote the ones that can contain spaces.
+    $arguments = @('--headless=new', '--disable-gpu', '--no-pdf-header-footer') + $ExtraArguments + @("""--print-to-pdf=$tmp""", """$Url""")
+    $process = Start-Process -FilePath $Browser -ArgumentList ($arguments -join ' ') -PassThru
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    $lastSize = -1
+    while (-not $process.HasExited -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Seconds 1
+        if (Test-Path $tmp) {
+            $size = (Get-Item $tmp).Length
+            if ($size -gt 0 -and $size -eq $lastSize) { break }
+            $lastSize = $size
+        }
+    }
+    if (-not $process.HasExited) { try { $process.Kill($true) } catch { } }
+    if (-not (Test-Path $tmp) -or (Get-Item $tmp).Length -eq 0) { Remove-Item $tmp -ErrorAction SilentlyContinue; return $false }
+    Move-Item -Path $tmp -Destination $Pdf -Force
+    return $true
+}
