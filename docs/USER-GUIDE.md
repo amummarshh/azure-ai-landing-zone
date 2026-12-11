@@ -452,6 +452,7 @@ Copy-Item config/landing-zone.env.example config/landing-zone.env
 | The `powershell-yaml` and `Pester` modules | `Install-Module -Scope CurrentUser` |
 | Your sign-in, the tenant and every subscription | Tells you what to do |
 | 18 resource providers in every subscription | Registers the missing ones (1-5 minutes) |
+| With a new hub: the `Microsoft.Network/AllowBringYourOwnPublicIpAddress` feature in the connectivity subscription (the firewall and Bastion public IPs need it in some subscriptions) | Registers it and waits for `Registered` |
 
 It ends with a report: **Ready**, **Fixed**, **Declined**, **Failed** or **Action needed** per item, then
 `All N prerequisites are met.` Options: `-Yes` fixes everything without asking; `-NonInteractive` only reports.

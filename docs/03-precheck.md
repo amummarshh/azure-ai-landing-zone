@@ -38,11 +38,34 @@ Installed 'aigateway' 1.0.0b34 successfully.
 | Azure sign-in | Signed in, to the tenant in the configuration | `az login --tenant <tenant>` (a browser opens) |
 | Subscriptions | Every subscription in the configuration is visible to you | You ask for access |
 | Resource providers | 18 providers registered in **every subscription the configuration names** | Registers the missing ones and waits for Azure (1-5 min). If you lack the permission or a policy blocks it, it says so |
+| Public IP feature (new hub only) | `Microsoft.Network/AllowBringYourOwnPublicIpAddress` registered in the **connectivity subscription**. Some subscriptions refuse the firewall and Bastion public IPs without it (`SubscriptionNotRegisteredForFeature`) | Registers it, waits until Azure reports `Registered`, then registers `Microsoft.Network` again to apply it |
 
 The providers: `Microsoft.ApiManagement`, `Microsoft.CognitiveServices`, `Microsoft.App`, `Microsoft.DocumentDB`,
 `Microsoft.Search`, `Microsoft.Storage`, `Microsoft.KeyVault`, `Microsoft.ContainerRegistry`, `Microsoft.Network`,
 `Microsoft.Compute`, `Microsoft.DevTestLab`, `Microsoft.OperationalInsights`, `Microsoft.Insights`, `Microsoft.Monitor`,
 `Microsoft.AlertsManagement`, `Microsoft.ManagedIdentity`, `Microsoft.Consumption`, `Microsoft.Portal` (the dashboard).
+
+To register the public IP feature yourself, run these in order. First register the feature:
+
+```powershell
+az feature register --namespace Microsoft.Network --name AllowBringYourOwnPublicIpAddress --subscription <connectivity-subscription-id>
+```
+
+Then check it until it reports `Registered` (a few minutes):
+
+```powershell
+az feature show --namespace Microsoft.Network --name AllowBringYourOwnPublicIpAddress --subscription <connectivity-subscription-id> --query properties.state -o tsv
+```
+
+```text
+Registered
+```
+
+Then apply it to the network provider:
+
+```powershell
+az provider register --namespace Microsoft.Network --subscription <connectivity-subscription-id>
+```
 
 It ends with a report of every item: **Ready** (already fine), **Fixed** (fixed now), **Declined** (you said no),
 **Failed** (the fix didn't work, with the reason) or **Action needed** (only you can do it). Expected result:

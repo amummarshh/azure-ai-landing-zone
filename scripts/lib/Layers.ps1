@@ -210,6 +210,8 @@ function Get-FailureHint($Failure) {
         return @{ permanent = $true; hint = 'This size or SKU is restricted for your subscription in the region. Run the pre-check: it lists sizes you can use.' } }
     if ($c -match 'Quota' -or $m -match 'quota') {
         return @{ permanent = $true; hint = 'A quota is used up. Lower the capacity in the configuration, or request a quota increase (Azure portal > Quotas).' } }
+    if ($c -eq 'SubscriptionNotRegisteredForFeature' -and $m -match 'BringYourOwnPublicI[pP]') {
+        return @{ permanent = $true; hint = 'The subscription needs the Microsoft.Network/AllowBringYourOwnPublicIpAddress feature for these public IPs. Run ./scripts/Initialize-Prerequisites.ps1: it registers it (or: az feature register --namespace Microsoft.Network --name AllowBringYourOwnPublicIpAddress --subscription <sub>, wait for Registered, then az provider register --namespace Microsoft.Network). Then deploy again.' } }
     if ($c -eq 'RequestDisallowedByPolicy') {
         return @{ permanent = $true; hint = 'An Azure Policy assignment denies this resource. Ask your platform team for an exemption, or change the setting the policy names.' } }
     if ($c -in 'FlagMustBeSetForRestore', 'VaultAlreadyExists', 'CustomDomainInUse' -or $m -match 'soft.?deleted|purge') {

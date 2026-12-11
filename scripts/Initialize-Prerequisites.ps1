@@ -7,6 +7,8 @@ Stage 1, prerequisites. Checks your machine and every subscription named in conf
   Configuration  the file loads and every ${env:...} value is set
   Sign-in        signed in to Azure, to the configured tenant; every subscription in the file is visible
   Providers      the resource providers the landing zone uses are registered in every subscription
+  Hub feature    with a new hub, Microsoft.Network/AllowBringYourOwnPublicIpAddress is registered in its subscription
+                 (some subscriptions refuse the firewall and Bastion public IPs without it)
 
 For each missing item it says what is missing and asks whether to fix it for you ([y] yes / [n] no). At the end it
 prints a report of every item: Ready, Fixed, Declined (with the command to do it yourself) or Action needed.
@@ -309,6 +311,40 @@ if ($signedIn -and $plan) {
                     $null
                 }
             } | Out-Null
+    }
+    # The new hub's public IPs (Azure Firewall, Bastion). Some subscriptions refuse them with
+    # SubscriptionNotRegisteredForFeature until Microsoft.Network/AllowBringYourOwnPublicIpAddress is registered.
+    $hubSub = $plan.hub.subscriptionId
+    if ($plan.hub.mode -eq 'new' -and $hubSub -and $subs -contains $hubSub) {
+        $feature = 'AllowBringYourOwnPublicIpAddress'
+        $featureState = { & az feature show --namespace Microsoft.Network --name $feature --subscription $hubSub --query properties.state -o tsv --only-show-errors 2>$null }
+        $hubName = & az account show --subscription $hubSub --query name -o tsv --only-show-errors 2>$null
+        $item = "Public IP feature in $hubName"
+        $state = & $featureState
+        if ($state -eq 'Registered') { Add-Result $item 'Ready' "Microsoft.Network/$feature registered" }
+        else {
+            if (-not $state) { $state = 'NotRegistered' }
+            Invoke-Fix -Item $item -Problem "Microsoft.Network/$feature is $state (the hub's firewall and Bastion public IPs need it)" `
+                -Question 'Register it for you? (once per subscription; it changes nothing else)' `
+                -Manual "az feature register --namespace Microsoft.Network --name $feature --subscription $hubSub, wait until az feature show reports Registered, then az provider register --namespace Microsoft.Network --subscription $hubSub" -Fix {
+                    & az feature register --namespace Microsoft.Network --name $feature --subscription $hubSub --only-show-errors -o none
+                    if ($LASTEXITCODE -ne 0) { throw 'az feature register failed (needs Contributor or Owner on the subscription)' }
+                    # Registration runs in the background in Azure; wait for it, then apply it to the provider.
+                    $started = Get-Date
+                    while ((& $featureState) -ne 'Registered' -and ((Get-Date) - $started).TotalMinutes -lt 15) {
+                        Write-Host "        registering Microsoft.Network/$feature"
+                        Start-Sleep -Seconds 20
+                    }
+                    & az provider register --namespace Microsoft.Network --subscription $hubSub --only-show-errors -o none
+                } -Verify {
+                    $now = & $featureState
+                    if ($now -eq 'Registered') { "registered Microsoft.Network/$feature" }
+                    else {
+                        Write-Host "        Microsoft.Network/$feature is $now after 15 minutes. Run this script again later; if it stays Pending, open an Azure support request" -ForegroundColor Red
+                        $null
+                    }
+                } | Out-Null
+        }
     }
 } else {
     Add-Result 'Resource providers' 'Action needed' 'not checked: needs the configuration and an Azure sign-in (above)'

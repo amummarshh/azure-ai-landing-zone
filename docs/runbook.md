@@ -33,7 +33,7 @@ Every script prints its progress the same way:
 | | `config/landing-zone.example.yaml` | Full template: every setting, commented | Instead of the wizard | — | Copied to `config/landing-zone.yaml` |
 | | `config/examples/*.yaml` | Short starting points: `existing-hub`, `existing-spoke`, `dedicated-gateway`, `per-environment-gateway` | Instead of the wizard, closest scenario | — | Copied to `config/landing-zone.yaml` |
 | | `config/landing-zone.schema.json` | Autocomplete and validation of the YAML in VS Code | While editing | VS Code | — |
-| **3. Prepare Azure** | `scripts/Initialize-Prerequisites.ps1` | Checks every prerequisite item by item (PowerShell 7, Azure CLI 2.75+, Bicep, the `aigateway` CLI extension, PowerShell modules, configuration values, sign-in tenant, 18 resource providers in every subscription in the configuration) and offers to fix each missing one ([y]/[n]); ends with a report of every item | Once per new subscription; safe to repeat | Your machine | Nothing in Azure except provider registrations |
+| **3. Prepare Azure** | `scripts/Initialize-Prerequisites.ps1` | Checks every prerequisite item by item (PowerShell 7, Azure CLI 2.75+, Bicep, the `aigateway` CLI extension, PowerShell modules, configuration values, sign-in tenant, 18 resource providers in every subscription in the configuration, and with a new hub the `Microsoft.Network/AllowBringYourOwnPublicIpAddress` feature in the connectivity subscription) and offers to fix each missing one ([y]/[n]); ends with a report of every item | Once per new subscription; safe to repeat | Your machine | Nothing in Azure except provider and feature registrations |
 | **4. Pre-check** | `scripts/Test-LandingZoneConfig.ps1` | Validates the file (required values, modes, names, lengths, address overlap) and Azure (your roles, existing hub/spoke/DNS zones, AI Gateway region, model quota, jumpbox VM size). Changes nothing. `-SkipAzureChecks` checks only the file | Before every deployment and after every configuration change | Your machine | `Pre-check PASSED` or a list of `XX` errors |
 | **5. Preview** | `scripts/Deploy-LandingZone.ps1 -WhatIf` | What-if of every layer: what would be created or updated. Changes nothing | Before every deployment | Your machine | A list of resources per layer |
 | **6. Deploy** | `scripts/Deploy-LandingZone.ps1` | Deploys the layers in order (monitoring, connectivity, platform, environments, insights), then post-deployment. `-Environment` and `-Layer` limit the run. Retries a failed layer once | First deployment and every change | Your machine | The landing zone; `.generated/<layer>.parameters.json` |
@@ -253,6 +253,7 @@ Installed 'aigateway' 1.0.0b34 successfully.
         registering: Microsoft.DevTestLab, Microsoft.Portal
     OK  Providers in Contoso-Connectivity: registered 2: Microsoft.DevTestLab, Microsoft.Portal
     OK  Providers in Contoso-Corp: all 18 registered
+    OK  Public IP feature in Contoso-Connectivity: Microsoft.Network/AllowBringYourOwnPublicIpAddress registered
 
 ==> Report
 
@@ -269,8 +270,9 @@ Configuration                    Ready  loaded; 2 environment(s): dev, prod
 Azure sign-in                    Ready  signed in as engineer@contoso.com to tenant 5e8a1c2d-3b4f-4a6e-9c0d-1f2e3a4b5c6d
 Providers in Contoso-Connectivity Fixed registered 2: Microsoft.DevTestLab, Microsoft.Portal
 Providers in Contoso-Corp        Ready  all 18 registered
+Public IP feature in Contoso-Connectivity Ready Microsoft.Network/AllowBringYourOwnPublicIpAddress registered
 
-All 11 prerequisites are met (2 fixed now). Next: ./scripts/Test-LandingZoneConfig.ps1 -Config <file>
+All 12 prerequisites are met (2 fixed now). Next: ./scripts/Test-LandingZoneConfig.ps1 -Config <file>
 ```
 
 Answer `n` and the item shows **Declined** with the command to do it yourself; the script then ends with

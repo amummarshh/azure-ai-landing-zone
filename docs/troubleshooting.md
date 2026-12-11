@@ -19,6 +19,7 @@ Every entry below happened during real deployments of this landing zone.
 | What-if returns `InternalServerError` | What-if doesn't fully support the preview `aigateways` type | The deploy script falls back to preflight validation automatically |
 | `PUT not supported` on a gateway workspace | The AI Gateway supports only the `default` workspace | Environments are separated by aliases and alias-scoped roles |
 | Telemetry step times out | Application Insights hasn't created its OTLP endpoints yet | Run `Deploy-LandingZone.ps1 -Layer postdeploy` again a few minutes later |
+| `SubscriptionNotRegisteredForFeature ... AllowBringYourOwnPublicIPAddresses` on `pip-afw-hub-*` and `pip-bas-hub-*` | The connectivity subscription doesn't have the public IP feature registered. Some subscriptions need it even for ordinary public IPs | Run `./scripts/Initialize-Prerequisites.ps1`: it registers `Microsoft.Network/AllowBringYourOwnPublicIpAddress` (singular: the plural name in the error doesn't exist as a feature). Or register it yourself ([Prepare Azure](03-precheck.md)). Then deploy the connectivity layer again |
 | `SubscriptionNotRegisteredForFeature ... AllowPrivateEndpoints` | Gateway inbound private endpoints need Microsoft's approval | Leave `aiGateway.inboundPrivateEndpoint: false` until a support request is approved |
 | `Unauthorized ... missing Data.All scope` | The token was requested for the wrong audience | Request `https://ai.gateway.azure.com/.default` |
 
