@@ -61,7 +61,7 @@ what must be in place before each step, and an interactive navigator that walks 
 **1. Get the code and sign in:**
 
 ```powershell
-git clone https://github.com/<you>/azure-ai-landing-zone.git
+git clone https://github.com/alexfadle_microsoft/azure-ai-landing-zone.git
 cd azure-ai-landing-zone
 az login --tenant <tenant-id>
 ```

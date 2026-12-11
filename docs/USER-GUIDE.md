@@ -414,7 +414,7 @@ the script's timings then include the sleep).
 **Step 1.** Get the code:
 
 ```powershell
-git clone https://github.com/<you>/azure-ai-landing-zone.git; cd azure-ai-landing-zone
+git clone https://github.com/alexfadle_microsoft/azure-ai-landing-zone.git; cd azure-ai-landing-zone
 ```
 
 **Step 2.** Sign in to your tenant:
@@ -866,7 +866,7 @@ PowerShell 7.
 **Step 2.** Get the code:
 
 ```powershell
-git clone https://github.com/<you>/azure-ai-landing-zone.git; cd azure-ai-landing-zone
+git clone https://github.com/alexfadle_microsoft/azure-ai-landing-zone.git; cd azure-ai-landing-zone
 ```
 
 **Step 3.** Sign in:

@@ -255,7 +255,7 @@ Numbered as in the report:
 ## Optional: private network and agent checks on the jumpbox
 
 ```powershell
-git clone https://github.com/<you>/azure-ai-landing-zone.git; cd azure-ai-landing-zone
+git clone https://github.com/alexfadle_microsoft/azure-ai-landing-zone.git; cd azure-ai-landing-zone
 az login
 ./tests/private/Test-PrivateNetwork.ps1 -Config config/landing-zone.yaml -Environment prod   # private DNS, no direct Foundry access, firewall egress
 ./tests/private/Test-PromptAgent.ps1 -Config config/landing-zone.yaml -Environment prod    # model call and a prompt agent through the gateway

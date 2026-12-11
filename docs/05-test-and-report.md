@@ -199,7 +199,7 @@ and follow these steps.
 **Step 1.** Get the code and sign in:
 
 ```powershell
-git clone https://github.com/<you>/azure-ai-landing-zone.git; cd azure-ai-landing-zone
+git clone https://github.com/alexfadle_microsoft/azure-ai-landing-zone.git; cd azure-ai-landing-zone
 ```
 
 ```powershell

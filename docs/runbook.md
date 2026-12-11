@@ -156,7 +156,7 @@ Copy-Item config/landing-zone.env.example config/landing-zone.env
 code config/landing-zone.env        # or: notepad config/landing-zone.env
 ```
 
-Fill in these values (no quotes). Find them with the commands on the right:
+Fill in these values between the quotes (`KEY="value"`). Find them with the commands on the right:
 
 | Value | What | How to find it |
 |---|---|---|

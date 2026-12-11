@@ -102,7 +102,7 @@ $steps = [ordered]@{
 }
 
 if ($Capture) {
-    $v = @{}; Get-Content (Join-Path $repo 'config/landing-zone.env') | ForEach-Object { if ($_ -match '^\s*(AILZ_\w+)\s*=\s*(.*?)\s*$') { $v[$Matches[1]] = $Matches[2] } }
+    $v = @{}; Get-Content (Join-Path $repo 'config/landing-zone.env') | ForEach-Object { if ($_ -match '^\s*(AILZ_\w+)\s*=\s*(.*?)\s*$') { $v[$Matches[1]] = $Matches[2].Trim('"', "'") } }
     Push-Location $repo
     $sub = $v.AILZ_CORP_SUBSCRIPTION_ID; $hub = $v.AILZ_HUB_SUBSCRIPTION_ID
     $captured = [ordered]@{}

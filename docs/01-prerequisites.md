@@ -29,7 +29,7 @@ and the Azure CLI included, with `winget` or `brew`), plus Bicep, the `aigateway
 ## Step 1: get the code and sign in
 
 ```powershell
-git clone https://github.com/<you>/azure-ai-landing-zone.git
+git clone https://github.com/alexfadle_microsoft/azure-ai-landing-zone.git
 cd azure-ai-landing-zone
 az login --tenant <tenant-id>
 ```
@@ -44,7 +44,7 @@ Copy-Item config/landing-zone.env.example config/landing-zone.env
 code config/landing-zone.env        # or notepad config/landing-zone.env
 ```
 
-Fill in each value (no quotes needed):
+Fill in each value between the quotes (`KEY="value"`):
 
 | Value | What to enter | How to find it |
 |---|---|---|
@@ -59,19 +59,19 @@ Fill in each value (no quotes needed):
 Example:
 
 ```ini
-AILZ_TENANT_ID=5e8a1c2d-3b4f-4a6e-9c0d-1f2e3a4b5c6d
-AILZ_HUB_SUBSCRIPTION_ID=7f3b2a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b
-AILZ_CORP_SUBSCRIPTION_ID=4a6c8e00-2b3d-4f5a-9c1e-3d5f7a9b1c3e
-AILZ_OPERATOR_OBJECT_ID=3c5e7a90-2b4d-4f6a-9e8c-1b3d5f7a9c1e
-AILZ_ALERT_EMAIL=ai-platform-team@contoso.com
-AILZ_JUMPBOX_PASSWORD=
+AILZ_TENANT_ID="5e8a1c2d-3b4f-4a6e-9c0d-1f2e3a4b5c6d"
+AILZ_HUB_SUBSCRIPTION_ID="7f3b2a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b"
+AILZ_CORP_SUBSCRIPTION_ID="4a6c8e00-2b3d-4f5a-9c1e-3d5f7a9b1c3e"
+AILZ_OPERATOR_OBJECT_ID="3c5e7a90-2b4d-4f6a-9e8c-1b3d5f7a9c1e"
+AILZ_ALERT_EMAIL="ai-platform-team@contoso.com"
+AILZ_JUMPBOX_PASSWORD=""
 ```
 
 How it works:
 
 - **Every script loads `config/landing-zone.env` automatically.** You don't set anything in PowerShell, and a new
   window works straight away.
-- **Git ignores `config/landing-zone.env`**, so your IDs and emails are never committed. Only the empty
+- **Git ignores `config/landing-zone.env`**, so your IDs and emails are never committed. Only the template
   `landing-zone.env.example` is in the repository.
 - **Values already set in your PowerShell session win** over the file (useful in pipelines).
 - **The pre-check reports any value the configuration needs that is still empty**, by name.
