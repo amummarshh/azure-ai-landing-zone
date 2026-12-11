@@ -72,6 +72,33 @@ az login --tenant <tenant-id>
 Copy-Item config/landing-zone.env.example config/landing-zone.env
 ```
 
+Open the new file to edit it:
+
+```powershell
+code config/landing-zone.env        # or: notepad config/landing-zone.env
+```
+
+The copy has every key with an empty value. **Enter your values between the quotes and save the file.** The scripts
+stop and name any required value that is still empty:
+
+```ini
+# Required
+AILZ_TENANT_ID=""                    # az account show --query tenantId -o tsv
+AILZ_HUB_SUBSCRIPTION_ID=""          # connectivity subscription (hub, and the AI Gateway with placement hub): az account list -o table
+AILZ_CORP_SUBSCRIPTION_ID=""         # landing zone subscription for the environments: az account list -o table
+AILZ_OPERATOR_OBJECT_ID=""           # your own object ID: az ad signed-in-user show --query id -o tsv
+AILZ_ALERT_EMAIL=""                  # who receives alerts and budget notifications
+
+# Optional
+AILZ_JUMPBOX_PASSWORD=""             # leave empty: the deployment asks for it
+AILZ_DEV_SUBSCRIPTION_ID=""          # only for examples in config/examples/ that use them
+AILZ_PROD_SUBSCRIPTION_ID=""
+AILZ_AI_PLATFORM_SUBSCRIPTION_ID=""
+```
+
+Example of a filled-in value: `AILZ_TENANT_ID="5e8a1c2d-3b4f-4a6e-9c0d-1f2e3a4b5c6d"`. Git ignores
+`config/landing-zone.env`, so your IDs are never committed.
+
 **3. Write the configuration** (wizard):
 
 ```powershell
