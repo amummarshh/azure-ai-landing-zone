@@ -13,7 +13,19 @@ letters, digits and hyphens).
 | `landing-zone.env` | Its IDs and emails, read by the `${env:...}` values in `landing-zone.yaml` (only when the file uses them) |
 | `.generated/` | The parameters of each layer, written by every deploy for you to review |
 
-Every script then takes the deployment's name: `-Config contoso`. You create the folder in one of two ways.
+Every script then takes the deployment's name: `-Config contoso`.
+
+**Two names, for two different things:**
+
+| Name | What it is for | Where you see it | Rules | Example |
+|---|---|---|---|---|
+| **Deployment name** | The folder on your machine that holds the landing zone's files | `deployments/<name>/`, `-Config <name>` | 2-31 lowercase letters, digits, hyphens | `contoso`, `customer-a-prod` |
+| **Workload name** (`workload:` in the file) | The start of every resource name in Azure | `rg-ailz2-prod-eus2-ai`, `aigw-ailz2-eus2` | 2-6 lowercase letters or digits | `ailz2` |
+
+They can differ, for example a descriptive folder `customer-a-prod` for the short workload `custa`. **Simplest: use
+the same word for both.** Leave out `-Name` and the wizard offers the workload name as the deployment name.
+
+You create the folder in one of two ways.
 
 ## Option A: the wizard
 

@@ -473,6 +473,16 @@ script takes the deployment's name: `-Config contoso`. The **wizard** writes the
 ./scripts/New-LandingZoneConfig.ps1 -Name contoso
 ```
 
+**Two names, for two different things:**
+
+| Name | What it is for | Where you see it | Rules | Example |
+|---|---|---|---|---|
+| **Deployment name** | The folder on your machine that holds the landing zone's files | `deployments/<name>/`, `-Config <name>` | 2-31 lowercase letters, digits, hyphens | `contoso`, `customer-a-prod` |
+| **Workload name** (`workload:` in the file) | The start of every resource name in Azure | `rg-ailz2-prod-eus2-ai`, `aigw-ailz2-eus2` | 2-6 lowercase letters or digits | `ailz2` |
+
+They can differ, for example a descriptive folder `customer-a-prod` for the short workload `custa`. **Simplest: use
+the same word for both.** Leave out `-Name` and the wizard offers the workload name as the deployment name.
+
 **Why one folder per deployment.** You need a landing zone's own file to update or delete it: the delete script
 removes what that file describes. So:
 
@@ -1445,6 +1455,7 @@ environment, `governance.monthlyBudget` sends emails at 80 % spent and 100 % for
 | **Prompt agent** | An agent defined by instructions and a model, with no code |
 | **MCP** | Model Context Protocol: how agents discover and call tools. The gateway publishes tool servers such as `learn` |
 | **Layer** | One part of the deployment, deployed as one Azure deployment (`<workload>-<layer>`) |
+| **Deployment name** | The landing zone's folder on your machine, `deployments/<name>/`, and the value of `-Config` (`contoso`). Can differ from the workload name |
 | **Workload name** | The short name in every resource name (`ailz5`) |
 | **Runtime principals** | The users, groups and identities allowed to call an environment's aliases |
 | **What-if** | A preview of the changes a deployment would make |

@@ -73,7 +73,8 @@ az login --tenant <tenant-id>
 **2. Create your deployment.** Each landing zone you deploy gets its own folder, `deployments/<name>/`, with its
 configuration (`landing-zone.yaml`) and its IDs (`landing-zone.env`). You need that folder to update or delete the
 landing zone later, so it is never overwritten and Git ignores it ([why](docs/02-configure.md#one-folder-per-deployment)).
-Here the deployment is called `contoso`; use your own name.
+Here the deployment is called `contoso`; use your own name. It names the folder only: resource names in Azure come
+from the **workload name** you set in the file, which can be different ([two names](docs/02-configure.md#2-configure)).
 
 With the wizard (it asks the questions and writes your answers, IDs included):
 
