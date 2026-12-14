@@ -17,13 +17,22 @@ param gatewaySubnetRanges string[] = []
 param tags object = {}
 
 // ---- Shared KQL pieces ------------------------------------------------------------------------------------------
-// Azure Monitor reports Foundry account names in upper case in AzureMetrics.Resource.
+// Azure Monitor reports Foundry account names in upper case in AzureDiagnostics.Resource.
 var accountRows = flatten(map(foundryAccounts, a => [
   '"${toUpper(a.models)}", "${a.environment}", "models"'
   '"${toUpper(a.agents)}", "${a.environment}", "agents"'
 ]))
 var accountsTable = 'let accounts = datatable(Resource: string, Env: string, Kind: string) [${join(accountRows, ', ')}];'
 var gatewayRanges = 'dynamic(["${join(gatewaySubnetRanges, '","')}"])'
+
+// The Foundry tiles read the accounts' request logs (category RequestResponse), not their exported metrics
+// (AzureMetrics). A Foundry account sends its metrics to only one of its diagnostic settings, the one created first,
+// while logs go to all of them. Where Azure Policy adds its own diagnostic setting before the landing zone does,
+// the landing zone workspace gets no metrics for that account, but it always gets the logs.
+// Status: ResultSignature is the HTTP status; it is sometimes empty on a successful call, so errors count only >= 400.
+func foundryRequests(accounts string, kind string) string => '${accounts}\nAzureDiagnostics\n| where Category == "RequestResponse"\n| join kind=inner (accounts | where Kind == "${kind}") on Resource\n| extend p = parse_json(properties_s), Status = toint(ResultSignature)'
+var modelRequests = foundryRequests(accountsTable, 'models')
+var agentRequests = foundryRequests(accountsTable, 'agents')
 
 // ---- Tiles --------------------------------------------------------------------------------------------------------
 // chart: '' = table, otherwise StackedColumn | Line | Pie. dims: x, y (and split) column names and types.
@@ -32,10 +41,10 @@ var tiles = [
   {
     x: 3, y: 2, w: 7, h: 4
     title: 'Foundry models: requests per environment'
-    subtitle: 'ModelRequests, per hour'
+    subtitle: 'Model requests, per hour'
     chart: 'StackedColumn'
-    dims: { x: { name: 'TimeGenerated', type: 'datetime' }, y: [ { name: 'Requests', type: 'real' } ], split: [ { name: 'Env', type: 'string' } ] }
-    query: '${accountsTable}\nAzureMetrics\n| where MetricName == "ModelRequests"\n| join kind=inner (accounts | where Kind == "models") on Resource\n| summarize Requests = sum(Total) by bin(TimeGenerated, 1h), Env'
+    dims: { x: { name: 'TimeGenerated', type: 'datetime' }, y: [ { name: 'Requests', type: 'long' } ], split: [ { name: 'Env', type: 'string' } ] }
+    query: '${modelRequests}\n| summarize Requests = count() by bin(TimeGenerated, 1h), Env'
   }
   {
     x: 10, y: 2, w: 7, h: 4
@@ -43,24 +52,24 @@ var tiles = [
     subtitle: 'Average per request, milliseconds'
     chart: 'Line'
     dims: { x: { name: 'TimeGenerated', type: 'datetime' }, y: [ { name: 'LatencyMs', type: 'real' } ], split: [ { name: 'Env', type: 'string' } ] }
-    query: '${accountsTable}\nAzureMetrics\n| where MetricName == "Latency"\n| join kind=inner (accounts | where Kind == "models") on Resource\n| summarize LatencyMs = round(avg(Average), 0) by bin(TimeGenerated, 1h), Env'
+    query: '${modelRequests}\n| summarize LatencyMs = round(avg(todouble(DurationMs)), 0) by bin(TimeGenerated, 1h), Env'
   }
   {
     x: 17, y: 2, w: 9, h: 4
-    title: 'Foundry models: usage and cost per environment'
-    subtitle: 'Tokens, errors, estimated cost (USD)'
+    title: 'Foundry models: usage per environment'
+    subtitle: 'Requests, tokens, throttled (429), other errors (4xx and 5xx)'
     chart: ''
     dims: {}
-    query: '${accountsTable}\nAzureMetrics\n| join kind=inner (accounts | where Kind == "models") on Resource\n| summarize Requests = sumif(Total, MetricName == "ModelRequests"), InputTokens = sumif(Total, MetricName == "InputTokens"), OutputTokens = sumif(Total, MetricName == "OutputTokens"), Errors = sumif(Total, MetricName == "TotalErrors"), EstimatedCostUSD = round(sumif(Total, MetricName == "FoundryModelEstimatedCost"), 4) by Env\n| order by Env asc'
+    query: '${modelRequests}\n| summarize Requests = count(), InputTokens = sum(tolong(p.promptTokens)), OutputTokens = sum(tolong(p.completionTokens)), Throttled = countif(Status == 429), Errors = countif(Status >= 400 and Status != 429) by Env\n| order by Env asc'
   }
   // Foundry agents
   {
     x: 3, y: 6, w: 7, h: 4
     title: 'Foundry agents: calls per environment'
-    subtitle: 'Agents account, per hour'
+    subtitle: 'Requests to the agents account, per hour'
     chart: 'StackedColumn'
-    dims: { x: { name: 'TimeGenerated', type: 'datetime' }, y: [ { name: 'Calls', type: 'real' } ], split: [ { name: 'Env', type: 'string' } ] }
-    query: '${accountsTable}\nAzureMetrics\n| where MetricName == "TotalCalls"\n| join kind=inner (accounts | where Kind == "agents") on Resource\n| summarize Calls = sum(Total) by bin(TimeGenerated, 1h), Env'
+    dims: { x: { name: 'TimeGenerated', type: 'datetime' }, y: [ { name: 'Calls', type: 'long' } ], split: [ { name: 'Env', type: 'string' } ] }
+    query: '${agentRequests}\n| summarize Calls = count() by bin(TimeGenerated, 1h), Env'
   }
   {
     x: 10, y: 6, w: 7, h: 4
@@ -68,7 +77,7 @@ var tiles = [
     subtitle: 'Per environment'
     chart: ''
     dims: {}
-    query: '${accountsTable}\nAzureMetrics\n| join kind=inner (accounts | where Kind == "agents") on Resource\n| summarize Calls = sumif(Total, MetricName == "TotalCalls"), Errors = sumif(Total, MetricName == "TotalErrors"), AvgLatencyMs = round(avgif(Average, MetricName == "Latency"), 0) by Env\n| order by Env asc'
+    query: '${agentRequests}\n| summarize Calls = count(), Errors = countif(Status >= 400), AvgLatencyMs = round(avg(todouble(DurationMs)), 0) by Env\n| order by Env asc'
   }
   // AI Gateway (model and tool calls only: the public endpoint also receives anonymous internet probes)
   {

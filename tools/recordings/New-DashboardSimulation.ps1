@@ -160,16 +160,16 @@ function Draw {
     $X0 = 16 + $L; $avail = $W - $X0 - 16
     # Row 1: Foundry models
     $y = 84; $rh = 230; $w1 = [math]::Floor($avail * 0.31); $w2 = $w1; $w3 = $avail - $w1 - $w2 - 2 * $G
-    Tile $X0 $y $w1 $rh 'Requests per environment' 'ModelRequests, per hour' 1.0; Columns 'Foundry models: requests per environment' $X0 $y $w1 $rh 'TimeGenerated' 'Requests' 'Env' 1.0
+    Tile $X0 $y $w1 $rh 'Requests per environment' 'Model requests, per hour' 1.0; Columns 'Foundry models: requests per environment' $X0 $y $w1 $rh 'TimeGenerated' 'Requests' 'Env' 1.0
     Stop $X0 $y $w1 $rh 'Foundry models: requests per environment' 'Model requests that reached each environment''s Foundry, stacked by environment. Only the AI Gateway calls these accounts,' 'so this is the gateway''s traffic per environment. A gap or a sudden drop: check the gateway tiles below.'
     $x2 = $X0 + $w1 + $G; Tile $x2 $y $w2 $rh 'Latency' 'Average per request, milliseconds' 1.3; Lines 'Foundry models: latency' $x2 $y $w2 $rh 'TimeGenerated' 'LatencyMs' 'Env' 1.3
     Stop $x2 $y $w2 $rh 'Foundry models: latency' 'Average time Foundry takes to answer a request, per environment. Reasoning models such as gpt-5-mini take seconds.' 'Watch the trend: a rising line points to capacity limits; compare with throttling in the Foundry models workbook.'
-    $x3 = $x2 + $w2 + $G; Tile $x3 $y $w3 $rh 'Usage and cost per environment' 'Tokens, errors, estimated cost (USD)' 1.6
-    Table 'Foundry models: usage and cost per environment' $x3 $y $w3 $rh @('Env', 'Requests', 'InputTokens', 'OutputTokens', 'Errors', 'EstimatedCostUSD') @{ InputTokens = 'In tokens'; OutputTokens = 'Out tokens'; EstimatedCostUSD = 'Cost USD' } 1.6
-    Stop $x3 $y $w3 $rh 'Foundry models: usage and cost' 'Requests, input and output tokens, errors and Foundry''s estimated cost per environment for the period.' 'Use it for chargeback and budgets. Errors here include the content-filter blocks and the throttling the smoke tests provoke.'
+    $x3 = $x2 + $w2 + $G; Tile $x3 $y $w3 $rh 'Usage per environment' 'Requests, tokens, throttled (429), other errors' 1.6
+    Table 'Foundry models: usage and cost per environment' $x3 $y $w3 $rh @('Env', 'Requests', 'InputTokens', 'OutputTokens', 'Errors') @{ InputTokens = 'In tokens'; OutputTokens = 'Out tokens' } 1.6
+    Stop $x3 $y $w3 $rh 'Foundry models: usage' 'Requests, input and output tokens and errors per environment for the period, from the accounts'' request logs.' 'Use it for chargeback. The live tile also counts throttled calls (429); estimated cost is on the account''s Metrics blade.'
     # Row 2: Foundry agents
     $y = 326; $rh = 168; $wa = [math]::Floor($avail * 0.45)
-    Tile $X0 $y $wa $rh 'Calls per environment' 'Agents account, per hour' 1.9; Columns 'Foundry agents: calls per environment' $X0 $y $wa $rh 'TimeGenerated' 'Calls' 'Env' 1.9
+    Tile $X0 $y $wa $rh 'Calls per environment' 'Requests to the agents account, per hour' 1.9; Columns 'Foundry agents: calls per environment' $X0 $y $wa $rh 'TimeGenerated' 'Calls' 'Env' 1.9
     Stop $X0 $y $wa $rh 'Foundry agents: calls per environment' 'Calls to each environment''s agents account: projects, agents, threads and runs.' 'Prompt agents themselves call models through the AI Gateway, so their model use appears in the gateway rows below.'
     $xb = $X0 + $wa + $G; $wb = $avail - $wa - $G; Tile $xb $y $wb $rh 'Calls, errors and latency' 'Per environment' 2.2
     Table 'Foundry agents: calls, errors and latency' $xb $y $wb $rh @('Env', 'Calls', 'Errors', 'AvgLatencyMs') @{ AvgLatencyMs = 'Avg latency ms' } 2.2

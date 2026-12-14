@@ -235,7 +235,7 @@ aliases. The smoke tests prove it.
 | Source | Goes to | You see it in |
 |---|---|---|
 | The gateway's OpenTelemetry (every model and tool call: caller, alias, model that answered, status, latency) | Application Insights → Log Analytics (`OTelSpans`) | The dashboard's AI Gateway tiles |
-| Foundry metrics (requests, tokens, latency, estimated cost) | Log Analytics (`AzureMetrics`) | The dashboard's Foundry tiles |
+| Foundry request logs (requests, tokens, status, latency) | Log Analytics (`AzureDiagnostics`, category `RequestResponse`) | The dashboard's Foundry tiles |
 | Firewall logs (allowed and denied traffic) | Log Analytics (`AZFW*` tables) | The dashboard's firewall tiles |
 | Budgets and alerts | Azure Monitor | Email to `monitoring.alertEmails` |
 
@@ -964,7 +964,7 @@ Open *Azure portal › Dashboard › Browse all dashboards › AI Landing Zone -
 | `chat-auto` tests or prompts | *AI Gateway: model that answered, per alias* | `chat-auto-<env>` split across the models model router picked |
 | Agent tests | *AI Gateway: top callers* | The agent's identity (hosted agent), the workload identity (Container App agent) or the project (prompt agent) |
 | | *Foundry agents: calls per environment* | Calls to the agents account (hosted and prompt agents) |
-| Anything | *Foundry models: requests, usage and cost* | Requests, tokens and estimated cost |
+| Anything | *Foundry models: requests per environment* and *usage per environment* | Requests, tokens, throttled calls (429) |
 
 The AI Gateway tiles fill in **5-15 minutes** after the calls; the Foundry tiles **10-20 minutes** later.
 
@@ -987,7 +987,7 @@ insights layer adds three things on top of it:
 | Source | Goes to | Contains |
 |---|---|---|
 | AI Gateway (OpenTelemetry) | Application Insights `appi-<workload>-aigw-<region>`, tables `OTelSpans`, `OTelLogs` | Every call: caller identity, alias, outcome, the model that answered, retries, policies, MCP tool calls, latency |
-| Foundry models and agents accounts | Log Analytics (diagnostic settings) | Requests, tokens, errors, throttling, latency, estimated cost |
+| Foundry models and agents accounts | Log Analytics (diagnostic settings: request logs; metrics too when the account sends them here) | Requests, tokens, errors, throttling, latency; estimated cost from metrics |
 | Azure Firewall | Log Analytics (`AZFWApplicationRule`, `AZFWNetworkRule`) | Allowed and denied connections |
 | Cosmos DB, AI Search, Storage, Key Vault | Log Analytics | Data plane logs and metrics |
 | Agents projects | Application Insights `appi-<workload>-<env>-<region>` | Agent run traces (Foundry portal › **Tracing**) |
@@ -996,7 +996,7 @@ insights layer adds three things on top of it:
 
 | Row | Tiles | Look for |
 |---|---|---|
-| Foundry models | Requests per environment; latency; usage and **estimated cost** per environment | Growth, cost, errors |
+| Foundry models | Requests per environment; latency; usage per environment | Growth, throttling (429), errors |
 | Foundry agents | Calls per environment; calls, errors and latency | Agent activity |
 | AI Gateway | Calls by outcome (200, 400, 401, 403, 429); calls per alias with rejections; top callers; MCP tool calls; **model that answered, per alias** | Who calls what, what's refused, failover, model router's choices |
 | Firewall | Allowed and denied; **denied from the AI Gateway subnet**; top denied destinations | The gateway subnet tile **should be empty**: a row means the gateway is missing a dependency |

@@ -8,7 +8,7 @@ insights layer adds a **dashboard**, **workbooks** and **alerts** on top of it.
 | Source | Destination | Contains |
 |---|---|---|
 | AI Gateway OpenTelemetry export | Application Insights `appi-<workload>-aigw-<region>`, stored in Log Analytics tables `OTelSpans`, `OTelLogs` (metrics in its Azure Monitor workspace) | Every call: caller identity (tenant, object and app IDs), alias, outcome, backend served, retries, policy evaluations, MCP tool calls, latency |
-| Foundry models and agents accounts | Log Analytics (diagnostic settings: logs and all metrics) | Requests, tokens, errors, throttling, latency, estimated cost |
+| Foundry models and agents accounts | Log Analytics (diagnostic settings: logs and all metrics; metrics only if no other setting was created first, see below) | Requests, tokens, errors, throttling, latency, estimated cost |
 | Cosmos DB, AI Search, Storage, Key Vault | Log Analytics | Data plane logs and metrics |
 | Azure Firewall | Log Analytics (resource-specific tables `AZFWApplicationRule`, `AZFWNetworkRule`) | Allowed and denied connections |
 | Agents projects | Application Insights `appi-<workload>-<env>-<region>` (project connection) | Agent run traces (Foundry portal › Tracing) |
@@ -64,12 +64,19 @@ A simulation of the dashboard, drawn from the real results of its tiles over a w
 Every tile is a Log Analytics query on the landing zone workspace, so the dashboard needs no access to the resources
 themselves and covers every environment:
 
+The Foundry tiles read the accounts' **request logs** (`AzureDiagnostics`, category `RequestResponse`), not their
+metrics. A Foundry account sends its metrics to only **one** of its diagnostic settings, the one created first; logs
+go to all of them. Where Azure Policy adds its own diagnostic setting before the landing zone does, the landing zone
+workspace gets no `AzureMetrics` for that account, but it always gets the logs. Estimated cost is only in the metrics:
+see the account's **Metrics** blade (*Foundry model estimated cost*) or Cost Management.
+
+
 | Row | Tile | Type | Shows |
 |---|---|---|---|
-| Foundry models | Requests per environment | Stacked columns, per hour | `ModelRequests` per environment |
+| Foundry models | Requests per environment | Stacked columns, per hour | Model requests per environment |
 | | Latency | Line, per hour | Average milliseconds per request, per environment |
-| | Usage and cost per environment | Table | Requests, input and output tokens, errors, **estimated cost (USD)** |
-| Foundry agents | Calls per environment | Stacked columns, per hour | Calls to each environment's agents account |
+| | Usage per environment | Table | Requests, input and output tokens, **throttled (429)**, other errors (4xx and 5xx) |
+| Foundry agents | Calls per environment | Stacked columns, per hour | Requests to each environment's agents account |
 | | Calls, errors and latency | Table | Per environment |
 | AI Gateway | Calls by outcome | Stacked columns, per hour | Model and MCP tool calls by HTTP status: 200, 400 (content filter), 401, 403, 429 |
 | | Calls per alias | Table | Calls, succeeded, **rejected** (401, 403, 429), 95th percentile latency |
@@ -115,7 +122,7 @@ Azure portal › **Monitor** › **Workbooks**, or the monitoring resource group
 | Workbook | Shows | Use it to |
 |---|---|---|
 | **AI Landing Zone - AI Gateway** | Calls by outcome (200, 401, 403, 429, 400), calls per caller and alias, token metrics, latency | Chargeback, finding noisy callers, checking limits work |
-| **AI Landing Zone - Foundry models** | Tokens, requests, client and server errors, rate-limited calls, time to response, estimated cost, per models account (one per environment); activity of the agents accounts | Capacity planning; spotting throttling behind the gateway |
+| **AI Landing Zone - Foundry models** | Tokens, requests, throttling (429), client and server errors and duration per models account and deployment (from request logs); estimated cost (from metrics); requests to the agents accounts | Capacity planning; spotting throttling behind the gateway |
 | **AI Landing Zone - Network and firewall** | **Denied traffic from the AI Gateway subnet** (should be empty), allowed vs. denied over time, top denied and allowed destinations | Catching blocked dependencies before users notice |
 
 Data appears 2 to 5 minutes after the calls. Use the **Time range** selector at the top of each workbook.
@@ -146,10 +153,13 @@ Change thresholds in `infra/observability/insights.bicep`, then `Deploy-LandingZ
 ## Useful queries (Log Analytics)
 
 ```kusto
-// Tokens per models account, last 24 hours
-AzureMetrics
-| where ResourceProvider == 'MICROSOFT.COGNITIVESERVICES' and Resource has '-MODELS-' and MetricName == 'TotalTokens'
-| summarize Tokens = sum(Total) by Resource
+// Requests, tokens and throttling per models account and deployment, last 24 hours
+AzureDiagnostics
+| where TimeGenerated > ago(24h) and ResourceProvider == 'MICROSOFT.COGNITIVESERVICES' and Resource has '-MODELS-'
+    and Category == 'RequestResponse'
+| extend p = parse_json(properties_s)
+| summarize Requests = count(), InputTokens = sum(tolong(p.promptTokens)), OutputTokens = sum(tolong(p.completionTokens)),
+    Throttled = countif(ResultSignature == '429') by Resource, Deployment = tostring(p.modelDeploymentName)
 
 // What the firewall blocked, last hour
 union AZFWNetworkRule, AZFWApplicationRule

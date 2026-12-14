@@ -4,7 +4,7 @@
     {
       "type": 1,
       "content": {
-        "json": "# AI Landing Zone: Foundry models\nToken use, requests, errors, throttling and latency of every environment's **models** Foundry account (the AI Gateway's backends). Source: Azure Monitor metrics sent to the landing zone's Log Analytics workspace by diagnostic settings.\n\n| Tile | Normal | Act when |\n|---|---|---|\n| Tokens | Follows your usage | Sudden spikes: check the AI Gateway workbook for the caller |\n| 429 from Foundry | Near zero (the gateway fails over) | Sustained: raise capacity or lower per-caller limits |\n| Server errors | Zero | Any: check Azure status, failover is covering |\n| Time to response | Stable | Rising: capacity or model issue |"
+        "json": "# AI Landing Zone: Foundry models\nToken use, requests, errors, throttling and latency of every environment's **models** Foundry account (the AI Gateway's backends). Source: the accounts' request logs (diagnostic settings, category RequestResponse) in the landing zone's Log Analytics workspace. Not their exported metrics: a Foundry account sends metrics to only one of its diagnostic settings (the one created first), so where Azure Policy adds its own setting first, the workspace gets logs but no metrics. Estimated cost comes from metrics, so its tile can be empty: then see the account's Metrics blade (Foundry model estimated cost) or Cost Management.\n\n| Tile | Normal | Act when |\n|---|---|---|\n| Tokens | Follows your usage | Sudden spikes: check the AI Gateway workbook for the caller |\n| 429 from Foundry | Near zero (the gateway fails over) | Sustained: raise capacity or lower per-caller limits |\n| Server errors | Zero | Any: check Azure status, failover is covering |\n| Time to response | Stable | Rising: capacity or model issue |"
       },
       "name": "intro"
     },
@@ -19,8 +19,28 @@
             "name": "TimeRange",
             "label": "Time range",
             "type": 4,
-            "value": { "durationMs": 86400000 },
-            "typeSettings": { "selectableValues": [ { "durationMs": 3600000 }, { "durationMs": 14400000 }, { "durationMs": 86400000 }, { "durationMs": 604800000 }, { "durationMs": 2592000000 } ] }
+            "value": {
+              "durationMs": 86400000
+            },
+            "typeSettings": {
+              "selectableValues": [
+                {
+                  "durationMs": 3600000
+                },
+                {
+                  "durationMs": 14400000
+                },
+                {
+                  "durationMs": 86400000
+                },
+                {
+                  "durationMs": 604800000
+                },
+                {
+                  "durationMs": 2592000000
+                }
+              ]
+            }
           }
         ]
       },
@@ -30,7 +50,7 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "AzureMetrics\n| where ResourceProvider == 'MICROSOFT.COGNITIVESERVICES' and Resource has '-MODELS-'\n| where MetricName in ('TotalTokens', 'InputTokens', 'OutputTokens')\n| summarize Tokens = sum(Total) by bin(TimeGenerated, {TimeRange:grain}), Account = tolower(Resource), MetricName\n| order by TimeGenerated asc",
+        "query": "AzureDiagnostics\n| where ResourceProvider == 'MICROSOFT.COGNITIVESERVICES' and Resource has '-MODELS-' and Category == 'RequestResponse'\n| extend Account = tolower(Resource), p = parse_json(properties_s), Status = toint(ResultSignature)\n| summarize Input = sum(tolong(p.promptTokens)), Output = sum(tolong(p.completionTokens)) by bin(TimeGenerated, {TimeRange:grain}), Account\n| mv-expand Kind = pack_array('input', 'output') to typeof(string), Tokens = pack_array(Input, Output) to typeof(long)\n| project TimeGenerated, Series = strcat(Account, ' ', Kind), Tokens\n| order by TimeGenerated asc",
         "size": 0,
         "title": "Tokens per models account",
         "timeContextFromParameter": "TimeRange",
@@ -44,9 +64,9 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "AzureMetrics\n| where ResourceProvider == 'MICROSOFT.COGNITIVESERVICES' and Resource has '-MODELS-'\n| where MetricName in ('ModelRequests', 'ClientErrors', 'ServerErrors', 'Ratelimit')\n| summarize Count = sum(Total) by Account = tolower(Resource), MetricName\n| evaluate pivot(MetricName, sum(Count))",
+        "query": "AzureDiagnostics\n| where ResourceProvider == 'MICROSOFT.COGNITIVESERVICES' and Resource has '-MODELS-' and Category == 'RequestResponse'\n| extend Account = tolower(Resource), p = parse_json(properties_s), Status = toint(ResultSignature)\n| summarize Requests = count(), Throttled429 = countif(Status == 429), ClientErrors = countif(Status between (400 .. 499) and Status != 429), ServerErrors = countif(Status >= 500) by Account, Deployment = tostring(p.modelDeploymentName)\n| order by Account asc, Deployment asc",
         "size": 1,
-        "title": "Requests, client errors (incl. 429), server errors and rate-limited calls",
+        "title": "Requests, throttling (429), client and server errors per deployment",
         "timeContextFromParameter": "TimeRange",
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
@@ -58,9 +78,9 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "AzureMetrics\n| where ResourceProvider == 'MICROSOFT.COGNITIVESERVICES' and Resource has '-MODELS-'\n| where MetricName == 'TimeToResponse'\n| summarize AvgMs = avg(Average), MaxMs = max(Maximum) by bin(TimeGenerated, {TimeRange:grain}), Account = tolower(Resource)\n| order by TimeGenerated asc",
+        "query": "AzureDiagnostics\n| where ResourceProvider == 'MICROSOFT.COGNITIVESERVICES' and Resource has '-MODELS-' and Category == 'RequestResponse'\n| extend Account = tolower(Resource), p = parse_json(properties_s), Status = toint(ResultSignature)\n| summarize AvgMs = round(avg(todouble(DurationMs)), 0), P95Ms = round(percentile(todouble(DurationMs), 95), 0) by bin(TimeGenerated, {TimeRange:grain}), Account\n| order by TimeGenerated asc",
         "size": 0,
-        "title": "Time to response (ms)",
+        "title": "Request duration (ms)",
         "timeContextFromParameter": "TimeRange",
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
@@ -74,7 +94,7 @@
         "version": "KqlItem/1.0",
         "query": "AzureMetrics\n| where ResourceProvider == 'MICROSOFT.COGNITIVESERVICES' and Resource has '-MODELS-'\n| where MetricName == 'FoundryModelEstimatedCost'\n| summarize EstimatedCost = sum(Total) by Account = tolower(Resource)\n| order by EstimatedCost desc",
         "size": 1,
-        "title": "Estimated model cost per account (selected time range)",
+        "title": "Estimated model cost per account (from exported metrics: empty if the account sends its metrics elsewhere)",
         "timeContextFromParameter": "TimeRange",
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
@@ -86,9 +106,9 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "AzureMetrics\n| where ResourceProvider == 'MICROSOFT.COGNITIVESERVICES' and Resource has '-AGENTS-'\n| summarize Count = sum(Total) by bin(TimeGenerated, {TimeRange:grain}), Account = tolower(Resource), MetricName\n| where Count > 0\n| order by TimeGenerated asc",
+        "query": "AzureDiagnostics\n| where ResourceProvider == 'MICROSOFT.COGNITIVESERVICES' and Resource has '-AGENTS-' and Category == 'RequestResponse'\n| summarize Requests = count() by bin(TimeGenerated, {TimeRange:grain}), Account = tolower(Resource), Operation = OperationName\n| order by TimeGenerated asc",
         "size": 0,
-        "title": "Agents accounts: activity (all metrics with values)",
+        "title": "Agents accounts: requests per operation",
         "timeContextFromParameter": "TimeRange",
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
@@ -97,5 +117,7 @@
       "name": "agents"
     }
   ],
-  "fallbackResourceIds": [ "__WORKSPACE_ID__" ]
+  "fallbackResourceIds": [
+    "__WORKSPACE_ID__"
+  ]
 }
