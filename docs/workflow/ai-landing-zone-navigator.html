@@ -242,7 +242,7 @@ const STEPS = [
 
  { id: 'env', stage: 'prereq', kind: 'gate', title: 'Accounts, tools, the code and your environment values',
    intro: 'Do this before writing the configuration: the wizard, the template and the examples are in the repository, and the wizard needs you signed in.',
-   cmd: () => `git clone https://github.com/alexfadle_microsoft/azure-ai-landing-zone.git\ncd azure-ai-landing-zone\naz login --tenant <tenant-id>`,
+   cmd: () => `git clone https://github.com/amummarshh/azure-ai-landing-zone.git\ncd azure-ai-landing-zone\naz login --tenant <tenant-id>`,
    checks: () => [
      { t: 'Subscriptions exist', d: subscriptionsText() },
      { t: 'You have Owner, or Contributor + Role Based Access Control Administrator, in every one of them', d: 'The landing zone creates role assignments; Contributor alone is not enough.' },

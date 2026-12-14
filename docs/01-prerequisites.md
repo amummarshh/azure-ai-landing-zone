@@ -29,7 +29,7 @@ and the Azure CLI included, with `winget` or `brew`), plus Bicep, the `aigateway
 ## Step 1: get the code and sign in
 
 ```powershell
-git clone https://github.com/alexfadle_microsoft/azure-ai-landing-zone.git
+git clone https://github.com/amummarshh/azure-ai-landing-zone.git
 cd azure-ai-landing-zone
 az login --tenant <tenant-id>
 ```
