@@ -43,6 +43,10 @@ param allowedFqdns string[] = [
   '*.ai.gateway.azure.com'
   'mcr.microsoft.com'
   '*.data.mcr.microsoft.com'
+  // Container Apps environments with workload profiles: their nodes download these when they start, scale out or
+  // are upgraded (Container Apps and AKS required outbound list). Denied, the nodes retry every few minutes.
+  'packages.aks.azure.com'
+  'acs-mirror.azureedge.net'
   'login.microsoftonline.com'
   'misecfg.msidentity.com'
   'management.azure.com'
