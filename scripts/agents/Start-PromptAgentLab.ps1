@@ -20,14 +20,14 @@ project is private, so from outside the network its calls go through the jumpbox
 in batches, and in Chat each answer takes about a minute.
 
 .EXAMPLE
-./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod
-./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod -Run 6   # no menu
-./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod -KeepAgent   # keep it to look at in the Foundry portal
-./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod -Alias chat-auto-prod   # automatic model selection
-./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod -RemoveAgent ailz-prompt-lab-48213   # delete a kept agent
+./scripts/agents/Start-PromptAgentLab.ps1 -Config contoso -Environment prod
+./scripts/agents/Start-PromptAgentLab.ps1 -Config contoso -Environment prod -Run 6   # no menu
+./scripts/agents/Start-PromptAgentLab.ps1 -Config contoso -Environment prod -KeepAgent   # keep it to look at in the Foundry portal
+./scripts/agents/Start-PromptAgentLab.ps1 -Config contoso -Environment prod -Alias chat-auto-prod   # automatic model selection
+./scripts/agents/Start-PromptAgentLab.ps1 -Config contoso -Environment prod -RemoveAgent ailz-prompt-lab-48213   # delete a kept agent
 #>
 param(
-    [string]$Config = "$PSScriptRoot/../../config/landing-zone.yaml",
+    [string]$Config = '',
     [string]$Environment,
     [ValidateSet('', '1', '2', '3', '5', '6')][string]$Run = '',
     [ValidateRange(1, 200)][int]$BurstCount = 20,
@@ -38,6 +38,7 @@ param(
 )
 . "$PSScriptRoot/../common.ps1"
 . "$PSScriptRoot/../lib/Config.ps1"
+$Config = Resolve-LandingZoneConfigPath $Config   # a deployment name (deployments/<name>/) or a .yaml path
 . "$PSScriptRoot/lib/AgentCommon.ps1"
 
 $ctx = Get-AgentContext $Config $Environment

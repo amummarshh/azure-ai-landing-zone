@@ -1,18 +1,63 @@
 <#
 .SYNOPSIS
-Stage 0, configure. Asks the questions that describe your environment and writes config/landing-zone.yaml.
-Press Enter to accept the [default] shown. You can edit the file afterwards; every setting is explained in it.
+Stage 0, configure. Creates a deployment folder, deployments/<name>/, with the deployment's landing-zone.yaml:
+  - the wizard (default) asks the questions that describe your environment and writes the file;
+  - -FromTemplate copies a commented template, plus an env file for your IDs, for you to edit.
+Press Enter to accept the [default] shown. Every script then takes -Config <name>.
+
+Each landing zone gets its own folder, and an existing folder is never overwritten: you need a deployment's file to
+update or delete that landing zone. deployments/ is git-ignored, so no Git command can change or remove it either.
 
 .EXAMPLE
-./scripts/New-LandingZoneConfig.ps1
-./scripts/New-LandingZoneConfig.ps1 -Path config/contoso.yaml
+./scripts/New-LandingZoneConfig.ps1 -Name contoso
+./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate dedicated-gateway
 #>
 param(
-    [string]$Path = "$PSScriptRoot/../config/landing-zone.yaml"
+    [string]$Name,
+    [ValidateSet('example', 'dedicated-gateway', 'existing-hub', 'existing-spoke', 'per-environment-gateway')]
+    [string]$FromTemplate
 )
 . "$PSScriptRoot/common.ps1"
 . "$PSScriptRoot/lib/Config.ps1"
 Import-YamlModule
+
+function Get-NewDeploymentFolder([string]$Wanted, [string]$Default) {
+    # Asks until the name is valid and its folder doesn't exist yet. Never returns an existing folder.
+    $existing = @(Get-DeploymentConfigs | ForEach-Object { $_.name })
+    if ($existing.Count) { Write-Host "    Existing deployments (kept as they are): $($existing -join ', ')" }
+    $n = $Wanted
+    while ($true) {
+        if (-not $n) {
+            $suggest = $Default; $i = 2
+            while (Test-Path (Join-Path (Get-DeploymentsDir) $suggest)) { $suggest = "$Default-$i"; $i++ }
+            $n = Read-Host "Deployment name, the folder deployments/<name>/ (lowercase letters, digits, hyphens) [$suggest]"
+            if ([string]::IsNullOrWhiteSpace($n)) { $n = $suggest }
+            $n = $n.Trim()
+        }
+        $dir = Join-Path (Get-DeploymentsDir) $n
+        if (-not (Test-DeploymentName $n)) { Write-Host "    '$n': use 2 to 31 lowercase letters, digits or hyphens, starting with a letter or digit." -ForegroundColor Yellow }
+        elseif (Test-Path $dir) { Write-Host "    deployments/$n already exists and is never overwritten: it is another landing zone's configuration. Choose another name." -ForegroundColor Yellow }
+        else { return $dir }
+        if ($Wanted) { throw "Nothing was created: -Name $n can't be used (see above). Choose another -Name." }
+        $n = ''
+    }
+}
+
+if ($FromTemplate) {
+    $dir = Get-NewDeploymentFolder $Name 'ailz'
+    $src = if ($FromTemplate -eq 'example') { Join-Path (Get-RepoRoot) 'config/landing-zone.example.yaml' } else { Join-Path (Get-RepoRoot) "config/examples/$FromTemplate.yaml" }
+    New-Item -ItemType Directory -Path $dir | Out-Null
+    $yaml = (Get-Content $src -Raw) -replace '(?m)^# yaml-language-server: \$schema=\S+', '# yaml-language-server: $$schema=../../config/landing-zone.schema.json'
+    if ($yaml -notmatch 'yaml-language-server') { $yaml = "# yaml-language-server: `$schema=../../config/landing-zone.schema.json`n" + $yaml }
+    Set-Content -Path (Join-Path $dir 'landing-zone.yaml') -Value $yaml -NoNewline -Encoding utf8NoBOM
+    Copy-Item (Join-Path (Get-RepoRoot) 'config/landing-zone.env.example') (Join-Path $dir 'landing-zone.env')
+    $n = Split-Path $dir -Leaf
+    Write-Ok "Created deployments/$n/ from the $FromTemplate template:"
+    Write-Host "    landing-zone.yaml   your landing zone: edit the values (every setting is explained in config/landing-zone.example.yaml)"
+    Write-Host "    landing-zone.env    your IDs and emails, read by the `${env:...} values in landing-zone.yaml"
+    Write-Host "Next: fill in both files, then ./scripts/Initialize-Prerequisites.ps1 -Config $n" -ForegroundColor Green
+    return
+}
 
 function Ask([string]$Question, [string]$Default = '') {
     $suffix = if ($Default) { " [$Default]" } else { '' }
@@ -56,6 +101,9 @@ while ($true) {
     if ($cfg.workload -cmatch '^[a-z0-9]{2,6}$') { break }
     Write-Host "    '$($cfg.workload)' has $($cfg.workload.Length) characters. Use 2 to 6 lowercase letters or digits, for example ailz2." -ForegroundColor Yellow
 }
+# The folder is chosen now, not at the end: a name already taken is refused before you answer everything else.
+$dir = Get-NewDeploymentFolder $Name $cfg.workload
+$Path = Join-Path $dir 'landing-zone.yaml'
 $cfg.tags = [ordered]@{ costCenter = (Ask 'Cost center tag' 'ai-platform'); owner = (Ask 'Owner tag' 'ai-platform-team') }
 
 # ---- Hub --------------------------------------------------------------------------------------------------------
@@ -247,14 +295,17 @@ foreach ($name in 'dev', 'test', 'prod') {
 
 # ---- Write ------------------------------------------------------------------------------------------------------
 $header = @"
-# yaml-language-server: `$schema=./landing-zone.schema.json
-# Azure AI Landing Zone configuration, written by scripts/New-LandingZoneConfig.ps1 on $(Get-Date -Format 'yyyy-MM-dd').
-# Every setting is explained in config/landing-zone.example.yaml. Check it with:
-#   ./scripts/Test-LandingZoneConfig.ps1 -Config $Path
+# yaml-language-server: `$schema=../../config/landing-zone.schema.json
+# Azure AI Landing Zone configuration of deployment $(Split-Path $dir -Leaf), written by scripts/New-LandingZoneConfig.ps1 on $(Get-Date -Format 'yyyy-MM-dd').
+# Every setting is explained in config/landing-zone.example.yaml. Keep this folder: you need it to update or delete
+# this landing zone. Check it with:
+#   ./scripts/Test-LandingZoneConfig.ps1 -Config $(Split-Path $dir -Leaf)
 
 "@
-if ((Test-Path $Path) -and -not (AskYesNo "$Path exists. Overwrite it?" $false)) { $Path = $Path -replace '\.yaml$', ".$(Get-Date -Format 'yyyyMMddHHmmss').yaml" }
+# Never overwrite: if the folder appeared while the questions were answered, stop instead.
+if (Test-Path $dir) { throw "deployments/$(Split-Path $dir -Leaf) was created by something else meanwhile; nothing was written. Run the wizard again with another name." }
+New-Item -ItemType Directory -Path $dir | Out-Null
 Set-Content -Path $Path -Value ($header + (ConvertTo-Yaml $cfg)) -Encoding utf8
 Write-Host ''
 Write-Ok "Configuration written to $Path"
-Write-Host "Next: ./scripts/Initialize-Prerequisites.ps1 -Config $Path" -ForegroundColor Green
+Write-Host "Next: ./scripts/Initialize-Prerequisites.ps1 -Config $(Split-Path $dir -Leaf)" -ForegroundColor Green

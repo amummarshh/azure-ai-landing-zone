@@ -25,7 +25,7 @@ The monitoring package has three parts, all deployed by the insights layer:
 
 ### Configure it
 
-The dashboard is on by default. Its settings are in the `monitoring` section of `config/landing-zone.yaml`:
+The dashboard is on by default. Its settings are in the `monitoring` section of `deployments/contoso/landing-zone.yaml`:
 
 ```yaml
 monitoring:
@@ -39,7 +39,7 @@ monitoring:
 Deploy (or update) it with the insights layer only. It takes about 2 minutes and changes nothing else:
 
 ```powershell
-./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Layer insights
+./scripts/Deploy-LandingZone.ps1 -Config contoso -Layer insights
 ```
 
 Run this again after adding an environment: the dashboard adds that environment's Foundry accounts automatically.

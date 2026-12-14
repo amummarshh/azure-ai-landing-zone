@@ -7,7 +7,7 @@ const C = {
   run: { s: '#0b7f72', f: '#e2f3f0' }, check: { s: '#2373b8', f: '#e7f0fa' }, file: { s: '#46536a', f: '#ffffff' },
 };
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const isCode = t => !t.includes(' · ') && !t.includes('"') && /\.ps1|\.yaml|^config\//.test(t);
+const isCode = t => !t.includes(' · ') && !t.includes('"') && /\.ps1|\.yaml|^config\/|^deployments\//.test(t);
 
 function canvas(W, H) {
   const out = [];
@@ -73,15 +73,15 @@ ${out.join('\n')}
 
 // ---------------------------------------------------------------- 2: prerequisites, configure and check
 { const k = canvas(1200, 600);
-  k.box(600, 12, 1150, 96, 'gate', 'Prerequisites: accounts, tools, code and sign-in', ['Owner (or Contributor + RBAC Administrator) in every subscription · model quota · PowerShell, Azure CLI, Git', 'git clone the repository · az login --tenant <tenant-id> · fill in config/landing-zone.env'], { tag: 'MUST BE IN PLACE' });
+  k.box(600, 12, 1150, 96, 'gate', 'Prerequisites: accounts, tools, code and sign-in', ['Owner (or Contributor + RBAC Administrator) in every subscription · model quota · PowerShell, Azure CLI, Git', 'git clone the repository · az login --tenant <tenant-id>'], { tag: 'MUST BE IN PLACE' });
   k.line([[600, 108], [600, 130]]);
   k.box(600, 130, 460, 50, 'decision', 'How do you write the configuration?');
   k.line([[600, 180], [600, 198], [200, 198], [200, 214]]); k.line([[600, 180], [600, 214]]); k.line([[600, 198], [1000, 198], [1000, 214]]);
-  k.box(200, 214, 350, 78, 'option', 'wizard', ['New-LandingZoneConfig.ps1', 'answers questions, writes the file']);
-  k.box(600, 214, 350, 78, 'option', 'full template', ['landing-zone.example.yaml', 'every setting, commented']);
-  k.box(1000, 214, 350, 78, 'option', 'example', ['existing-hub · existing-spoke', 'dedicated · per-environment']);
+  k.box(200, 214, 350, 78, 'option', 'wizard', ['New-LandingZoneConfig.ps1 -Name <name>', 'answers questions, writes the file']);
+  k.box(600, 214, 350, 78, 'option', 'full template', ['-FromTemplate example', 'every setting, commented, + env file']);
+  k.box(1000, 214, 350, 78, 'option', 'example (-FromTemplate)', ['existing-hub · existing-spoke', 'dedicated-gateway · per-environment']);
   k.line([[200, 292], [200, 308], [1000, 308], [1000, 292]], { arrow: false }); k.line([[600, 292], [600, 322]]);
-  k.box(600, 322, 520, 48, 'file', 'config/landing-zone.yaml');
+  k.box(600, 322, 560, 48, 'file', 'deployments/<name>/landing-zone.yaml', ['one folder per landing zone · git-ignored · never overwritten']);
   k.line([[600, 370], [600, 392], [205, 392], [205, 412]]);
   k.box(205, 412, 360, 96, 'run', 'Initialize-Prerequisites.ps1', ['prepare Azure: tools and resource', 'providers in the file\'s subscriptions']);
   k.line([[385, 460], [430, 460]]);
@@ -101,7 +101,7 @@ ${out.join('\n')}
   k.diamond(950, 85, 280, 104, 'Every layer Succeeded?');
   k.line([[950, 33], [950, 14], [560, 14], [560, 38]], { color: '#b3261e', marker: 'r' }); k.label(965, 28, 'no: fix, deploy again', 'lr');
   k.line([[1090, 85], [1160, 85], [1160, 180], [170, 180], [170, 210]]); k.label(1100, 72, 'yes', 'ly');
-  k.box(170, 210, 290, 96, 'gate', 'After deploying', ['jumpbox password changed', 'app teams in runtimePrincipals'], { tag: 'MUST BE IN PLACE' });
+  k.box(170, 210, 290, 96, 'gate', 'After deploying', ['deployments/<name>/ backed up', 'jumpbox password · app teams added'], { tag: 'MUST BE IN PLACE' });
   k.line([[315, 258], [355, 258]]);
   k.box(560, 213, 400, 90, 'run', 'Invoke-SmokeTest.ps1', ['-Environment <env>', 'identity · isolation · limits · failover · MCP']);
   k.line([[760, 258], [810, 258]]);
@@ -112,6 +112,6 @@ ${out.join('\n')}
   k.line([[600, 440], [600, 478], [200, 478], [200, 500]]); k.line([[600, 478], [600, 500]]); k.line([[600, 478], [1000, 478], [1000, 500]]);
   k.box(200, 500, 350, 110, 'run', 'Monitor', ['dashboard · 3 workbooks · 8 alerts', 'Deploy-LandingZone.ps1 -Layer insights']);
   k.box(600, 500, 350, 110, 'run', 'Operate (day 2)', ['edit → pre-check → -WhatIf → deploy', 'then run the smoke tests again']);
-  k.box(1000, 500, 350, 110, 'run', 'Delete', ['Remove-LandingZone.ps1', '-WhatIf · -Environment · -All']);
+  k.box(1000, 500, 350, 110, 'run', 'Delete', ['Remove-LandingZone.ps1 -Config <name>', 'with its own folder · -WhatIf first', 'type the workload name to confirm']);
   k.label(600, 638, '↺ every day 2 change goes back through the configuration', 'lo', 'middle');
   k.write('decision-tree-3-deploy.svg', 'Decision tree, part 3: deploy, validate and run'); }

@@ -6,7 +6,7 @@ and your Azure environment.
 ## Step 1: prepare Azure (prerequisites script)
 
 ```powershell
-./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml
+./scripts/Initialize-Prerequisites.ps1 -Config contoso
 ```
 
 ![Running the prerequisites script: a new machine where Bicep and the aigateway extension are missing, each fixed after a yes, then a second run with everything ready](media/prerequisites.svg)
@@ -34,7 +34,7 @@ Installed 'aigateway' 1.0.0b34 successfully.
 | `aigateway` CLI extension | Installed | Microsoft's installer (preview extension, not in the CLI extension index): downloads a pinned version and checks its SHA-256 |
 | On-demand CLI extensions | The CLI installs extensions a command needs without asking | `az config set extension.use_dynamic_install=yes_without_prompt` |
 | `powershell-yaml`, `Pester` | Installed, minimum version | `Install-Module -Scope CurrentUser` |
-| Configuration | Loads; every `${env:...}` value is set | You fill `config/landing-zone.env` |
+| Configuration | Loads; every `${env:...}` value is set | You fill `deployments/contoso/landing-zone.env` |
 | Azure sign-in | Signed in, to the tenant in the configuration | `az login --tenant <tenant>` (a browser opens) |
 | Subscriptions | Every subscription in the configuration is visible to you | You ask for access |
 | Resource providers | 18 providers registered in **every subscription the configuration names** | Registers the missing ones and waits for Azure (1-5 min). If you lack the permission or a policy blocks it, it says so |
@@ -83,7 +83,7 @@ every change to the configuration. It changes nothing in your landing zone, with
 - When you confirm an alternative it offers, it writes that value to your configuration file.
 
 ```powershell
-./scripts/Test-LandingZoneConfig.ps1 -Config config/landing-zone.yaml
+./scripts/Test-LandingZoneConfig.ps1 -Config contoso
 ```
 
 Add `-SkipAzureChecks` to check only the file (useful offline or in a pull request), `-SkipCapacityTest` to skip the
@@ -154,7 +154,7 @@ check is skipped.
     !!  Environment prod (AI Search): eastus2: no capacity (InsufficientResourcesAvailable). Looking for an alternative.
     ..  Testing AI Search (standard) capacity in eastus: creating a temporary service srchtestailz26p0bs0, deleted right after (about 3 min)
     ->  AI Search in eastus: has capacity (Azure accepted a test service; deleted again)
-        Use it? This sets environments.prod.data.searchLocation = eastus in config/landing-zone.yaml. [y] yes / [n] no, look for another: y
+        Use it? This sets environments.prod.data.searchLocation = eastus in deployments/contoso/landing-zone.yaml. [y] yes / [n] no, look for another: y
     OK  Saved: searchLocation: eastus
 ```
 

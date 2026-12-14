@@ -7,8 +7,11 @@
 #
 # Every job runs on the Managed DevOps Pool (bootstrap/devops-pool.bicep), signs in to Azure with the workload identity
 # federation service connection, and reads its settings from the variable group of its stage (ailz-dev, ailz-prod):
-# the AILZ_* values that config/landing-zone.yaml reads, as scripts/optional/Initialize-AzureDevOps.ps1 creates them.
-# The network and everything else come from config/landing-zone.yaml.
+# the AILZ_* values that the deployment's landing-zone.yaml reads, as scripts/optional/Initialize-AzureDevOps.ps1
+# creates them. The network and everything else come from deployments/<deployment>/landing-zone.yaml, which must be
+# committed to your own (private) repository: deployments/ is git-ignored, so add it with
+#   git add -f deployments/<deployment>/landing-zone.yaml
+# (never its landing-zone.env: its values belong in the variable groups).
 
 trigger:
   branches:
@@ -25,6 +28,10 @@ pr:
       - main
 
 parameters:
+  - name: deployment
+    displayName: Deployment (folder in deployments/)
+    type: string
+    default: ailz
   - name: deployProd
     displayName: Deploy to prod after approval
     type: boolean
@@ -52,6 +59,7 @@ stages:
         parameters:
           serviceConnection: ${{ parameters.devServiceConnection }}
           environment: dev
+          config: deployments/${{ parameters.deployment }}/landing-zone.yaml
 
   - stage: DeployDev
     displayName: Deploy dev
@@ -64,6 +72,7 @@ stages:
         parameters:
           serviceConnection: ${{ parameters.devServiceConnection }}
           environment: dev
+          config: deployments/${{ parameters.deployment }}/landing-zone.yaml
 
   - stage: TestDev
     displayName: Test dev
@@ -76,6 +85,7 @@ stages:
         parameters:
           serviceConnection: ${{ parameters.devServiceConnection }}
           environment: dev
+          config: deployments/${{ parameters.deployment }}/landing-zone.yaml
 
   - ${{ if eq(parameters.deployProd, true) }}:
       - stage: DeployProd
@@ -89,6 +99,7 @@ stages:
             parameters:
               serviceConnection: ${{ parameters.prodServiceConnection }}
               environment: prod
+              config: deployments/${{ parameters.deployment }}/landing-zone.yaml
 
       - stage: TestProd
         displayName: Test prod
@@ -101,3 +112,4 @@ stages:
             parameters:
               serviceConnection: ${{ parameters.prodServiceConnection }}
               environment: prod
+              config: deployments/${{ parameters.deployment }}/landing-zone.yaml

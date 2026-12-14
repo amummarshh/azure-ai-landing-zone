@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Deploys the AI Landing Zone described in config/landing-zone.yaml, layer by layer:
+Deploys the AI Landing Zone described in a deployment's landing-zone.yaml (deployments/<name>/), layer by layer:
 
   1. monitoring     Log Analytics, gateway Application Insights, alert action group
   2. connectivity   new hub (hub.mode = new)
@@ -9,16 +9,18 @@ Deploys the AI Landing Zone described in config/landing-zone.yaml, layer by laye
   5. insights       Azure Monitor workbooks and alerts
   6. post-deploy    gateway baseline policies and OpenTelemetry export, per gateway
 
-Parameters for every layer are written to .generated/ so you can review them. Run the pre-check first:
-  ./scripts/Test-LandingZoneConfig.ps1 -Config config/landing-zone.yaml
+Parameters for every layer are written to the deployment folder's .generated/ so you can review them. Run the pre-check
+first:
+  ./scripts/Test-LandingZoneConfig.ps1 -Config contoso
 
 .EXAMPLE
-./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -WhatIf
-./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml
-./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Environment dev -Layer environments
+./scripts/Deploy-LandingZone.ps1 -Config contoso -WhatIf
+./scripts/Deploy-LandingZone.ps1 -Config contoso
+./scripts/Deploy-LandingZone.ps1 -Config contoso -Environment dev -Layer environments
+(contoso = the deployment's name: deployments/contoso/landing-zone.yaml)
 #>
 param(
-    [string]$Config = "$PSScriptRoot/../config/landing-zone.yaml",
+    [string]$Config = '',
     [string[]]$Environment,
     [ValidateSet('all', 'monitoring', 'connectivity', 'platform', 'environments', 'insights', 'postdeploy')]
     [string[]]$Layer = @('all'),
@@ -26,13 +28,14 @@ param(
 )
 . "$PSScriptRoot/common.ps1"
 . "$PSScriptRoot/lib/Config.ps1"
+$Config = Resolve-LandingZoneConfigPath $Config   # a deployment name (deployments/<name>/) or a .yaml path
 . "$PSScriptRoot/lib/Layers.ps1"
 
 $root = Resolve-Path "$PSScriptRoot/.."
 $plan = Get-LandingZonePlan -Path $Config
 $missingVars = @(Get-MissingEnvVars)
 if ($missingVars.Count) {
-    throw "These variables are used by $Config but not set: $($missingVars -join ', '). Fill them in config/landing-zone.env (or, in a pipeline, the variable group) and run scripts/Test-LandingZoneConfig.ps1."
+    throw "These variables are used by $Config but not set: $($missingVars -join ', '). Fill them in $(Get-EnvFilePath $Config) (or, in a pipeline, the variable group) and run scripts/Test-LandingZoneConfig.ps1."
 }
 $unknown = @($Environment | Where-Object { $_ -and $_ -notin @($plan.environments | ForEach-Object { $_.name }) })
 if ($unknown.Count) { throw "Not an enabled environment in ${Config}: $($unknown -join ', '). Enabled: $(@($plan.environments | ForEach-Object { $_.name }) -join ', ')." }
@@ -123,4 +126,8 @@ if (& $run 'postdeploy') {
 }
 
 Write-Host ''
-Write-Host 'Deployment complete. Next: ./scripts/Invoke-SmokeTest.ps1 -Config <file> -Environment <env>' -ForegroundColor Green
+$label = Get-DeploymentLabel $Config
+Write-Host 'Deployment complete.' -ForegroundColor Green
+Write-Host "Back up $(Split-Path $Config): its landing-zone.yaml and landing-zone.env are what you need to update or delete" -ForegroundColor Yellow
+Write-Host 'this landing zone later (docs/02-configure.md#back-up-your-deployment-folder).' -ForegroundColor Yellow
+Write-Host "Next: ./scripts/Invoke-SmokeTest.ps1 -Config $label -Environment <env>" -ForegroundColor Green

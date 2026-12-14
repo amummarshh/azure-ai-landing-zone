@@ -5,7 +5,7 @@
 # This is the only file you edit. Answer each section, top to bottom. Create it interactively with
 #   ./scripts/New-LandingZoneConfig.ps1
 # then check it with
-#   ./scripts/Test-LandingZoneConfig.ps1 -Config config/landing-zone.yaml
+#   ./scripts/Test-LandingZoneConfig.ps1 -Config contoso
 #
 # Any value can read an environment variable as ${env:NAME}, so you can keep subscription IDs out of Git.
 # Names set to "auto" (or left out) are generated as <type>-<workload>-<environment>-<region>, for example

@@ -6,8 +6,8 @@ per pipeline environment: -EnvironmentName dev, then -EnvironmentName prod.
   2. Azure Resource Manager service connection sc-ailz-<env> with workload identity federation (no secrets), and the
      matching federated credential on the pipeline app registration
   3. Environments dev and prod; prod requires your approval
-  4. Variable group ailz-<env> with the AILZ_* values config/landing-zone.yaml reads (the same names as
-     config/landing-zone.env), the jumpbox password as a secret
+  4. Variable group ailz-<env> with the AILZ_* values deployments/contoso/landing-zone.yaml reads (the same names as
+     deployments/contoso/landing-zone.env), the jumpbox password as a secret
   5. Managed DevOps Pool in the subnet you give (bootstrap/devops-pool.bicep)
   6. GitHub service connection and the pipeline, when a GitHub token is given; otherwise prints the manual steps
   7. Authorizes the pipeline to use the connection, environments, variable group and pool
@@ -15,7 +15,7 @@ per pipeline environment: -EnvironmentName dev, then -EnvironmentName prod.
 Requirements: you are an administrator of the Azure DevOps organization, the organization is connected to your
 Microsoft Entra tenant, and you are signed in with az login to that tenant. The pipeline app registration's service
 principal needs Owner (or Contributor plus Role Based Access Control Administrator) on every subscription in
-config/landing-zone.yaml. The agent subnet must exist, delegated to Microsoft.DevOpsInfrastructure/pools.
+deployments/contoso/landing-zone.yaml. The agent subnet must exist, delegated to Microsoft.DevOpsInfrastructure/pools.
 
 .EXAMPLE
 ./scripts/optional/Initialize-AzureDevOps.ps1 -OrganizationUrl https://dev.azure.com/contoso `
@@ -164,8 +164,8 @@ $groups = Invoke-Ado -Path "$ProjectName/_apis/distributedtask/variablegroups?gr
 $vg = $groups.value | Select-Object -First 1
 if (-not $JumpboxAdminPassword) { $JumpboxAdminPassword = Read-Host -AsSecureString 'Jumpbox administrator password (12+ chars, upper, lower, digit, symbol)' }
 $plainPassword = [System.Net.NetworkCredential]::new('', $JumpboxAdminPassword).Password
-# The same names as config/landing-zone.env: Azure Pipelines exposes non-secret variables to the scripts as
-# environment variables, and config/landing-zone.yaml reads them as ${env:AILZ_...}. Secret variables are not exposed
+# The same names as deployments/contoso/landing-zone.env: Azure Pipelines exposes non-secret variables to the scripts as
+# environment variables, and deployments/contoso/landing-zone.yaml reads them as ${env:AILZ_...}. Secret variables are not exposed
 # automatically, so the templates map AILZ_JUMPBOX_PASSWORD explicitly.
 $variables = @{
     AILZ_TENANT_ID            = @{ value = $tenantId }

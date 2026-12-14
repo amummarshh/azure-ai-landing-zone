@@ -16,13 +16,13 @@
 One environment at a time. Dev:
 
 ```powershell
-./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment dev
+./scripts/Invoke-SmokeTest.ps1 -Config contoso -Environment dev
 ```
 
 Prod:
 
 ```powershell
-./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment prod
+./scripts/Invoke-SmokeTest.ps1 -Config contoso -Environment prod
 ```
 
 Run them as a user listed in that environment's `access.runtimePrincipals`. They call the gateway's public endpoint
@@ -43,7 +43,7 @@ By default the chat tests use `chat-<env>`. `-ChatAlias` runs them against anoth
 the environment, for example the automatic model selection alias:
 
 ```powershell
-./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment prod -ChatAlias chat-auto-prod
+./scripts/Invoke-SmokeTest.ps1 -Config contoso -Environment prod -ChatAlias chat-auto-prod
 ```
 
 Every chat test prints **which model answered**, and the report keeps it as evidence:
@@ -206,20 +206,20 @@ git clone https://github.com/alexfadle_microsoft/azure-ai-landing-zone.git; cd a
 az login
 ```
 
-**Step 2.** Copy your `config/landing-zone.yaml` and `config/landing-zone.env` from your machine into `config/` on the
+**Step 2.** Copy your `deployments/contoso/landing-zone.yaml` and `deployments/contoso/landing-zone.env` from your machine into `config/` on the
 jumpbox (Bastion supports copy and paste of text): the tests read the environment from them.
 
 **Step 3.** The network checks:
 
 ```powershell
-./tests/private/Test-PrivateNetwork.ps1 -Config config/landing-zone.yaml -Environment prod
+./tests/private/Test-PrivateNetwork.ps1 -Config contoso -Environment prod
 ```
 
 **Step 4.** A model call and a prompt agent through the project's gateway connection (`-Alias chat-auto-prod` to use
 automatic model selection):
 
 ```powershell
-./tests/private/Test-PromptAgent.ps1 -Config config/landing-zone.yaml -Environment prod
+./tests/private/Test-PromptAgent.ps1 -Config contoso -Environment prod
 ```
 
 | Script | Checks |

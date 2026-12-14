@@ -1,7 +1,7 @@
 # 1. Prerequisites
 
 Do this first, before you write the configuration: the wizard, the template and the examples are in the repository,
-the wizard needs you signed in to Azure, and the configuration reads its IDs from `config/landing-zone.env`.
+the wizard needs you signed in to Azure, and the configuration reads its IDs from `deployments/contoso/landing-zone.env`.
 
 ## What you need before you start
 
@@ -34,15 +34,23 @@ cd azure-ai-landing-zone
 az login --tenant <tenant-id>
 ```
 
-## Step 2: fill in your environment values (`config/landing-zone.env`)
+## Step 2: your environment values (`landing-zone.env`)
 
-The configuration file reads subscription IDs, the tenant ID, object IDs and the alert email from **environment
-values**, written as `${env:NAME}`. That keeps them out of Git. You enter them **once**, in one file:
+Each landing zone you deploy has its own folder, `deployments/<name>/` (see [One folder per deployment](02-configure.md#one-folder-per-deployment)).
+When you start from a template, its configuration reads subscription IDs, the tenant ID, object IDs and the alert
+email from **environment values**, written as `${env:NAME}`, in the folder's `landing-zone.env`. Create the folder
+(here called `contoso`) and open the file:
 
 ```powershell
-Copy-Item config/landing-zone.env.example config/landing-zone.env
-code config/landing-zone.env        # or notepad config/landing-zone.env
+./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate example
 ```
+
+```powershell
+code deployments/contoso/landing-zone.env        # or notepad deployments/contoso/landing-zone.env
+```
+
+With the wizard instead (`./scripts/New-LandingZoneConfig.ps1 -Name contoso`), your answers go straight into the
+configuration and you can skip this step.
 
 Fill in each value between the quotes (`KEY="value"`):
 
@@ -69,13 +77,15 @@ AILZ_JUMPBOX_PASSWORD=""
 
 How it works:
 
-- **Every script loads `config/landing-zone.env` automatically.** You don't set anything in PowerShell, and a new
-  window works straight away.
-- **Git ignores `config/landing-zone.env`**, so your IDs and emails are never committed. Only the template
-  `landing-zone.env.example` is in the repository.
-- **Values already set in your PowerShell session win** over the file (useful in pipelines).
+- **Every script run with `-Config contoso` loads `deployments/contoso/landing-zone.env` automatically.** You don't set
+  anything in PowerShell, and a new window works straight away.
+- **Each deployment has its own env file.** Values loaded from one deployment's file are cleared when a script loads
+  another deployment, even in the same PowerShell window, so deployment 1 never runs with deployment 2's IDs.
+- **Git ignores `deployments/`**, so your IDs and emails are never committed. Only the template
+  `config/landing-zone.env.example` is in the repository.
+- **Values you set yourself in your PowerShell session win** over the file (useful in pipelines).
 - **The pre-check reports any value the configuration needs that is still empty**, by name.
-- If you wrote the IDs directly into `config/landing-zone.yaml` (for example with the wizard), the `.env` file is
+- If you wrote the IDs directly into `deployments/contoso/landing-zone.yaml` (for example with the wizard), the `.env` file is
   optional.
 
 ## Ready for the next stage
@@ -83,6 +93,6 @@ How it works:
 - [ ] Subscriptions, roles, quota and Entra object IDs are known
 - [ ] PowerShell, Azure CLI and Git are installed
 - [ ] The repository is cloned and you are signed in with `az login --tenant <tenant-id>`
-- [ ] `config/landing-zone.env` is filled in
+- [ ] Your deployment folder exists (`deployments/contoso/`), and its `landing-zone.env` is filled in if you started from a template
 
 Next: [Configure](02-configure.md).

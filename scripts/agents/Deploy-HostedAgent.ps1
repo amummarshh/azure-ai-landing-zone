@@ -18,10 +18,10 @@ environments.<env>.features.containerRegistry: true, and containerAppsEnvironmen
 Hosted agents are a Foundry preview feature (regions: see docs/10-agents.md).
 
 .EXAMPLE
-./scripts/agents/Deploy-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod
+./scripts/agents/Deploy-HostedAgent.ps1 -Config contoso -Environment prod
 #>
 param(
-    [string]$Config = "$PSScriptRoot/../../config/landing-zone.yaml",
+    [string]$Config = '',
     [string]$Environment,
     [ValidatePattern('^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}$')][string]$Name = 'ailz-hosted-agent',
     [string]$Tag = (Get-Date -Format 'yyyyMMdd-HHmmss'),
@@ -35,6 +35,7 @@ param(
 )
 . "$PSScriptRoot/../common.ps1"
 . "$PSScriptRoot/../lib/Config.ps1"
+$Config = Resolve-LandingZoneConfigPath $Config   # a deployment name (deployments/<name>/) or a .yaml path
 . "$PSScriptRoot/lib/AgentCommon.ps1"
 
 Write-Step "Foundry hosted agent: $Name"

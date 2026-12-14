@@ -4,6 +4,10 @@ trigger: none
 pr: none
 
 parameters:
+  - name: deployment
+    displayName: Deployment (folder in deployments/)
+    type: string
+    default: ailz
   - name: environment
     type: string
     default: dev
@@ -39,4 +43,4 @@ jobs:
                 scriptType: pscore
                 scriptLocation: scriptPath
                 scriptPath: scripts/Remove-LandingZone.ps1
-                arguments: -Config config/landing-zone.yaml -Environment ${{ parameters.environment }} -Force
+                arguments: -Config deployments/${{ parameters.deployment }}/landing-zone.yaml -Environment ${{ parameters.environment }} -Force

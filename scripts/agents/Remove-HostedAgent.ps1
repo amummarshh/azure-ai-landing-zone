@@ -7,10 +7,10 @@ project, the registry and the project's pull role stay: they belong to the landi
 Foundry calls are relayed through the jumpbox (Azure Run Command).
 
 .EXAMPLE
-./scripts/agents/Remove-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod
+./scripts/agents/Remove-HostedAgent.ps1 -Config contoso -Environment prod
 #>
 param(
-    [string]$Config = "$PSScriptRoot/../../config/landing-zone.yaml",
+    [string]$Config = '',
     [string]$Environment,
     [string]$Name = 'ailz-hosted-agent',
     [string]$ApiVersion = 'v1',
@@ -19,6 +19,7 @@ param(
 )
 . "$PSScriptRoot/../common.ps1"
 . "$PSScriptRoot/../lib/Config.ps1"
+$Config = Resolve-LandingZoneConfigPath $Config   # a deployment name (deployments/<name>/) or a .yaml path
 . "$PSScriptRoot/lib/AgentCommon.ps1"
 
 $ctx = Get-AgentContext $Config $Environment

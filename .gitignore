@@ -22,6 +22,14 @@ bootstrap/**/*.json
 config/*.env
 !config/*.env.example
 
+# Your landing zones: one folder per deployment (landing-zone.yaml, landing-zone.env, .generated/). Ignored so that
+# no Git command (pull, reset, checkout, clean -x excepted) can overwrite or delete the file you need to update or
+# delete a landing zone, and so customer IDs are never committed. Only the folder's README is part of the repository.
+deployments/*
+!deployments/README.md
+# The configuration file of the layout before deployment folders: kept out of Git for the same reason.
+config/landing-zone.yaml
+
 # Python
 __pycache__/
 *.pyc

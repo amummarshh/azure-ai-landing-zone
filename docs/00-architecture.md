@@ -1,6 +1,7 @@
 # 0. Architecture
 
-The landing zone has four building blocks. You choose how each one is deployed in `config/landing-zone.yaml`.
+The landing zone has four building blocks. You choose how each one is deployed in the landing zone's configuration,
+`deployments/<name>/landing-zone.yaml` (see [Deployments](#deployments-one-folder-per-landing-zone)).
 
 | Building block | What it is | Your choices |
 |---|---|---|
@@ -551,6 +552,37 @@ Every workload subnet routes `0.0.0.0/0` to the hub firewall. The firewall allow
 gateway's token-limit store (TCP 6380), an FQDN allow list, portal browsing **from the jumpbox subnet only**, and the
 jumpbox reaching every spoke.
 
+## Deployments: one folder per landing zone
+
+Each landing zone is described by its own **deployment folder** on the machine that deploys it. The scripts read only
+the folder you name (`-Config <name>`), so two landing zones never share a file or an ID:
+
+```mermaid
+flowchart LR
+  subgraph REPO["Your clone of the repository"]
+    direction TB
+    CODE["infra/ · scripts/ · config/ templates<br/>(from Git)"]
+    subgraph DEP["deployments/ (git-ignored)"]
+      direction TB
+      D1["contoso/<br/>landing-zone.yaml<br/>landing-zone.env<br/>.generated/"]
+      D2["fabrikam/<br/>landing-zone.yaml<br/>landing-zone.env<br/>.generated/"]
+    end
+  end
+  D1 -- "-Config contoso" --> LZ1["Landing zone contoso<br/>workload ailz · its subscriptions"]
+  D2 -- "-Config fabrikam" --> LZ2["Landing zone fabrikam<br/>workload ailz2 · its subscriptions"]
+  D1 -. "backup" .-> BK[("Team share or<br/>private repository")]
+  D2 -. "backup" .-> BK
+```
+
+| Rule | Why |
+|---|---|
+| One folder per landing zone, with its own `landing-zone.env` | Updating or deleting a landing zone needs **its** file and IDs: another file deletes other resources |
+| `deployments/` is outside Git, and no script overwrites a folder | A `git pull` or a second wizard run can't replace it; customer IDs are never committed |
+| One workload name per subscription | Resource names are built from it: two deployments with the same workload in one subscription would share resources (the pre-check refuses it) |
+| Back the folder up | It exists only where it was written |
+
+Details: [Configure: one folder per deployment](02-configure.md#one-folder-per-deployment).
+
 ## Deployment layers
 
 `scripts/Deploy-LandingZone.ps1` deploys in this order. Each layer is a Bicep file under `infra/layers/`.
@@ -564,7 +596,8 @@ jumpbox reaching every spoke.
 | 5 | Insights | `insights.bicep` | Always, last (workbooks, alerts) |
 | 6 | Post-deployment | `scripts/Invoke-PostDeployment.ps1` | Each gateway: baseline policies, OpenTelemetry |
 
-Deployment names: `<workload>-monitoring`, `-connectivity`, `-platform`, `-env-<name>`, `-insights`.
+Deployment names: `<workload>-monitoring`, `-connectivity`, `-platform`, `-env-<name>`, `-insights`. The parameters of
+each layer are written to `deployments/<name>/.generated/<layer>.parameters.json` before it runs.
 
 ## Security summary
 

@@ -58,6 +58,10 @@ what must be in place before each step, and an interactive navigator that walks 
 
 [![The deployment decision tree, from design to removal](docs/media/deployment-decision-tree.svg)](docs/deployment-workflow.md)
 
+> **Already deployed with `config/landing-zone.yaml`?** Each landing zone now has its own folder in `deployments/`,
+> which Git never touches. Move your file there **before** you pull this version: see
+> [Move an existing configuration](docs/02-configure.md#move-an-existing-configuration).
+
 **1. Get the code and sign in:**
 
 ```powershell
@@ -66,20 +70,29 @@ cd azure-ai-landing-zone
 az login --tenant <tenant-id>
 ```
 
-**2. Create your environment values file**, then fill in your IDs and email:
+**2. Create your deployment.** Each landing zone you deploy gets its own folder, `deployments/<name>/`, with its
+configuration (`landing-zone.yaml`) and its IDs (`landing-zone.env`). You need that folder to update or delete the
+landing zone later, so it is never overwritten and Git ignores it ([why](docs/02-configure.md#one-folder-per-deployment)).
+Here the deployment is called `contoso`; use your own name.
+
+With the wizard (it asks the questions and writes your answers, IDs included):
 
 ```powershell
-Copy-Item config/landing-zone.env.example config/landing-zone.env
+./scripts/New-LandingZoneConfig.ps1 -Name contoso
 ```
 
-Open the new file to edit it:
+Or from the commented template, then fill in both files:
 
 ```powershell
-code config/landing-zone.env        # or: notepad config/landing-zone.env
+./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate example
 ```
 
-The copy has every key with an empty value. **Enter your values between the quotes and save the file.** The scripts
-stop and name any required value that is still empty:
+```powershell
+code deployments/contoso/landing-zone.env        # or: notepad deployments/contoso/landing-zone.env
+```
+
+The env file has every key with an empty value. **Enter your values between the quotes and save the file.** The
+scripts stop and name any required value that is still empty:
 
 ```ini
 # Required
@@ -96,43 +109,37 @@ AILZ_PROD_SUBSCRIPTION_ID=""
 AILZ_AI_PLATFORM_SUBSCRIPTION_ID=""
 ```
 
-Example of a filled-in value: `AILZ_TENANT_ID="5e8a1c2d-3b4f-4a6e-9c0d-1f2e3a4b5c6d"`. Git ignores
-`config/landing-zone.env`, so your IDs are never committed.
-
-**3. Write the configuration** (wizard):
-
-```powershell
-./scripts/New-LandingZoneConfig.ps1
-```
+**3. Back up the folder.** `deployments/contoso/` exists only on your machine. Keep a copy on a team share or in a
+private repository ([how](docs/02-configure.md#back-up-your-deployment-folder)); every deploy reminds you.
 
 **4. Prepare Azure** (checks every prerequisite, offers to fix what's missing):
 
 ```powershell
-./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml
+./scripts/Initialize-Prerequisites.ps1 -Config contoso
 ```
 
 **5. Pre-check:**
 
 ```powershell
-./scripts/Test-LandingZoneConfig.ps1 -Config config/landing-zone.yaml
+./scripts/Test-LandingZoneConfig.ps1 -Config contoso
 ```
 
 **6. Preview** (changes nothing):
 
 ```powershell
-./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -WhatIf
+./scripts/Deploy-LandingZone.ps1 -Config contoso -WhatIf
 ```
 
 **7. Deploy:**
 
 ```powershell
-./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml
+./scripts/Deploy-LandingZone.ps1 -Config contoso
 ```
 
 **8. Smoke test and report:**
 
 ```powershell
-./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment dev
+./scripts/Invoke-SmokeTest.ps1 -Config contoso -Environment dev
 ```
 
 ## Guides, one per stage
@@ -158,8 +165,11 @@ Example of a filled-in value: `AILZ_TENANT_ID="5e8a1c2d-3b4f-4a6e-9c0d-1f2e3a4b5
 ## Repository layout
 
 ```
+deployments/                   one folder per landing zone, git-ignored (never overwritten, never committed)
+  <name>/landing-zone.yaml     its configuration (the file you edit)
+  <name>/landing-zone.env      its IDs and emails
+  <name>/.generated/           its layer parameters, written by each deploy
 config/
-  landing-zone.yaml            your configuration (the only file you edit)
   landing-zone.example.yaml    fully commented template
   landing-zone.schema.json     VS Code autocomplete and validation
   examples/                    existing hub, existing spoke, dedicated gateway, gateway per environment

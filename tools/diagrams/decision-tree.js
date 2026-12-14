@@ -8,7 +8,7 @@ const C = {
 };
 const out = [];
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const isCode = t => !t.includes(' · ') && !t.includes('"') && /\.ps1|\.yaml|^config\//.test(t);
+const isCode = t => !t.includes(' · ') && !t.includes('"') && /\.ps1|\.yaml|^config\/|^deployments\//.test(t);
 
 function box(cx, y, w, h, kind, title, sub = [], opts = {}) {
   const x = cx - w / 2, c = C[kind];
@@ -57,22 +57,22 @@ box(500, 556, 880, 74, 'decision', 'For each environment: dev · test · prod', 
 // ---------------------------------------------------------------- 2 Prerequisites
 band(670, 830, '2 · PREREQUISITES');
 line([[500, 630], [500, 700]]);
-box(500, 700, 820, 100, 'gate', 'Prerequisites: accounts, tools, code and sign-in', ['Owner (or Contributor + RBAC Administrator) in every subscription · model quota · PowerShell, Azure CLI, Git', 'git clone the repository · az login --tenant <tenant-id> · fill in config/landing-zone.env', 'Existing hub: 9 privatelink.* DNS zones · firewall rules incl. TCP 6380 · a free /24 for the gateway'], { tag: 'MUST BE IN PLACE' });
+box(500, 700, 820, 100, 'gate', 'Prerequisites: accounts, tools, code and sign-in', ['Owner (or Contributor + RBAC Administrator) in every subscription · model quota · PowerShell, Azure CLI, Git', 'git clone the repository · az login --tenant <tenant-id>', 'Existing hub: 9 privatelink.* DNS zones · firewall rules incl. TCP 6380 · a free /24 for the gateway'], { tag: 'MUST BE IN PLACE' });
 
 // ---------------------------------------------------------------- 3 Configure
 band(850, 1140, '3 · CONFIGURE');
 line([[500, 800], [500, 880]]);
 box(500, 880, 380, 48, 'decision', 'How do you write the configuration?');
 line([[500, 928], [500, 950], [190, 950], [190, 970]]); line([[500, 928], [500, 970]]); line([[500, 950], [810, 950], [810, 970]]);
-box(190, 970, 270, 70, 'option', 'wizard', ['New-LandingZoneConfig.ps1', 'answers questions, writes the file']);
-box(500, 970, 270, 70, 'option', 'full template', ['landing-zone.example.yaml', 'every setting, commented']);
-box(810, 970, 270, 70, 'option', 'example', ['existing-hub · existing-spoke', 'dedicated · per-environment']);
-line([[190, 1040], [190, 1058], [810, 1058], [810, 1040]], { arrow: false }); line([[500, 1040], [500, 1078]]);
-box(500, 1078, 560, 46, 'file', 'config/landing-zone.yaml');
+box(190, 970, 270, 70, 'option', 'wizard', ['New-LandingZoneConfig.ps1', '-Name <name>: asks, writes the file']);
+box(500, 970, 270, 70, 'option', 'full template', ['-FromTemplate example', 'every setting, commented, + env file']);
+box(810, 970, 270, 70, 'option', 'example (-FromTemplate)', ['existing-hub · existing-spoke', 'dedicated-gateway · per-environment']);
+line([[190, 1040], [190, 1058], [810, 1058], [810, 1040]], { arrow: false }); line([[500, 1040], [500, 1068]]);
+box(500, 1068, 560, 58, 'file', 'deployments/<name>/landing-zone.yaml', ['one folder per landing zone · git-ignored · never overwritten']);
 
 // ---------------------------------------------------------------- 4-6 Prepare Azure, check, deploy, validate
 band(1160, 2110, '4–6 · PREPARE AZURE · CHECK · DEPLOY · VALIDATE');
-line([[500, 1124], [500, 1192]]);
+line([[500, 1126], [500, 1192]]);
 box(500, 1192, 560, 56, 'run', 'Initialize-Prerequisites.ps1', ['prepare Azure: tools and 17 resource providers in the file\'s subscriptions']);
 line([[500, 1248], [500, 1274]]);
 box(500, 1274, 460, 56, 'run', 'Test-LandingZoneConfig.ps1', ['the pre-check: validates the file and Azure, changes nothing']);
@@ -87,7 +87,7 @@ line([[500, 1602], [500, 1622]]);
 diamond(500, 1662, 280, 80, 'Every layer Succeeded?');
 line([[640, 1662], [920, 1662], [920, 1574], [820, 1574]], { color: '#b3261e', marker: 'r' }); label(656, 1650, 'no: fix, deploy again', 'lr');
 line([[500, 1702], [500, 1736]]); label(510, 1722, 'yes', 'ly');
-box(500, 1736, 640, 56, 'gate', 'After deploying', ['change the jumpbox password · add app teams to runtimePrincipals'], { tag: 'MUST BE IN PLACE' });
+box(500, 1736, 640, 56, 'gate', 'After deploying', ['back up deployments/<name>/ · change the jumpbox password · add app teams'], { tag: 'MUST BE IN PLACE' });
 line([[500, 1792], [500, 1818]]);
 box(500, 1818, 500, 56, 'run', 'Invoke-SmokeTest.ps1 -Environment <env>', ['resources · identity · isolation · limits · failover · MCP']);
 line([[500, 1874], [500, 1894]]);
@@ -101,7 +101,7 @@ band(2130, 2310, '7–9 · RUN IT');
 line([[500, 2070], [500, 2160], [190, 2160], [190, 2180]]); line([[500, 2160], [500, 2180]]); line([[500, 2160], [810, 2160], [810, 2180]]);
 box(190, 2180, 270, 88, 'run', 'Monitor', ['dashboard · 3 workbooks · 8 alerts', 'Deploy-LandingZone.ps1 -Layer insights']);
 box(500, 2180, 270, 88, 'run', 'Operate (day 2)', ['edit → pre-check → -WhatIf → deploy', 'then run the smoke tests again']);
-box(810, 2180, 270, 88, 'run', 'Delete', ['Remove-LandingZone.ps1', '-WhatIf · -Environment · -All']);
+box(810, 2180, 270, 88, 'run', 'Delete', ['Remove-LandingZone.ps1 -Config <name>', 'with its own folder · -WhatIf first', 'type the workload name to confirm']);
 label(500, 2290, '↺ every day 2 change goes back through the configuration (step 3)', 'lo', 'middle');
 
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="Segoe UI, IBM Plex Sans, system-ui, sans-serif">

@@ -773,14 +773,14 @@ select { max-width: 260px; }
 
 <section class="slide" data-chapter="6. Operate">
   <div class="eyebrow"><b>06</b><span>Operate</span></div>
-  <h2>One configuration file, three ways to start</h2>
+  <h2>One folder per landing zone, three ways to start</h2>
   <div class="cols">
     <div style="display:flex;flex-direction:column;gap:14px">
       <div class="card b" style="--d:0"><h3>Wizard</h3><p>Answer questions; the file is written for you.</p></div>
       <div class="card b" style="--d:1"><h3>Template</h3><p>Every setting, with a comment, ready to edit.</p></div>
       <div class="card b" style="--d:2"><h3>Example</h3><p>Existing hub, existing spoke, dedicated, per environment.</p></div>
     </div>
-    <div class="card b" style="--d:3;padding:22px 26px;overflow:hidden;min-width:0"><pre style="margin:0;font:17px/1.55 var(--mono);color:var(--fg)"><span style="color:var(--muted)"># config/landing-zone.yaml</span>
+    <div class="card b" style="--d:3;padding:22px 26px;overflow:hidden;min-width:0"><pre style="margin:0;font:17px/1.55 var(--mono);color:var(--fg)"><span style="color:var(--muted)"># deployments/contoso/landing-zone.yaml</span>
 hub:
   mode: <b style="color:var(--hub)">new</b>            <span style="color:var(--muted)"># existing | none</span>
 aiGateway:
@@ -792,14 +792,14 @@ environments:
   <b style="color:var(--prod)">prod</b>:
     spoke: { mode: new, addressSpace: 10.11.0.0/21 }</pre></div>
   </div>
-  <p class="note b" style="--d:4">IDs live in <code>config/landing-zone.env</code>, which Git never commits. VS Code checks the file as you type.</p>
+  <p class="note b" style="--d:4">Each landing zone has its own folder, <code>deployments/&lt;name&gt;/</code>: its file and its IDs (<code>landing-zone.env</code>). Never overwritten and never committed, it is what you need to update or delete that landing zone, so back it up. VS Code checks the file as you type.</p>
 </section>
 
 <section class="slide" data-chapter="6. Operate">
   <div class="eyebrow"><b>06</b><span>Operate</span></div>
   <h2>From file to proof: five commands</h2>
   <div class="grid" style="grid-template-columns:repeat(5,1fr);gap:14px;flex:1;align-content:center">
-    <div class="card b" style="--d:0"><span class="tag">1</span><h3>Configure</h3><p><code>New-LandingZoneConfig</code></p><p>Wizard or file</p></div>
+    <div class="card b" style="--d:0"><span class="tag">1</span><h3>Configure</h3><p><code>New-LandingZoneConfig</code></p><p>Its own folder: wizard or template</p></div>
     <div class="card b" style="--d:1"><span class="tag">2</span><h3>Prepare Azure</h3><p><code>Initialize-Prerequisites</code></p><p>Tools and resource providers for the subscriptions in the file</p></div>
     <div class="card b" style="--d:2"><span class="tag">3</span><h3>Pre-check</h3><p><code>Test-LandingZoneConfig</code></p><p>Addresses, roles, quota, regions, VM capacity</p></div>
     <div class="card gw b" style="--d:3"><span class="tag">4</span><h3>Deploy</h3><p><code>Deploy-LandingZone</code></p><p><code>-WhatIf</code> to preview first</p></div>

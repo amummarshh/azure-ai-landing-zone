@@ -1,28 +1,41 @@
 # 2. Configure
 
-Before you start: the [prerequisites](01-prerequisites.md) are in place, the repository is cloned, you are signed in,
-and `config/landing-zone.env` is filled in.
+Before you start: the [prerequisites](01-prerequisites.md) are in place, the repository is cloned and you are signed
+in.
 
-Everything about your landing zone is described in **one file**: `config/landing-zone.yaml`. You can create it with the
-wizard, or copy the commented template and edit it.
+Each landing zone you deploy is a **deployment**: a folder `deployments/<name>/` that holds everything needed to
+update or delete that landing zone. In this guide the deployment is called `contoso`; use your own name (lowercase
+letters, digits and hyphens).
+
+| In `deployments/contoso/` | What it is |
+|---|---|
+| `landing-zone.yaml` | The landing zone's configuration: hub, AI Gateway, monitoring, every environment |
+| `landing-zone.env` | Its IDs and emails, read by the `${env:...}` values in `landing-zone.yaml` (only when the file uses them) |
+| `.generated/` | The parameters of each layer, written by every deploy for you to review |
+
+Every script then takes the deployment's name: `-Config contoso`. You create the folder in one of two ways.
 
 ## Option A: the wizard
 
 ```powershell
-./scripts/New-LandingZoneConfig.ps1     # you are already signed in (prerequisites)
+./scripts/New-LandingZoneConfig.ps1 -Name contoso     # you are already signed in (prerequisites)
 ```
+
+Leave out `-Name` and the wizard asks for it after the workload name (default: the workload name). A name that is
+already taken is refused at once: an existing deployment is never overwritten.
 
 The wizard asks, in this order (press Enter to accept the default in brackets):
 
 | Section | Questions |
 |---|---|
-| General | Tenant, workload short name (used in every resource name), tags |
+| General | Tenant, workload short name (used in every resource name), deployment name, tags |
 | 1. Hub | Do you have a hub? Answer `new` (we deploy one), `existing` (use yours) or `none` (no hub: each environment is self-contained), then the details for that choice |
 | 2. AI Gateway | Where should it run? Answer `hub`, `dedicated` or `perEnvironment`, then the details for that choice, and the gateway-wide limits |
 | 3. Monitoring | Alert emails, existing Log Analytics workspace (optional), retention |
 | 4. Environments | For dev, test and prod: needed? subscription, region, `new` spoke (name, address space) or `existing` spoke (VNet ID, existing subnet IDs or new subnet ranges), Foundry names, model capacity, limits, budget, who gets access, optional features |
 
-It writes `config/landing-zone.yaml`. Review it before deploying.
+It writes `deployments/contoso/landing-zone.yaml`, with your answers (IDs included) in the file: no env file is
+needed. Review it before deploying.
 
 ![Configure with the wizard](media/configure-wizard.svg)
 
@@ -30,33 +43,112 @@ It writes `config/landing-zone.yaml`. Review it before deploying.
 
 ## Option B: start from the template or an example
 
-Pick **one** starting file and copy it to `config/landing-zone.yaml`, the file every script reads:
+`-FromTemplate` creates the deployment folder with a copy of a starting file **and** an env file for your IDs:
 
 - **The full template**, every setting with a comment:
 
   ```powershell
-  Copy-Item config/landing-zone.example.yaml config/landing-zone.yaml
+  ./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate example
   ```
 
 - **An example** close to your scenario, with fewer lines:
 
-  | File | Start from it when |
+  | `-FromTemplate` | Start from it when |
   |---|---|
-  | `config/examples/existing-hub.yaml` | You already have a hub; shared gateway in a new subnet of your hub; dev and prod in new spokes |
-  | `config/examples/existing-spoke.yaml` | You have a hub **and** an existing VNet the environment must live in (we add only the subnets you ask for) |
-  | `config/examples/dedicated-gateway.yaml` | New hub; the gateway owned separately, in its own VNet and subscription |
-  | `config/examples/per-environment-gateway.yaml` | New hub; a separate gateway in each environment's spoke |
+  | `existing-hub` | You already have a hub; shared gateway in a new subnet of your hub; dev and prod in new spokes |
+  | `existing-spoke` | You have a hub **and** an existing VNet the environment must live in (we add only the subnets you ask for) |
+  | `dedicated-gateway` | New hub; the gateway owned separately, in its own VNet and subscription |
+  | `per-environment-gateway` | New hub; a separate gateway in each environment's spoke |
 
   ```powershell
-  Copy-Item config/examples/existing-hub.yaml config/landing-zone.yaml
+  ./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate existing-hub
   ```
 
-Then edit `config/landing-zone.yaml` and replace the values with yours (see [Section by section](#section-by-section)).
+Expected output:
+
+```
+    OK  Created deployments/contoso/ from the existing-hub template:
+    landing-zone.yaml   your landing zone: edit the values (every setting is explained in config/landing-zone.example.yaml)
+    landing-zone.env    your IDs and emails, read by the ${env:...} values in landing-zone.yaml
+Next: fill in both files, then ./scripts/Initialize-Prerequisites.ps1 -Config contoso
+```
+
+Then fill in `deployments/contoso/landing-zone.env` ([the values](01-prerequisites.md#step-2-your-environment-values-landing-zoneenv))
+and edit `deployments/contoso/landing-zone.yaml`, replacing the values with yours (see [Section by section](#section-by-section)).
 
 | From the template | From an example |
 |---|---|
 | ![Configure from the template](media/configure-template.svg) | ![Configure from an example](media/configure-example.svg) |
 | **Demo:** [Configure from the template](videos.md#demo-2-configure-from-the-full-template-about-3-minutes) | **Demo:** [Configure from an example](videos.md#demo-3-configure-from-an-example-about-3-minutes) |
+
+## One folder per deployment
+
+You need a landing zone's own configuration to update or delete it: the delete script removes what **that** file
+describes. So each deployment keeps its own folder, and nothing can overwrite it by accident:
+
+| Safeguard | What it prevents |
+|---|---|
+| One folder per deployment, each with its own `landing-zone.env` | Deployment 2's subscription IDs ending up in deployment 1's configuration |
+| `deployments/` is git-ignored (only its README is in the repository) | `git pull`, `git reset --hard` or `git checkout .` changing or deleting a configuration; customer IDs being committed |
+| `New-LandingZoneConfig.ps1` never overwrites a folder | A second wizard run replacing the first deployment's file |
+| Values loaded from one deployment's env file are cleared when a script loads another's, in the same PowerShell window | Running the delete for deployment 1 right after working on deployment 2, with deployment 2's IDs |
+| The pre-check refuses a workload name that another deployment already uses in the same subscription | Two configurations deploying and deleting the same resources |
+| Scripts run without `-Config` only when there is exactly one deployment; with several they stop and list them | A command acting on a deployment you didn't choose |
+| The delete script shows the deployment, its workload and subscriptions, and asks you to **type the workload name** | Deleting the wrong landing zone with a habitual `y` |
+
+A second landing zone is a second folder:
+
+```powershell
+./scripts/New-LandingZoneConfig.ps1 -Name fabrikam
+./scripts/Test-LandingZoneConfig.ps1 -Config fabrikam
+```
+
+Give it its own **workload** name when it uses the same subscriptions: resource names are built from it.
+
+## Back up your deployment folder
+
+`deployments/` is outside Git on purpose, so Git doesn't keep a copy either. After each deploy, the script reminds
+you. Keep a copy of `deployments/<name>/` somewhere safe:
+
+| Where | How |
+|---|---|
+| A team share (OneDrive, SharePoint, a file share) | Copy the whole folder after each deploy or configuration change |
+| A **private** repository of your own (recommended for teams and pipelines) | Commit the configuration: `git add -f deployments/contoso/landing-zone.yaml`. **Never** commit `landing-zone.env`: put its values in your pipeline's variable groups, or in Azure Key Vault |
+
+`git clean -x` deletes ignored files, including `deployments/`. Don't run it in this repository.
+
+If a deployment's folder is lost, don't write a new configuration from memory and delete with it: a different file
+deletes different resources. Recreate the file from your backup, or ask the team that deployed it.
+
+## Move an existing configuration
+
+Before deployment folders, every landing zone used `config/landing-zone.yaml` and `config/landing-zone.env`. The
+scripts still accept that file (`-Config config/landing-zone.yaml`), but a Git update can overwrite it. Move it into
+its own folder:
+
+1. Create the folder and copy both files (use the deployment's name instead of `contoso`):
+
+   ```powershell
+   New-Item -ItemType Directory deployments/contoso
+   Copy-Item config/landing-zone.yaml, config/landing-zone.env deployments/contoso/
+   ```
+
+2. Check it reads the same landing zone (changes nothing):
+
+   ```powershell
+   ./scripts/Deploy-LandingZone.ps1 -Config contoso -WhatIf
+   ```
+
+   Expected: the same resource names as before, and `What-if complete. Nothing was changed.`
+
+3. Remove the old copies, so the pre-check doesn't report two configurations for one landing zone:
+
+   ```powershell
+   Remove-Item config/landing-zone.yaml, config/landing-zone.env
+   ```
+
+If `git pull` stops with `Your local changes to the following files would be overwritten by merge:
+config/landing-zone.yaml`, do steps 1 to 3 first, then pull again.
 
 ### Autocomplete and error checking in VS Code
 
@@ -66,8 +158,8 @@ uses it to help you while you type:
 1. Install [VS Code](https://code.visualstudio.com/).
 2. Open the **repository folder** (File › Open Folder › `azure-ai-landing-zone`). VS Code proposes the recommended
    extensions; accept **YAML** (Red Hat). The repository's `.vscode/settings.json` already links the schema to
-   `config/*.yaml` and `config/examples/*.yaml`.
-3. Open `config/landing-zone.yaml` and:
+   `deployments/*/landing-zone.yaml`, `config/*.yaml` and `config/examples/*.yaml`.
+3. Open `deployments/contoso/landing-zone.yaml` and:
    - press **Ctrl+Space** for suggestions: under `hub:` you get `mode`, `new`, `existing`; after `mode:` you get only
      `new`, `existing`, `none`;
    - **hover** over a setting to read what it means;
@@ -81,7 +173,7 @@ editor can't know about, such as overlapping address ranges, quota, permissions 
 | Rule | Example |
 |---|---|
 | `auto` (or empty) generates a name `<type>-<workload>-<env>-<region>` | `vnetName: auto` → `vnet-ailz-dev-eus2` |
-| `${env:NAME}` reads a value from `config/landing-zone.env`, so IDs stay out of Git ([how to fill it in](01-prerequisites.md#step-2-fill-in-your-environment-values-configlanding-zoneenv)) | `subscriptionId: ${env:AILZ_CORP_SUBSCRIPTION_ID}` |
+| `${env:NAME}` reads a value from `deployments/contoso/landing-zone.env`, so IDs stay out of Git ([how to fill it in](01-prerequisites.md#step-2-your-environment-values-landing-zoneenv)) | `subscriptionId: ${env:AILZ_CORP_SUBSCRIPTION_ID}` |
 | Secrets are never in the file | The jumpbox password is prompted for (or read from `$env:AILZ_JUMPBOX_PASSWORD`) |
 | Globally unique names get a 5-character suffix | `aif-ailz-dev-eus2-models-7kq2d` |
 

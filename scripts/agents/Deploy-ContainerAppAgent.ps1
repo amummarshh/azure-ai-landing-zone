@@ -14,10 +14,10 @@ Needs environments.<env>.features.containerRegistry and containerAppsEnvironment
 chat itself is reachable only inside the network (open it on the jumpbox).
 
 .EXAMPLE
-./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod
+./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config contoso -Environment prod
 #>
 param(
-    [string]$Config = "$PSScriptRoot/../../config/landing-zone.yaml",
+    [string]$Config = '',
     [string]$Environment,
     [ValidatePattern('^[a-z][a-z0-9-]{1,30}[a-z0-9]$')][string]$Name = 'ailz-chat-agent',
     [string]$Tag = (Get-Date -Format 'yyyyMMdd-HHmmss'),
@@ -28,6 +28,7 @@ param(
 )
 . "$PSScriptRoot/../common.ps1"
 . "$PSScriptRoot/../lib/Config.ps1"
+$Config = Resolve-LandingZoneConfigPath $Config   # a deployment name (deployments/<name>/) or a .yaml path
 . "$PSScriptRoot/lib/AgentCommon.ps1"
 
 Write-Step "Container App agent: $Name"

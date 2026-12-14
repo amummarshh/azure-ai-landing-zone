@@ -2,19 +2,45 @@
 
 ```powershell
 # Preview first: lists everything that would be removed, deletes nothing
-./scripts/Remove-LandingZone.ps1 -Config config/landing-zone.yaml -Environment dev -WhatIf
+./scripts/Remove-LandingZone.ps1 -Config contoso -Environment dev -WhatIf
 
 # One or more environments (the shared gateway and the hub stay)
-./scripts/Remove-LandingZone.ps1 -Config config/landing-zone.yaml -Environment dev
+./scripts/Remove-LandingZone.ps1 -Config contoso -Environment dev
 
 # Everything: all environments, then the shared gateway, the new hub and monitoring
-./scripts/Remove-LandingZone.ps1 -Config config/landing-zone.yaml -All
+./scripts/Remove-LandingZone.ps1 -Config contoso -All
 ```
 
-The script lists everything it will remove and asks for confirmation: the resource groups, and for each environment what
-the landing zone added elsewhere (hub peering, DNS zone links, aliases and model provider on a shared gateway, budget)
-and the Foundry accounts it will purge. `-WhatIf` shows that list and stops. Add `-Force` to skip the question (for
-automation).
+`contoso` is the deployment's name: the script deletes what **`deployments/contoso/landing-zone.yaml`** describes,
+with the IDs in that folder's `landing-zone.env`. Always delete a landing zone with **its own** deployment folder,
+never with another one or a file rewritten from memory: a different file deletes different resources. With several
+deployments, `-Config` is required (the script stops and lists them).
+
+The script first shows which deployment it is about to act on, then everything it will remove: the resource groups,
+and for each environment what the landing zone added elsewhere (hub peering, DNS zone links, aliases and model
+provider on a shared gateway, budget) and the Foundry accounts it will purge:
+
+```
+==> Deployment contoso
+    configuration  C:\...\azure-ai-landing-zone\deployments\contoso\landing-zone.yaml
+    workload       ailz
+    subscriptions  4a6c8e00-2b3d-4f5a-9c1e-3d5f7a9b1c3e, 7f3b2a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b
+
+==> This removes
+    resource group rg-ailz-dev-eus2-network  (subscription 4a6c8e00-2b3d-4f5a-9c1e-3d5f7a9b1c3e)
+    ...
+```
+
+To go ahead, **type the deployment's workload name** (`ailz` here). Any other answer, `y` included, deletes nothing:
+
+```
+    To delete these from deployment contoso, type its workload name (ailz): ailz
+```
+
+`-WhatIf` shows the list and stops. `-Force` skips the question (for automation, such as the teardown pipeline).
+
+After `-All`, keep the deployment folder (or its backup) until you have checked that everything is gone; then you
+can delete `deployments/contoso/`.
 
 ![Previewing a removal with -WhatIf: one environment, then everything](media/delete-preview.svg)
 

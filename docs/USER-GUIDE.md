@@ -83,7 +83,7 @@ security, identity and monitoring from scratch. **An AI landing zone** adds what
 deployments, a place to build agents, the data services agents use, and, most importantly, **one governed entry
 point for every model call**.
 
-This repository deploys that from **one configuration file** (`config/landing-zone.yaml`) with a handful of
+This repository deploys that from **one configuration file** (`deployments/contoso/landing-zone.yaml`) with a handful of
 PowerShell scripts and Bicep templates. It gives you:
 
 | You get | Why it matters |
@@ -376,7 +376,7 @@ Every stage, in order. Each one has its own chapter.
 flowchart TB
   subgraph SETUP["Set up"]
     direction LR
-    P["7. Prerequisites<br/>~10 min, once"] --> C["8. Configure<br/>~10 min"] --> K["9. Pre-check<br/>3-6 min"] --> D["10. Deploy<br/>60-90 min"]
+    P["7. Prerequisites<br/>~10 min, once"] --> C["8. Configure<br/>deployments/#lt;name#gt;/<br/>~10 min"] --> K["9. Pre-check<br/>3-6 min"] --> D["10. Deploy<br/>60-90 min"] --> B["Back up<br/>deployments/#lt;name#gt;/"]
   end
   subgraph USE["Use"]
     direction LR
@@ -388,12 +388,12 @@ flowchart TB
 
 | Stage | Command | Ends with |
 |---|---|---|
-| Prerequisites | `./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml` | `All N prerequisites are met.` |
-| Configure | `./scripts/New-LandingZoneConfig.ps1` | `config/landing-zone.yaml` written |
-| Pre-check | `./scripts/Test-LandingZoneConfig.ps1 -Config config/landing-zone.yaml` | `Pre-check PASSED` |
-| Deploy | `./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml` | `Deployment complete.` |
-| Test | `./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment prod` | `Failed: 0` and a report |
-| Delete | `./scripts/Remove-LandingZone.ps1 -Config config/landing-zone.yaml -All` | `Removal complete.` |
+| Prerequisites | `./scripts/Initialize-Prerequisites.ps1 -Config contoso` | `All N prerequisites are met.` |
+| Configure | `./scripts/New-LandingZoneConfig.ps1 -Name contoso` | `deployments/contoso/landing-zone.yaml` written |
+| Pre-check | `./scripts/Test-LandingZoneConfig.ps1 -Config contoso` | `Pre-check PASSED` |
+| Deploy | `./scripts/Deploy-LandingZone.ps1 -Config contoso` | `Deployment complete.` and a reminder to back up `deployments/contoso/` |
+| Test | `./scripts/Invoke-SmokeTest.ps1 -Config contoso -Environment prod` | `Failed: 0` and a report |
+| Delete | `./scripts/Remove-LandingZone.ps1 -Config contoso -All` | `Removal complete.` |
 
 Run everything from **your machine**, in the repository folder, in **PowerShell 7**. Keep the computer awake during the
 deploy and the delete: they run for a long time, and a sleeping computer pauses the script (Azure keeps working, but
@@ -423,11 +423,13 @@ git clone https://github.com/alexfadle_microsoft/azure-ai-landing-zone.git; cd a
 az login --tenant <tenant-id>
 ```
 
-**Step 3.** Create your environment values file. It holds the IDs the configuration refers to (`${env:NAME}`), so they
-stay out of Git:
+**Step 3.** Your environment values. Each landing zone has its own folder, `deployments/<name>/` (see
+[Configure](#c8)). When you start from a template, its `landing-zone.env` holds the IDs the configuration refers to
+(`${env:NAME}`); the wizard writes them straight into the configuration instead. Create the folder from a template
+and fill in the file:
 
 ```powershell
-Copy-Item config/landing-zone.env.example config/landing-zone.env
+./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate example
 ```
 
 | Value | What to enter | How to find it |
@@ -442,7 +444,7 @@ Copy-Item config/landing-zone.env.example config/landing-zone.env
 **Step 4.** Run the prerequisites script. It checks each item and offers to fix what's missing, one at a time:
 
 ```powershell
-./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml
+./scripts/Initialize-Prerequisites.ps1 -Config contoso
 ```
 
 | It checks | It offers to fix |
@@ -462,18 +464,35 @@ Full reference: [Prerequisites](01-prerequisites.md), [Prepare Azure](03-prechec
 <a id="c8"></a>
 ### 8. Configure
 
-Everything about your landing zone lives in **one file**, `config/landing-zone.yaml`. The **wizard** writes it for
-you by asking questions; you can also start from `config/landing-zone.example.yaml` and edit it.
+Each landing zone you deploy is a **deployment**: its own folder, `deployments/<name>/` (here `contoso`), with its
+configuration `landing-zone.yaml`, its IDs `landing-zone.env` and the `.generated/` parameters of each deploy. Every
+script takes the deployment's name: `-Config contoso`. The **wizard** writes the configuration by asking questions;
+`-FromTemplate` starts from a commented template instead:
 
 ```powershell
-./scripts/New-LandingZoneConfig.ps1
+./scripts/New-LandingZoneConfig.ps1 -Name contoso
 ```
+
+**Why one folder per deployment.** You need a landing zone's own file to update or delete it: the delete script
+removes what that file describes. So:
+
+| Safeguard | Protects against |
+|---|---|
+| `deployments/` is git-ignored | `git pull`, `reset` or `checkout` overwriting or deleting a configuration; IDs being committed |
+| An existing folder is never overwritten | A second wizard run replacing the first landing zone's file |
+| Each folder has its own `landing-zone.env`, and a script clears values loaded from another deployment's file | Deployment 1 running with deployment 2's subscription IDs, even in the same PowerShell window |
+| The pre-check refuses a workload name another deployment uses in the same subscription | Two configurations deploying and deleting the same resources |
+| Without `-Config`, scripts run only when there is exactly one deployment | Acting on a deployment you didn't choose |
+| The delete asks you to type the workload name | Deleting the wrong landing zone |
+
+**Back up the folder** after each deploy (the script reminds you): a team share, or a private repository with
+`git add -f deployments/contoso/landing-zone.yaml` (never the `.env` file). Details: [Configure](02-configure.md#back-up-your-deployment-folder).
 
 **The wizard, question by question:**
 
 | Section | It asks | Notes |
 |---|---|---|
-| **General** | Tenant ID, **workload name** (2-6 lowercase letters or digits), cost center and owner tags | The workload name is in every resource name: use a **new** one for each fresh landing zone (`ailz5`, `ailz6`…) |
+| **General** | Tenant ID, **workload name** (2-6 lowercase letters or digits), **deployment name** (default: the workload name), cost center and owner tags | The workload name is in every resource name: use a **new** one for each fresh landing zone (`ailz5`, `ailz6`…). The deployment name is the folder; a taken one is refused |
 | **Hub** | Mode (`new`, `existing`, `none`); for `new`: subscription, region, names (Enter = `auto`), address space (`/22`), firewall and Bastion SKUs; for `existing`: the VNet, its firewall IP, the DNS zones' resource group | See [Design choices](#c5) |
 | **AI Gateway** | Placement; its subnet; gateway-wide limits (tokens and requests per minute, dollars per day, per caller); content safety threshold | The limits apply to every caller, on every alias |
 | **Monitoring** | Alert emails; an existing Log Analytics workspace (Enter = create one); log retention | Budgets are created only when an email is set |
@@ -533,7 +552,7 @@ nothing, with two announced exceptions: a temporary AI Search service to test ca
 alternatives you accept, which it writes into your file.
 
 ```powershell
-./scripts/Test-LandingZoneConfig.ps1 -Config config/landing-zone.yaml
+./scripts/Test-LandingZoneConfig.ps1 -Config contoso
 ```
 
 | Area | What it checks |
@@ -553,7 +572,7 @@ it, and saves it in your configuration:
 ```text
     !!  Environment prod (AI Search): eastus2: no capacity (InsufficientResourcesAvailable). Looking for an alternative.
     ->  AI Search in eastus: has capacity (Azure accepted a test service; deleted again)
-        Use it? This sets environments.prod.data.searchLocation = eastus in config/landing-zone.yaml. [y] yes / [n] no, look for another: y
+        Use it? This sets environments.prod.data.searchLocation = eastus in deployments/contoso/landing-zone.yaml. [y] yes / [n] no, look for another: y
     OK  Saved: searchLocation: eastus
 ```
 
@@ -599,13 +618,13 @@ flowchart TB
 ones need its outputs; the pre-check already validated the rest.
 
 ```powershell
-./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -WhatIf
+./scripts/Deploy-LandingZone.ps1 -Config contoso -WhatIf
 ```
 
 **Step 2.** Deploy. It asks for the jumpbox password when it reaches the environment layer:
 
 ```powershell
-./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml
+./scripts/Deploy-LandingZone.ps1 -Config contoso
 ```
 
 Each layer prints `OK  Layer <name> deployed`; the run ends with
@@ -618,8 +637,8 @@ environments. Useful when different teams own the hub and the environments, or a
 
 | You changed | Command |
 |---|---|
-| An environment's settings (features, models, limits, `chat-auto`, access) | `./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Layer environments -Environment prod` |
-| Firewall or hub settings | `./scripts/Deploy-LandingZone.ps1 -Config config/landing-zone.yaml -Layer connectivity` |
+| An environment's settings (features, models, limits, `chat-auto`, access) | `./scripts/Deploy-LandingZone.ps1 -Config contoso -Layer environments -Environment prod` |
+| Firewall or hub settings | `./scripts/Deploy-LandingZone.ps1 -Config contoso -Layer connectivity` |
 | The gateway's settings | `-Layer platform`, then `-Layer postdeploy` |
 | The dashboard, workbooks or alerts | `-Layer insights` |
 | Added an environment | `-Layer environments -Environment <new>`, then `-Layer insights,postdeploy` |
@@ -684,12 +703,12 @@ exact command or HTTP request (tokens redacted), the HTTP status and the raw res
 **Run it** as a user listed in the environment's `access.runtimePrincipals`:
 
 ```powershell
-./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment prod
+./scripts/Invoke-SmokeTest.ps1 -Config contoso -Environment prod
 ```
 
 | Option | What it does | Default |
 |---|---|---|
-| `-Config` | The configuration file | `config/landing-zone.yaml` |
+| `-Config` | The configuration file | `deployments/contoso/landing-zone.yaml` |
 | `-Environment` | The environment to test | The first enabled one |
 | `-ChatAlias chat-auto-prod` | Runs the chat tests (no token, answer, jailbreak) against another alias of the environment | `chat-<env>` |
 | `-ResultsDirectory <folder>` | Where the report and JUnit results go | `test-results/` |
@@ -699,7 +718,7 @@ exact command or HTTP request (tokens redacted), the HTTP status and the raw res
 To run the chat tests against `chat-auto`:
 
 ```powershell
-./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment prod -ChatAlias chat-auto-prod
+./scripts/Invoke-SmokeTest.ps1 -Config contoso -Environment prod -ChatAlias chat-auto-prod
 ```
 
 **Skipped tests are by design.** A group is skipped when what it tests isn't deployed: the `chat-auto` group without
@@ -876,13 +895,13 @@ git clone https://github.com/alexfadle_microsoft/azure-ai-landing-zone.git; cd a
 az login
 ```
 
-**Step 4.** Copy your `config/landing-zone.yaml` and `config/landing-zone.env` into `config/` on the jumpbox (Bastion
+**Step 4.** Copy your `deployments/contoso/landing-zone.yaml` and `deployments/contoso/landing-zone.env` into `config/` on the jumpbox (Bastion
 supports copy and paste of text): the tests read the environment from them.
 
 **Step 5.** The network tests:
 
 ```powershell
-./tests/private/Test-PrivateNetwork.ps1 -Config config/landing-zone.yaml -Environment prod
+./tests/private/Test-PrivateNetwork.ps1 -Config contoso -Environment prod
 ```
 
 | Check | Theory: why it matters | Expected on the jumpbox |
@@ -897,7 +916,7 @@ supports copy and paste of text): the tests read the environment from them.
 asked a question and deleted:
 
 ```powershell
-./tests/private/Test-PromptAgent.ps1 -Config config/landing-zone.yaml -Environment prod
+./tests/private/Test-PromptAgent.ps1 -Config contoso -Environment prod
 ```
 
 | Option | Script | What it does |
@@ -931,9 +950,9 @@ results are comparable.
 
 | Agent | Command | Tests | Options |
 |---|---|---|---|
-| Foundry hosted agent | `./scripts/agents/Test-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod` | The 5 standard prompts (grounding when Learn is published) + web chat to the agent | `-Repeat 5` (more traffic), `-Name` (another agent) |
-| Container App agent | `./scripts/agents/Test-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod` | Health check + the 5 standard prompts + conversation memory | `-Repeat 5`, `-Url http://localhost:8000` (a local copy), `-Name` |
-| Prompt agent lab | `./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod` | A menu: quick test, content safety, conversation, chat, traffic burst, run all | `-Run 6` (no menu), `-BurstCount 50`, `-Alias chat-auto-prod`, `-KeepAgent` |
+| Foundry hosted agent | `./scripts/agents/Test-HostedAgent.ps1 -Config contoso -Environment prod` | The 5 standard prompts (grounding when Learn is published) + web chat to the agent | `-Repeat 5` (more traffic), `-Name` (another agent) |
+| Container App agent | `./scripts/agents/Test-ContainerAppAgent.ps1 -Config contoso -Environment prod` | Health check + the 5 standard prompts + conversation memory | `-Repeat 5`, `-Url http://localhost:8000` (a local copy), `-Name` |
+| Prompt agent lab | `./scripts/agents/Start-PromptAgentLab.ps1 -Config contoso -Environment prod` | A menu: quick test, content safety, conversation, chat, traffic burst, run all | `-Run 6` (no menu), `-BurstCount 50`, `-Alias chat-auto-prod`, `-KeepAgent` |
 
 **Which model answered.** With the agent on `chat-auto-<env>` (deployed with `-Alias chat-auto-prod`), each answer
 starts with the model that answered:
@@ -1074,10 +1093,10 @@ flowchart LR
 | **Tools** | Microsoft Learn through the gateway's `learn` tool server | Microsoft Learn through `learn` | — |
 | **Calls the gateway as** | The agent's own identity | The spoke's workload identity | The project's identity (its gateway connection) |
 | **Needs** (`features`) | `jumpbox`, `containerRegistry`, `containerAppsEnvironment` | `jumpbox`, `containerRegistry`, `containerAppsEnvironment` | `jumpbox`, `gatewayConnection` |
-| **Deploy** | `./scripts/agents/Deploy-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod` (~15 min) | `./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod` (~8 min) | `./scripts/agents/Start-PromptAgentLab.ps1 -Config config/landing-zone.yaml -Environment prod` |
-| **Test** | `./scripts/agents/Test-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod` | `./scripts/agents/Test-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod` | Menu choice `6` (Run all), or `-Run 6` |
+| **Deploy** | `./scripts/agents/Deploy-HostedAgent.ps1 -Config contoso -Environment prod` (~15 min) | `./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config contoso -Environment prod` (~8 min) | `./scripts/agents/Start-PromptAgentLab.ps1 -Config contoso -Environment prod` |
+| **Test** | `./scripts/agents/Test-HostedAgent.ps1 -Config contoso -Environment prod` | `./scripts/agents/Test-ContainerAppAgent.ps1 -Config contoso -Environment prod` | Menu choice `6` (Run all), or `-Run 6` |
 | **Chat** | Its web chat in Edge on the jumpbox, or the Foundry portal | Its web chat in Edge on the jumpbox | Menu choice `4`, or the Foundry portal with `-KeepAgent` |
-| **Remove** | `./scripts/agents/Remove-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod` (agent and web chat) | `./scripts/agents/Remove-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod` | `Q` in the menu (deletes the agent) |
+| **Remove** | `./scripts/agents/Remove-HostedAgent.ps1 -Config contoso -Environment prod` (agent and web chat) | `./scripts/agents/Remove-ContainerAppAgent.ps1 -Config contoso -Environment prod` | `Q` in the menu (deletes the agent) |
 
 **Every option:**
 
@@ -1156,7 +1175,7 @@ flowchart LR
 | Turn on `chat-auto`, or change its objective | `features.autoModelSelection: true`, `autoModelSelectionSettings.objective` | `-Layer environments -Environment <env>` |
 | Add an MCP tool server | `aiGateway.mcpServers` | `-Layer platform` |
 | Add an environment | `environments.<env>.enabled: true`, filled in, with its own spoke range | Pre-check, then `-Layer environments -Environment <env>`, then `-Layer insights,postdeploy`. With a new hub, also `-Layer connectivity` |
-| Remove an environment | — | `./scripts/Remove-LandingZone.ps1 -Config config/landing-zone.yaml -Environment <env>`, then `enabled: false` |
+| Remove an environment | — | `./scripts/Remove-LandingZone.ps1 -Config contoso -Environment <env>`, then `enabled: false` |
 | Restrict the gateway to known addresses | `aiGateway.baseline.allowedClientCidrs`, **including the hub firewall's public IP** (agents reach the gateway through it) | `-Layer platform,postdeploy` |
 
 **Onboarding an app team.** Add their Entra group to `access.runtimePrincipals`, deploy, then give them:
@@ -1192,22 +1211,24 @@ and Key Vaults are purged (not just soft-deleted), so every name can be used aga
 **Step 1.** Preview: lists everything it would remove, deletes nothing:
 
 ```powershell
-./scripts/Remove-LandingZone.ps1 -Config config/landing-zone.yaml -All -WhatIf
+./scripts/Remove-LandingZone.ps1 -Config contoso -All -WhatIf
 ```
 
-**Step 2.** Delete. It shows the same list and asks you to confirm:
+**Step 2.** Delete. It shows the deployment (its folder, workload and subscriptions) and the same list, then asks you
+to **type the workload name**: any other answer, `y` included, deletes nothing. Always delete a landing zone with its
+**own** deployment folder (`-Config contoso`): another file deletes other resources.
 
 | To remove | Command |
 |---|---|
-| Everything | `./scripts/Remove-LandingZone.ps1 -Config config/landing-zone.yaml -All` |
-| One environment (the hub and a shared gateway stay) | `./scripts/Remove-LandingZone.ps1 -Config config/landing-zone.yaml -Environment dev` |
+| Everything | `./scripts/Remove-LandingZone.ps1 -Config contoso -All` |
+| One environment (the hub and a shared gateway stay) | `./scripts/Remove-LandingZone.ps1 -Config contoso -Environment dev` |
 
 | Option | What it does |
 |---|---|
 | `-All` | All environments, then the shared gateway, a new hub and monitoring |
 | `-Environment dev,test` | Only those environments |
 | `-WhatIf` | Lists, deletes nothing |
-| `-Force` | Doesn't ask (automation) |
+| `-Force` | Doesn't ask for the workload name (automation) |
 
 **The order, and why:**
 
@@ -1252,12 +1273,12 @@ landing zone. The pre-check warns about it.
 <a id="appendix-a"></a>
 ### Appendix A. Command reference
 
-Every script takes `-Config config/landing-zone.yaml`.
+Every script takes `-Config contoso`.
 
 | Script | Options |
 |---|---|
 | `scripts/Initialize-Prerequisites.ps1` | `-Yes` (fix everything without asking), `-NonInteractive` (only report) |
-| `scripts/New-LandingZoneConfig.ps1` | `-Path` (where to write the file; default `config/landing-zone.yaml`) |
+| `scripts/New-LandingZoneConfig.ps1` | `-Path` (where to write the file; default `deployments/contoso/landing-zone.yaml`) |
 | `scripts/Test-LandingZoneConfig.ps1` | `-SkipAzureChecks`, `-SkipCapacityTest`, `-NonInteractive` |
 | `scripts/Deploy-LandingZone.ps1` | `-WhatIf`, `-Layer monitoring,connectivity,platform,environments,insights,postdeploy`, `-Environment <names>` |
 | `scripts/Invoke-SmokeTest.ps1` | `-Environment`, `-ChatAlias`, `-ResultsDirectory`, `-NoReport`, `-DeploymentName` |
@@ -1326,7 +1347,7 @@ Every script with its expected output: [Runbook](runbook.md).
 | Why did a deployment fail? | The script's explanation; or `az deployment operation sub list -n <deployment> --subscription <sub> --query "[?properties.provisioningState=='Failed'].properties.statusMessage"` |
 | What did the firewall block? | The Network and firewall workbook |
 | What did the gateway do with a call? | The AI Gateway workbook, or Application Insights › Transaction search |
-| Which parameters were deployed? | `.generated/<layer>.parameters.json` |
+| Which parameters were deployed? | `deployments/<name>/.generated/<layer>.parameters.json` |
 
 Full reference: [Troubleshooting](troubleshooting.md).
 

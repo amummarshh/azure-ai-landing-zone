@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Stage 1, prerequisites. Checks your machine and every subscription named in config/landing-zone.yaml, item by item:
+Stage 1, prerequisites. Checks your machine and every subscription named in the deployment's landing-zone.yaml, item by item:
 
   Tools          PowerShell 7, Azure CLI 2.75+, Bicep, the aigateway CLI extension, on-demand CLI extensions,
                  the powershell-yaml and Pester modules
@@ -21,10 +21,10 @@ Fix every missing item without asking (signing in still needs you).
 Don't ask and don't change anything: only report. Pipelines are always non-interactive.
 
 .EXAMPLE
-./scripts/Initialize-Prerequisites.ps1 -Config config/landing-zone.yaml
+./scripts/Initialize-Prerequisites.ps1 -Config contoso
 #>
 param(
-    [string]$Config = "$PSScriptRoot/../config/landing-zone.yaml",
+    [string]$Config = '',
     [switch]$Yes,
     [switch]$NonInteractive
 )
@@ -231,17 +231,18 @@ foreach ($m in @(@{ n = 'powershell-yaml'; v = '0.4.0'; why = 'reads the configu
 }
 
 # ---- 5. Configuration ----------------------------------------------------------------------------------------------
-Write-Section "Configuration $Config"
+Write-Section 'Configuration'
 $plan = $null
 if (-not (Get-Module -ListAvailable powershell-yaml)) {
     Add-Result 'Configuration' 'Action needed' 'not read: it needs the powershell-yaml module (above)'
 } else {
     try {
+        $Config = Resolve-LandingZoneConfigPath $Config
         $plan = Get-LandingZonePlan -Path $Config
         $missingVars = @(Get-MissingEnvVars)
-        if ($missingVars.Count) { Add-Result 'Configuration' 'Action needed' "these values are not set: $($missingVars -join ', '). Fill them in config/landing-zone.env (copy config/landing-zone.env.example)" }
-        else { Add-Result 'Configuration' 'Ready' "loaded; $(@($plan.environments).Count) environment(s): $(($plan.environments | ForEach-Object { $_.name }) -join ', ')" }
-    } catch { Add-Result 'Configuration' 'Action needed' "can't be read: $(($_.Exception.Message -split "`n")[0]). Run ./scripts/New-LandingZoneConfig.ps1 to create one" }
+        if ($missingVars.Count) { Add-Result 'Configuration' 'Action needed' "these values are not set: $($missingVars -join ', '). Fill them in $(Get-EnvFilePath $Config)" }
+        else { Add-Result 'Configuration' 'Ready' "$(Get-DeploymentLabel $Config) loaded; $(@($plan.environments).Count) environment(s): $(($plan.environments | ForEach-Object { $_.name }) -join ', ')" }
+    } catch { Add-Result 'Configuration' 'Action needed' "$(($_.Exception.Message -split "`n")[0]) Create one with ./scripts/New-LandingZoneConfig.ps1 -Name <name>" }
 }
 
 # ---- 6. Sign-in ----------------------------------------------------------------------------------------------------

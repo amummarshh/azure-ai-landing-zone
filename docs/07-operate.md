@@ -1,6 +1,6 @@
 # 7. Operate
 
-Every change follows the same loop: **edit `config/landing-zone.yaml` → pre-check → deploy (with `-WhatIf` first)**.
+Every change follows the same loop: **edit `deployments/contoso/landing-zone.yaml` → pre-check → deploy (with `-WhatIf` first)**.
 
 ## Common changes
 

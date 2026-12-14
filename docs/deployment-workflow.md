@@ -11,8 +11,8 @@ to change it.
 ## Interactive navigator
 
 Walk the workflow step by step. Each step shows your options, what must be in place before **Next** unlocks, and the
-exact command. Your answers build a starting `config/landing-zone.yaml`, pick the example file closest to your
-scenario, and list the deployment layers that will run, with their typical time. A **map** shows every step.
+exact command. Your answers build a starting `landing-zone.yaml` for your deployment folder, pick the example file closest
+to your scenario, and list the deployment layers that will run, with their typical time. A **map** shows every step.
 
 - **From the repository:** download [`docs/workflow/ai-landing-zone-navigator.html`](workflow/ai-landing-zone-navigator.html)
   and open it in Edge or Chrome. It is one file and works offline; its guide links open the documents next to it.
@@ -37,25 +37,25 @@ flowchart TD
   SPOKE -- "new: one /21" --> MON
   SPOKE -- "existing: your VNet" --> MON
   MON{Log Analytics workspace?<br/>new · existing} --> FEAT[Optional features<br/>jumpbox · gateway connection · test aliases]
-  FEAT --> PRE[/Prerequisites: subscriptions, roles, quota, tools,<br/>git clone, az login, config/landing-zone.env, hub rules/]
-  PRE --> HOW{How to write the configuration?}
-  HOW -- wizard --> CFG[config/landing-zone.yaml]
-  HOW -- template --> CFG
-  HOW -- example --> CFG
+  FEAT --> PRE[/Prerequisites: subscriptions, roles, quota, tools,<br/>git clone, az login, hub rules/]
+  PRE --> HOW{"How to write the configuration?<br/>New-LandingZoneConfig.ps1 -Name #lt;name#gt;"}
+  HOW -- wizard --> CFG["deployments/#lt;name#gt;/<br/>landing-zone.yaml · landing-zone.env<br/>one folder per landing zone, git-ignored"]
+  HOW -- "-FromTemplate example" --> CFG
+  HOW -- "-FromTemplate existing-hub …" --> CFG
   CFG --> INIT[Prepare Azure:<br/>Initialize-Prerequisites.ps1]
   INIT --> CHECK[Pre-check:<br/>Test-LandingZoneConfig.ps1]
   CHECK -- "XX errors" --> CFG
   CHECK -- PASSED --> WHATIF[Deploy-LandingZone.ps1 -WhatIf]
   WHATIF --> DEPLOY[Deploy-LandingZone.ps1]
   DEPLOY -- "a layer failed: fix, re-run" --> DEPLOY
-  DEPLOY -- all Succeeded --> AFTER[/Jumpbox password · app team access/]
+  DEPLOY -- all Succeeded --> AFTER[/"Back up deployments/#lt;name#gt;/ · jumpbox password · app team access"/]
   AFTER --> TEST[Invoke-SmokeTest.ps1 per environment]
   TEST -- "failed: fix" --> TEST
   TEST -- passed --> REPORT[Evidence report: PDF · HTML · Markdown]
   REPORT --> MONITOR[Dashboard · workbooks · alerts]
   MONITOR --> OPERATE{{Day 2: edit → pre-check → -WhatIf → deploy}}
   OPERATE --> CFG
-  OPERATE --> DELETE[Remove-LandingZone.ps1<br/>-WhatIf · -Environment · -All]
+  OPERATE --> DELETE["Remove-LandingZone.ps1 -Config #lt;name#gt;<br/>its own folder · -WhatIf · type the workload name"]
 ```
 
 ## What must be in place to move forward
@@ -63,14 +63,14 @@ flowchart TD
 | Stage | Options | Before you continue | Run | Guide |
 |---|---|---|---|---|
 | 1. Design | Hub `new` / `existing` / `none`; gateway `hub` / `dedicated` / `perEnvironment`; environments; spoke `new` / `existing`; workspace; features | No hub means a gateway per environment. Test aliases in dev only | — | [Architecture](00-architecture.md), [Configure](02-configure.md) |
-| 2. Prerequisites | — | Subscriptions; Owner (or Contributor + RBAC Administrator) in each; quota; object IDs; tools; repository cloned; signed in; `config/landing-zone.env` filled in. Existing hub: 9 `privatelink.*` zones, firewall rules (including TCP 6380), a free gateway subnet | `git clone`, `az login --tenant <tenant-id>` | [Prerequisites](01-prerequisites.md) |
-| 3. Configure | Wizard, full template, or the example closest to your choices | Required values for your choices filled in | `New-LandingZoneConfig.ps1`, or copy a template | [Configure](02-configure.md) |
+| 2. Prerequisites | — | Subscriptions; Owner (or Contributor + RBAC Administrator) in each; quota; object IDs; tools; repository cloned; signed in. Existing hub: 9 `privatelink.*` zones, firewall rules (including TCP 6380), a free gateway subnet | `git clone`, `az login --tenant <tenant-id>` | [Prerequisites](01-prerequisites.md) |
+| 3. Configure | Wizard, full template, or the example closest to your choices | A deployment folder `deployments/<name>/` of its own; required values filled in (in `landing-zone.env` with a template); a workload name no other deployment uses in the same subscriptions | `New-LandingZoneConfig.ps1 -Name <name>` (wizard), or with `-FromTemplate <template>` | [Configure](02-configure.md#one-folder-per-deployment) |
 | 4. Prepare Azure and pre-check | Passed, or errors (back to stage 3) | "All N prerequisites are met."; "Pre-check PASSED", no `XX` | `Initialize-Prerequisites.ps1`, then `Test-LandingZoneConfig.ps1` | [Prepare Azure and pre-check](03-precheck.md) |
-| 5. Deploy | Preview, full, or targeted (`-Environment`, `-Layer`) | Preview reviewed; every layer `Succeeded`; jumpbox password changed; app teams added | `Deploy-LandingZone.ps1 -WhatIf`, then without | [Deploy](04-deploy.md) |
+| 5. Deploy | Preview, full, or targeted (`-Environment`, `-Layer`) | Preview reviewed; every layer `Succeeded`; **deployment folder backed up**; jumpbox password changed; app teams added | `Deploy-LandingZone.ps1 -WhatIf`, then without | [Deploy](04-deploy.md) |
 | 6. Validate | Passed, or failed (fix and re-run) | Tests pass (skips by design); report kept as the acceptance record | `Invoke-SmokeTest.ps1 -Environment <env>` | [Test and report](05-test-and-report.md) |
 | 7. Monitor | — | Dashboard opens; the gateway-subnet deny tile is empty; alert emails arrive | `Deploy-LandingZone.ps1 -Layer insights` | [Monitor](06-monitor.md) |
 | 8. Operate | Access, limits, capacity, model, MCP server, environment, IP filter | Every change: edit → pre-check → `-WhatIf` → deploy → smoke test | `Deploy-LandingZone.ps1 -Environment <env> -Layer <layers>` | [Operate](07-operate.md) |
-| 9. Delete | Preview, one environment, everything | Preview first; anything marked `existing` is never deleted | `Remove-LandingZone.ps1 -WhatIf` | [Delete](08-delete.md) |
+| 9. Delete | Preview, one environment, everything | The landing zone's **own** deployment folder (or its backup); preview first; type the workload name to confirm; anything marked `existing` is never deleted | `Remove-LandingZone.ps1 -Config <name> -WhatIf` | [Delete](08-delete.md) |
 
 ## Deployment layers by choice
 

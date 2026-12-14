@@ -5,10 +5,10 @@ network (unless -KeepImages), and the roles Deploy-ContainerAppAgent.ps1 gave th
 chat needs. The Container Apps environment, the registry and the identity stay: they belong to the landing zone.
 
 .EXAMPLE
-./scripts/agents/Remove-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod
+./scripts/agents/Remove-ContainerAppAgent.ps1 -Config contoso -Environment prod
 #>
 param(
-    [string]$Config = "$PSScriptRoot/../../config/landing-zone.yaml",
+    [string]$Config = '',
     [string]$Environment,
     [string]$Name = 'ailz-chat-agent',
     [switch]$KeepImages,
@@ -16,6 +16,7 @@ param(
 )
 . "$PSScriptRoot/../common.ps1"
 . "$PSScriptRoot/../lib/Config.ps1"
+$Config = Resolve-LandingZoneConfigPath $Config   # a deployment name (deployments/<name>/) or a .yaml path
 . "$PSScriptRoot/lib/AgentCommon.ps1"
 
 $ctx = Get-AgentContext $Config $Environment

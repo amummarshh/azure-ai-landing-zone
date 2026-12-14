@@ -11,21 +11,24 @@ what the landing zone added (peerings, DNS zone links, subnets it created).
 Soft-deleted Foundry accounts and this landing zone's Key Vaults are purged, so nothing is left and the names can be
 reused at once. Only a vault deployed with features.keyVaultPurgeProtection: true can't be purged: Azure keeps it for
 its retention period (7 days), then removes it.
-Asks for confirmation unless -Force is given.
+Shows the deployment and everything it will delete, then asks you to type the deployment's workload name
+(unless -Force is given), so a habitual "y" in the wrong window can't delete a landing zone.
 
 .EXAMPLE
-./scripts/Remove-LandingZone.ps1 -Config config/landing-zone.yaml -Environment dev
-./scripts/Remove-LandingZone.ps1 -Config config/landing-zone.yaml -All
+./scripts/Remove-LandingZone.ps1 -Config contoso -Environment dev
+./scripts/Remove-LandingZone.ps1 -Config contoso -All
+(contoso = the deployment's name: deployments/contoso/landing-zone.yaml)
 #>
 [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
 param(
-    [string]$Config = "$PSScriptRoot/../config/landing-zone.yaml",
+    [string]$Config = '',
     [string[]]$Environment,
     [switch]$All,
     [switch]$Force
 )
 . "$PSScriptRoot/common.ps1"
 . "$PSScriptRoot/lib/Config.ps1"
+$Config = Resolve-LandingZoneConfigPath $Config   # a deployment name (deployments/<name>/) or a .yaml path
 . "$PSScriptRoot/lib/Layers.ps1"
 
 if (-not $All -and -not $Environment) { throw 'Give -Environment <names> or -All.' }
@@ -141,6 +144,12 @@ foreach ($e in $targets) {
     $extras[$e.name] = $x
 }
 
+$label = Get-DeploymentLabel $Config
+$planSubs = @(@($plan.hub.subscriptionId, $plan.gateway.subscriptionId, $plan.monitoring.subscriptionId) + @($targets | ForEach-Object { $_.subscriptionId }) | Where-Object { $_ } | Sort-Object -Unique)
+Write-Step "Deployment $label"
+Write-Host "    configuration  $Config"
+Write-Host "    workload       $($plan.workload)"
+Write-Host "    subscriptions  $($planSubs -join ', ')"
 Write-Step 'This removes'
 $groups | ForEach-Object { Write-Host "    resource group $($_.rg)  (subscription $($_.sub))" }
 foreach ($e in $targets) {
@@ -160,7 +169,12 @@ if ($gatewayExtras.dnsZones.Count) { Write-Host "    AI Gateway VNet: DNS zone l
 foreach ($s in $createdSubnets) { Write-Host "    subnet $($s.name) in $(Split-Path $s.vnetId -Leaf), with its NSG and route table" }
 # -WhatIf always stops here, even with -Force: -Force only skips the confirmation question.
 if ($WhatIfPreference) { $PSCmdlet.ShouldProcess("$($groups.Count) resource groups and the items above", 'Delete') | Out-Null; return }
-if (-not $Force -and -not $PSCmdlet.ShouldProcess("$($groups.Count) resource groups and the items above", 'Delete')) { return }
+if (-not $Force) {
+    # Typed confirmation: the workload name of this deployment, not a y/n.
+    Write-Host ''
+    $answer = Read-Host "    To delete these from deployment $label, type its workload name ($($plan.workload))"
+    if ("$answer".Trim() -cne $plan.workload) { Write-Host '    Nothing was deleted.' -ForegroundColor Yellow; return }
+}
 
 # Every delete and purge reports what really happened, and the run ends with the list of what failed.
 $problems = [System.Collections.Generic.List[string]]::new()

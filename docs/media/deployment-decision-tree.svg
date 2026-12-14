@@ -80,7 +80,7 @@
 <text x="104" y="717" class="tag" fill="#a65a0c">MUST BE IN PLACE</text>
 <text x="500" y="730" text-anchor="middle" class="t">Prerequisites: accounts, tools, code and sign-in</text>
 <text x="500" y="748" text-anchor="middle" class="s">Owner (or Contributor + RBAC Administrator) in every subscription · model quota · PowerShell, Azure CLI, Git</text>
-<text x="500" y="764" text-anchor="middle" class="s">git clone the repository · az login --tenant &lt;tenant-id&gt; · fill in config/landing-zone.env</text>
+<text x="500" y="764" text-anchor="middle" class="s">git clone the repository · az login --tenant &lt;tenant-id&gt;</text>
 <text x="500" y="780" text-anchor="middle" class="s">Existing hub: 9 privatelink.* DNS zones · firewall rules incl. TCP 6380 · a free /24 for the gateway</text>
 <rect x="20" y="850" width="960" height="290" rx="14" class="band"/>
 <text x="62" y="876" text-anchor="start" class="b">3 · CONFIGURE</text>
@@ -93,22 +93,23 @@
 <rect x="55" y="970" width="270" height="70" rx="10" fill="#ffffff" stroke="#8c95dc" stroke-width="1.5"/>
 <text x="190" y="993" text-anchor="middle" class="t">wizard</text>
 <text x="190" y="1011" text-anchor="middle" class="sc">New-LandingZoneConfig.ps1</text>
-<text x="190" y="1027" text-anchor="middle" class="s">answers questions, writes the file</text>
+<text x="190" y="1027" text-anchor="middle" class="s">-Name &lt;name&gt;: asks, writes the file</text>
 <rect x="365" y="970" width="270" height="70" rx="10" fill="#ffffff" stroke="#8c95dc" stroke-width="1.5"/>
 <text x="500" y="993" text-anchor="middle" class="t">full template</text>
-<text x="500" y="1011" text-anchor="middle" class="sc">landing-zone.example.yaml</text>
-<text x="500" y="1027" text-anchor="middle" class="s">every setting, commented</text>
+<text x="500" y="1011" text-anchor="middle" class="s">-FromTemplate example</text>
+<text x="500" y="1027" text-anchor="middle" class="s">every setting, commented, + env file</text>
 <rect x="675" y="970" width="270" height="70" rx="10" fill="#ffffff" stroke="#8c95dc" stroke-width="1.5"/>
-<text x="810" y="993" text-anchor="middle" class="t">example</text>
+<text x="810" y="993" text-anchor="middle" class="t">example (-FromTemplate)</text>
 <text x="810" y="1011" text-anchor="middle" class="s">existing-hub · existing-spoke</text>
-<text x="810" y="1027" text-anchor="middle" class="s">dedicated · per-environment</text>
+<text x="810" y="1027" text-anchor="middle" class="s">dedicated-gateway · per-environment</text>
 <path d="M190 1040 L190 1058 L810 1058 L810 1040" fill="none" stroke="#6b778c" stroke-width="1.8"  />
-<path d="M500 1040 L500 1078" fill="none" stroke="#6b778c" stroke-width="1.8"  marker-end="url(#a)"/>
-<rect x="220" y="1078" width="560" height="46" rx="8" fill="#ffffff" stroke="#46536a" stroke-width="2"/>
-<text x="500" y="1105" text-anchor="middle" class="tc">config/landing-zone.yaml</text>
+<path d="M500 1040 L500 1068" fill="none" stroke="#6b778c" stroke-width="1.8"  marker-end="url(#a)"/>
+<rect x="220" y="1068" width="560" height="58" rx="8" fill="#ffffff" stroke="#46536a" stroke-width="2"/>
+<text x="500" y="1093" text-anchor="middle" class="tc">deployments/&lt;name&gt;/landing-zone.yaml</text>
+<text x="500" y="1111" text-anchor="middle" class="s">one folder per landing zone · git-ignored · never overwritten</text>
 <rect x="20" y="1160" width="960" height="950" rx="14" class="band"/>
 <text x="62" y="1186" text-anchor="start" class="b">4–6 · PREPARE AZURE · CHECK · DEPLOY · VALIDATE</text>
-<path d="M500 1124 L500 1192" fill="none" stroke="#6b778c" stroke-width="1.8"  marker-end="url(#a)"/>
+<path d="M500 1126 L500 1192" fill="none" stroke="#6b778c" stroke-width="1.8"  marker-end="url(#a)"/>
 <rect x="220" y="1192" width="560" height="56" rx="8" fill="#e2f3f0" stroke="#0b7f72" stroke-width="2"/>
 <text x="500" y="1216" text-anchor="middle" class="tc">Initialize-Prerequisites.ps1</text>
 <text x="500" y="1234" text-anchor="middle" class="s">prepare Azure: tools and 17 resource providers in the file's subscriptions</text>
@@ -140,7 +141,7 @@
 <rect x="180" y="1736" width="640" height="56" rx="8" fill="#fbf1e3" stroke="#a65a0c" stroke-width="2"/>
 <text x="194" y="1753" class="tag" fill="#a65a0c">MUST BE IN PLACE</text>
 <text x="500" y="1760" text-anchor="middle" class="t">After deploying</text>
-<text x="500" y="1778" text-anchor="middle" class="s">change the jumpbox password · add app teams to runtimePrincipals</text>
+<text x="500" y="1778" text-anchor="middle" class="s">back up deployments/&lt;name&gt;/ · change the jumpbox password · add app teams</text>
 <path d="M500 1792 L500 1818" fill="none" stroke="#6b778c" stroke-width="1.8"  marker-end="url(#a)"/>
 <rect x="250" y="1818" width="500" height="56" rx="8" fill="#e2f3f0" stroke="#0b7f72" stroke-width="2"/>
 <text x="500" y="1842" text-anchor="middle" class="tc">Invoke-SmokeTest.ps1 -Environment &lt;env&gt;</text>
@@ -169,8 +170,9 @@
 <text x="500" y="2230" text-anchor="middle" class="s">edit → pre-check → -WhatIf → deploy</text>
 <text x="500" y="2246" text-anchor="middle" class="s">then run the smoke tests again</text>
 <rect x="675" y="2180" width="270" height="88" rx="8" fill="#e2f3f0" stroke="#0b7f72" stroke-width="2"/>
-<text x="810" y="2212" text-anchor="middle" class="t">Delete</text>
-<text x="810" y="2230" text-anchor="middle" class="sc">Remove-LandingZone.ps1</text>
-<text x="810" y="2246" text-anchor="middle" class="s">-WhatIf · -Environment · -All</text>
+<text x="810" y="2204" text-anchor="middle" class="t">Delete</text>
+<text x="810" y="2222" text-anchor="middle" class="sc">Remove-LandingZone.ps1 -Config &lt;name&gt;</text>
+<text x="810" y="2238" text-anchor="middle" class="s">with its own folder · -WhatIf first</text>
+<text x="810" y="2254" text-anchor="middle" class="s">type the workload name to confirm</text>
 <text x="500" y="2290" text-anchor="middle" class="lo">↺ every day 2 change goes back through the configuration (step 3)</text>
 </svg>

@@ -25,8 +25,8 @@ and their real output.
    az account set --subscription <landing-zone-subscription-id>
    ```
 
-   You must be listed in `environments.dev.access.runtimePrincipals` of `config/landing-zone.yaml`.
-   Also check that **`config/landing-zone.env`** is filled in (see [Prerequisites](01-prerequisites.md#step-2-fill-in-your-environment-values-configlanding-zoneenv)); the scripts load it automatically.
+   You must be listed in `environments.dev.access.runtimePrincipals` of `deployments/contoso/landing-zone.yaml`.
+   Also check that **`deployments/contoso/landing-zone.env`** is filled in (see [Prerequisites](01-prerequisites.md#step-2-your-environment-values-landing-zoneenv)); the scripts load it automatically.
 3. **Load the names and endpoints** used by the steps below:
 
    ```powershell
@@ -50,7 +50,7 @@ and their real output.
 
 | Do | You should see |
 |---|---|
-| Open the README diagram and `config/landing-zone.yaml` | One file describes the hub, the AI Gateway placement, monitoring and every environment, with no IDs or secrets (they're in `config/landing-zone.env`) |
+| Open the README diagram and `deployments/contoso/landing-zone.yaml` | One file describes the hub, the AI Gateway placement, monitoring and every environment, with no IDs or secrets (they're in `deployments/contoso/landing-zone.env`) |
 | Open `infra/layers/` | One Bicep template per layer: monitoring, connectivity, AI platform, environment, insights |
 | `az cognitiveservices account list -g rg-ailz-dev-eus2-ai` | Two Foundry accounts, both with public access disabled and keys disabled; only the models account has deployments |
 
@@ -209,7 +209,7 @@ touching any agent.
 ![Step 9: the smoke tests and the report](media/test-and-report.svg)
 
 ```powershell
-./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment dev
+./scripts/Invoke-SmokeTest.ps1 -Config contoso -Environment dev
 ```
 
 Expected for dev: `Tests Passed: 17, Failed: 0, Skipped: 2`. Skipped by design: the embeddings test (embeddings off) and the live isolation call when your identity is also allowed in prod. Then:
@@ -257,8 +257,8 @@ Numbered as in the report:
 ```powershell
 git clone https://github.com/alexfadle_microsoft/azure-ai-landing-zone.git; cd azure-ai-landing-zone
 az login
-./tests/private/Test-PrivateNetwork.ps1 -Config config/landing-zone.yaml -Environment prod   # private DNS, no direct Foundry access, firewall egress
-./tests/private/Test-PromptAgent.ps1 -Config config/landing-zone.yaml -Environment prod    # model call and a prompt agent through the gateway
+./tests/private/Test-PrivateNetwork.ps1 -Config contoso -Environment prod   # private DNS, no direct Foundry access, firewall egress
+./tests/private/Test-PromptAgent.ps1 -Config contoso -Environment prod    # model call and a prompt agent through the gateway
 ```
 
 ## If something goes wrong during the demo

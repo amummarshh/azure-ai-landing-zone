@@ -9,11 +9,11 @@ Proves the agent path: Foundry project -> gateway connection -> AI Gateway -> Fo
   2. Prompt agent: creates an agent on <connection>/chat, asks it a question, then deletes it
 
 .EXAMPLE
-./tests/private/Test-PromptAgent.ps1 -Config config/landing-zone.yaml -Environment prod
-./tests/private/Test-PromptAgent.ps1 -Config config/landing-zone.yaml -Environment prod -Alias chat-auto-prod
+./tests/private/Test-PromptAgent.ps1 -Config contoso -Environment prod
+./tests/private/Test-PromptAgent.ps1 -Config contoso -Environment prod -Alias chat-auto-prod
 #>
 param(
-    [string]$Config = "$PSScriptRoot/../../config/landing-zone.yaml",
+    [string]$Config = '',
     [string]$Environment,
     [string]$DeploymentName,   # instead of -Config/-Environment: the environment's deployment, for example ailz-env-prod
     [string]$SubscriptionId,
@@ -26,6 +26,7 @@ param(
 # The environment's deployment and subscription come from the configuration (like every other script);
 # -DeploymentName and -SubscriptionId override them.
 if (-not $DeploymentName) {
+    $Config = Resolve-LandingZoneConfigPath $Config   # a deployment name (deployments/<name>/) or a .yaml path
     $plan = Get-LandingZonePlan -Path $Config
     $e = if ($Environment) { $plan.environments | Where-Object { $_.name -eq $Environment } | Select-Object -First 1 } else { $plan.environments | Select-Object -First 1 }
     if (-not $e) { throw "Environment '$Environment' is not enabled in $Config." }

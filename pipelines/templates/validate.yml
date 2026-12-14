@@ -4,6 +4,9 @@ parameters:
     type: string
   - name: environment
     type: string
+  - name: config
+    type: string
+    default: deployments/ailz/landing-zone.yaml
 
 jobs:
   - job: validate
@@ -35,6 +38,6 @@ jobs:
           scriptType: pscore
           scriptLocation: scriptPath
           scriptPath: scripts/Deploy-LandingZone.ps1
-          arguments: -Config config/landing-zone.yaml -Environment ${{ parameters.environment }} -WhatIf
+          arguments: -Config ${{ parameters.config }} -Environment ${{ parameters.environment }} -WhatIf
         env:
           AILZ_JUMPBOX_PASSWORD: $(AILZ_JUMPBOX_PASSWORD)

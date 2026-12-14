@@ -1,7 +1,7 @@
-# Loads config/landing-zone.yaml and resolves it into a deployment plan: every name, resource group, subscription,
+# Loads a deployment's landing-zone.yaml and resolves it into a deployment plan: every name, resource group, subscription,
 # address range and cross-layer reference, so the Bicep layers receive explicit values. Dot-source it:
 #   . "$PSScriptRoot/lib/Config.ps1"
-#   $plan = Get-LandingZonePlan -Path config/landing-zone.yaml
+#   $plan = Get-LandingZonePlan -Path contoso      # deployments/contoso/landing-zone.yaml
 #
 # Values may reference environment variables as ${env:NAME}, so the file can be committed without IDs.
 
@@ -114,15 +114,108 @@ function Resolve-Name($Value, [string]$Default) {
 # ---------------------------------------------------------------------------------------------------------------
 # Loading
 # ---------------------------------------------------------------------------------------------------------------
-function Import-LandingZoneEnv([string]$ConfigPath) {
-    # Loads <config folder>/landing-zone.env (KEY=VALUE lines, # comments). Variables already set in the session win.
-    $envFile = Join-Path (Split-Path $ConfigPath) 'landing-zone.env'
-    if (-not (Test-Path $envFile)) { return }
-    foreach ($line in Get-Content $envFile) {
-        if ($line -match '^\s*#' -or $line -notmatch '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$') { continue }
-        $name = $Matches[1]; $value = $Matches[2].Trim('"', "'")
-        if ($value -and -not [Environment]::GetEnvironmentVariable($name)) { [Environment]::SetEnvironmentVariable($name, $value) }
+# Every landing zone has its own folder: deployments/<name>/ holds its landing-zone.yaml, its landing-zone.env and
+# its .generated/ parameters. The folder is git-ignored, so no Git command can overwrite or delete it, and each
+# deployment keeps its own subscription IDs: deployment 1 can always be updated or deleted with its own file.
+function Get-RepoRoot { return (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path }
+function Get-DeploymentsDir { return Join-Path (Get-RepoRoot) 'deployments' }
+function Test-DeploymentName([string]$Name) { return $Name -cmatch '^[a-z0-9][a-z0-9-]{1,30}$' }
+function Get-DeploymentConfigs {
+    # Every deployment folder with a configuration: [{ name, path }].
+    $dir = Get-DeploymentsDir
+    if (-not (Test-Path $dir)) { return @() }
+    return @(Get-ChildItem $dir -Directory | ForEach-Object {
+            $p = Join-Path $_.FullName 'landing-zone.yaml'
+            if (Test-Path $p) { [pscustomobject]@{ name = $_.Name; path = $p } }
+        })
+}
+function Resolve-LandingZoneConfigPath([string]$Config) {
+    <#
+    .SYNOPSIS
+    Turns -Config into the configuration file's full path.
+      -Config contoso                      deployments/contoso/landing-zone.yaml
+      -Config path/to/file.yaml            that file (config/landing-zone.yaml, the layout before deployment folders, works too)
+      no -Config                           the only deployment; with several, stops and lists them: never guesses
+    #>
+    $deployments = @(Get-DeploymentConfigs)
+    $list = if ($deployments.Count) { "Deployments: $(($deployments | ForEach-Object { $_.name }) -join ', ')." } else { 'There is no deployment yet: create one with ./scripts/New-LandingZoneConfig.ps1 -Name <name>.' }
+    if ($Config) {
+        if ($Config -notmatch '\.ya?ml$' -and $Config -notmatch '[\\/]') {
+            if (-not (Test-DeploymentName $Config)) { throw "'$Config' is not a deployment name (lowercase letters, digits and hyphens) or a .yaml file. $list" }
+            $p = Join-Path (Join-Path (Get-DeploymentsDir) $Config) 'landing-zone.yaml'
+            if (-not (Test-Path $p)) { throw "No deployment named '$Config' (no $p). $list" }
+            return (Resolve-Path $p).Path
+        }
+        if (Test-Path $Config) { return (Resolve-Path $Config).Path }
+        $fromRoot = Join-Path (Get-RepoRoot) $Config
+        if (Test-Path $fromRoot) { return (Resolve-Path $fromRoot).Path }
+        throw "Configuration file not found: $Config. $list"
     }
+    if ($deployments.Count -eq 1) {
+        Write-Host "    Deployment $($deployments[0].name) (the only one in deployments/)" -ForegroundColor DarkGray
+        return (Resolve-Path $deployments[0].path).Path
+    }
+    if ($deployments.Count -gt 1) { throw "Several deployments: choose one with -Config <name>. $list" }
+    $legacy = Join-Path (Get-RepoRoot) 'config/landing-zone.yaml'
+    if (Test-Path $legacy) {
+        Write-Host '    Using config/landing-zone.yaml. Move it to its own deployment folder so a Git update can never overwrite it: docs/02-configure.md#one-folder-per-deployment' -ForegroundColor Yellow
+        return (Resolve-Path $legacy).Path
+    }
+    throw "No configuration found. $list"
+}
+function Get-EnvFilePath([string]$ConfigPath) { return Join-Path (Split-Path $ConfigPath) 'landing-zone.env' }
+function Get-DeploymentLabel([string]$ConfigPath) {
+    # deployments/<name>/landing-zone.yaml -> <name>; any other file -> its path.
+    $dir = Split-Path $ConfigPath
+    if ((Split-Path $dir) -eq (Get-DeploymentsDir)) { return Split-Path $dir -Leaf }
+    return $ConfigPath
+}
+function Read-EnvFile([string]$EnvFile) {
+    # KEY=VALUE lines, # comments. Returns the values without touching the session.
+    $values = @{}
+    if (-not (Test-Path $EnvFile)) { return $values }
+    foreach ($line in Get-Content $EnvFile) {
+        if ($line -match '^\s*#' -or $line -notmatch '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$') { continue }
+        $value = $Matches[2].Trim('"', "'")
+        if ($value) { $values[$Matches[1]] = $value }
+    }
+    return $values
+}
+function Import-LandingZoneEnv([string]$ConfigPath) {
+    # Loads <config folder>/landing-zone.env. Variables you set in the session yourself (a pipeline's variable group)
+    # win. Values an earlier env file loaded into this session are removed first: they belong to another deployment,
+    # and leaving them would point this configuration at that deployment's subscriptions.
+    # The session remembers what it loaded (name and value): a variable is removed only while it still has the value
+    # the file gave it, so one you changed yourself is kept.
+    $marker = 'LANDINGZONE_ENV_LOADED'
+    $previous = [Environment]::GetEnvironmentVariable($marker)
+    if ($previous) {
+        $old = $previous | ConvertFrom-Json -AsHashtable
+        foreach ($k in $old.Keys) { if ([Environment]::GetEnvironmentVariable($k) -ceq $old[$k]) { [Environment]::SetEnvironmentVariable($k, $null) } }
+    }
+    [Environment]::SetEnvironmentVariable($marker, $null)
+    $values = Read-EnvFile (Get-EnvFilePath $ConfigPath)
+    $loaded = @{}
+    foreach ($name in $values.Keys) {
+        if (-not [Environment]::GetEnvironmentVariable($name)) { [Environment]::SetEnvironmentVariable($name, $values[$name]); $loaded[$name] = $values[$name] }
+    }
+    if ($loaded.Count) { [Environment]::SetEnvironmentVariable($marker, ($loaded | ConvertTo-Json -Compress)) }
+}
+function Get-ConfigIdentity([string]$ConfigPath) {
+    # Workload and subscription IDs of a configuration, read with its own env file only (the session is not used or
+    # changed). For the pre-check's "no two deployments share a workload name in the same subscription" check.
+    $values = Read-EnvFile (Get-EnvFilePath $ConfigPath)
+    $raw = Get-Content $ConfigPath -Raw
+    # Subscription IDs that come from a variable its env file doesn't set can't be compared.
+    $unresolved = @([regex]::Matches($raw, '(?m)^\s*subscriptionId:\s*"?\$\{env:([A-Za-z_][A-Za-z0-9_]*)\}') | Where-Object { -not $values.ContainsKey($_.Groups[1].Value) }).Count -gt 0
+    $text = [regex]::Replace($raw, '\$\{env:([A-Za-z_][A-Za-z0-9_]*)\}', {
+            param($m)
+            if ($values.ContainsKey($m.Groups[1].Value)) { return $values[$m.Groups[1].Value] }
+            return ''
+        })
+    $workload = if ($text -match '(?m)^workload:\s*"?([A-Za-z0-9]+)') { $Matches[1].ToLower() } else { 'ailz' }
+    $subs = @([regex]::Matches($text, '(?m)^\s*subscriptionId:\s*"?([0-9a-fA-F-]{36})') | ForEach-Object { $_.Groups[1].Value.ToLower() } | Sort-Object -Unique)
+    return [pscustomobject]@{ path = $ConfigPath; workload = $workload; subscriptions = $subs; unresolved = $unresolved }
 }
 
 $script:MissingEnvVars = [System.Collections.Generic.List[string]]::new()
@@ -164,7 +257,7 @@ function Set-ConfigValue {
     Sets one value in the YAML configuration file in place, keeping comments and layout. Adds the key (and missing
     parent keys) when it isn't there. Returns the line as written. Used by the pre-check when you confirm an alternative.
     .EXAMPLE
-    Set-ConfigValue -Path config/landing-zone.yaml -Keys environments, prod, data, searchLocation -Value centralus
+    Set-ConfigValue -Path deployments/contoso/landing-zone.yaml -Keys environments, prod, data, searchLocation -Value centralus
     #>
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string[]]$Keys, [Parameter(Mandatory)][string]$Value)
     $raw = Get-Content -Path $Path -Raw
@@ -230,7 +323,7 @@ function Set-ConfigValue {
 
 function Read-LandingZoneConfig([string]$Path) {
     Import-YamlModule
-    if (-not (Test-Path $Path)) { throw "Configuration file not found: $Path. Run ./scripts/New-LandingZoneConfig.ps1 to create one." }
+    if (-not (Test-Path $Path)) { throw "Configuration file not found: $Path. Run ./scripts/New-LandingZoneConfig.ps1 -Name <name> to create one." }
     Import-LandingZoneEnv $Path
     $text = Expand-EnvPlaceholders (Get-Content $Path -Raw)
     return ($text | ConvertFrom-Yaml -Ordered)
@@ -241,6 +334,7 @@ function Read-LandingZoneConfig([string]$Path) {
 # ---------------------------------------------------------------------------------------------------------------
 function Get-LandingZonePlan {
     param([Parameter(Mandatory)][string]$Path)
+    $Path = Resolve-LandingZoneConfigPath $Path
     $cfg = Read-LandingZoneConfig $Path
     $workload = (Get-Value $cfg 'workload' 'ailz').ToLower()
     $tags = Get-Value $cfg 'tags' @{}

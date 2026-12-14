@@ -164,7 +164,7 @@ aside { display: grid; gap: 14px; min-width: 0 }
       <div class="panel"><h3>Deployment layers for your choices</h3><div class="layers" id="layers"></div></div>
       <div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3>Starting configuration</h3><button class="btn" id="bCopyYaml" type="button" style="padding:3px 10px;font-size:.8rem">Copy</button></div>
         <pre class="yaml" id="yaml"></pre>
-        <p class="doc">A skeleton for <code>config/landing-zone.yaml</code>. Replace the values in angle brackets; IDs come from <code>config/landing-zone.env</code>.</p></div>
+        <p class="doc">A skeleton for <code>deployments/contoso/landing-zone.yaml</code>, your deployment's own file. Replace the values in angle brackets; IDs come from <code>deployments/contoso/landing-zone.env</code>.</p></div>
     </aside>
   </div>
 </div>
@@ -173,7 +173,8 @@ aside { display: grid; gap: 14px; min-width: 0 }
 (() => {
 const DOC_BASE = document.documentElement.dataset.docbase || '';   // set to "../" in the repository copy
 const KEY = 'ailz-navigator-v2';
-const CFG = 'config/landing-zone.yaml';
+const NAME = 'contoso';   // the deployment: its own folder deployments/contoso/, never overwritten, git-ignored
+const CFG = `deployments/${NAME}/landing-zone.yaml`;
 const S = { ans: {}, checks: {}, cur: 'hub', seen: ['hub'] };
 try { const saved = JSON.parse(localStorage.getItem(KEY) || 'null'); if (saved && saved.ans) Object.assign(S, saved); } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
@@ -240,8 +241,8 @@ const STEPS = [
    min: 0, doc: ['02-configure.md', 'Configure: optional features'] },
 
  { id: 'env', stage: 'prereq', kind: 'gate', title: 'Accounts, tools, the code and your environment values',
-   intro: 'Do this before writing the configuration: the wizard, the template and the examples are in the repository, the wizard needs you signed in, and the configuration reads its IDs from config/landing-zone.env.',
-   cmd: () => `git clone https://github.com/alexfadle_microsoft/azure-ai-landing-zone.git\ncd azure-ai-landing-zone\naz login --tenant <tenant-id>\nCopy-Item config/landing-zone.env.example config/landing-zone.env\ncode config/landing-zone.env   <c># then fill in tenant, subscriptions, your object ID, alert email</c>`,
+   intro: 'Do this before writing the configuration: the wizard, the template and the examples are in the repository, and the wizard needs you signed in.',
+   cmd: () => `git clone https://github.com/alexfadle_microsoft/azure-ai-landing-zone.git\ncd azure-ai-landing-zone\naz login --tenant <tenant-id>`,
    checks: () => [
      { t: 'Subscriptions exist', d: subscriptionsText() },
      { t: 'You have Owner, or Contributor + Role Based Access Control Administrator, in every one of them', d: 'The landing zone creates role assignments; Contributor alone is not enough.' },
@@ -249,7 +250,6 @@ const STEPS = [
      { t: 'You know the Microsoft Entra object IDs of the groups or users who get access', d: 'access.runtimePrincipals per environment. Prefer groups.' },
      { t: 'PowerShell 7.4+, Azure CLI 2.70+ and Git are installed', d: 'winget install Microsoft.PowerShell · Microsoft.AzureCLI · Git.Git' },
      { t: 'The repository is cloned and you are signed in to the right tenant', d: 'git clone, then az login --tenant <tenant-id>' },
-     { t: 'config/landing-zone.env is filled in', d: 'Tenant and subscription IDs, your object ID and the alert email. Git ignores this file; every script loads it.' },
      ...(A.hub === 'existing' ? [
        { t: 'Your hub has all 9 privatelink.* DNS zones', d: 'In the resource group you give as privateDnsZonesResourceGroupId.' },
        { t: 'Your firewall allows the landing zone\'s egress', d: 'From every spoke and the gateway subnet: Azure service tags on 443, TCP 6380 to AzureCloud (gateway token counters), the FQDN list, NTP, jumpbox rules (the table above).' }] : []),
@@ -258,26 +258,26 @@ const STEPS = [
    extra: () => A.hub === 'existing' ? fwTable() : '', doc: ['01-prerequisites.md', 'Prerequisites'] },
 
  { id: 'method', stage: 'configure', kind: 'decision', key: 'method', title: 'How do you want to create the configuration file?',
-   intro: () => `Every script reads <code>${CFG}</code>. Create it the way that suits you.` + (exampleFor() ? ` For your choices, the closest example is <code>${exampleFor()}</code>.` : ''),
+   intro: () => `Each landing zone gets its own folder, <code>deployments/${NAME}/</code>: never overwritten, ignored by Git, and needed to update or delete it later. Every script then takes <code>-Config ${NAME}</code>.` + (exampleFor() ? ` For your choices, the closest example is <code>${exampleFor()}</code>.` : ''),
    options: [
-     { v: 'wizard', label: 'The wizard', when: 'Answer questions section by section; defaults in brackets.', meta: ['<b>Run</b> ./scripts/New-LandingZoneConfig.ps1'] },
-     { v: 'template', label: 'The full template', when: 'See every setting with a comment and decide each one.', meta: ['<b>Copy</b> config/landing-zone.example.yaml'] },
+     { v: 'wizard', label: 'The wizard', when: 'Answer questions section by section; defaults in brackets.', meta: ['<b>Run</b> New-LandingZoneConfig.ps1 -Name ' + NAME] },
+     { v: 'template', label: 'The full template', when: 'See every setting with a comment and decide each one.', meta: ['<b>Run</b> New-LandingZoneConfig.ps1 -FromTemplate example'] },
      { v: 'example', label: 'An example', when: 'Start from the scenario closest to yours, with fewer lines.', meta: [], metaFn: () => [exampleFor() ? `<b>Use</b> ${exampleFor()}` : '<b>Note</b> no example matches new hub + hub placement + new spokes; use the template'] } ],
    doc: ['02-configure.md', 'Configure'] },
 
  { id: 'write', stage: 'configure', kind: 'gate', title: 'Fill in the configuration',
-   intro: 'Write the file, then confirm each value your choices need. The schema gives you autocomplete and red underlines in VS Code (YAML extension).',
-   cmd: () => A.method === 'wizard' ? './scripts/New-LandingZoneConfig.ps1' : A.method === 'example' && exampleFor() ? `Copy-Item config/examples/${exampleFor()} ${CFG}\ncode ${CFG}` : `Copy-Item config/landing-zone.example.yaml ${CFG}\ncode ${CFG}`,
+   intro: 'Create the deployment folder, then confirm each value your choices need (from a template: IDs go in its landing-zone.env). The schema gives you autocomplete and red underlines in VS Code (YAML extension). Back the folder up once it is written.',
+   cmd: () => A.method === 'wizard' ? `./scripts/New-LandingZoneConfig.ps1 -Name ${NAME}` : A.method === 'example' && exampleFor() ? `./scripts/New-LandingZoneConfig.ps1 -Name ${NAME} -FromTemplate ${exampleFor().replace(/^config\/examples\//, '').replace(/\.yaml$/, '')}\ncode deployments/${NAME}/landing-zone.env\ncode ${CFG}` : `./scripts/New-LandingZoneConfig.ps1 -Name ${NAME} -FromTemplate example\ncode deployments/${NAME}/landing-zone.env\ncode ${CFG}`,
    checks: () => requiredValues(), doc: ['02-configure.md', 'Configure: section by section'] },
 
  { id: 'prereq', stage: 'precheck', kind: 'action', title: 'Prepare Azure: run the prerequisites script',
    intro: 'It reads the configuration you just wrote: it checks the tools, confirms you are signed in to the tenant in the configuration, installs Bicep, the aigateway CLI extension and the PowerShell modules, and registers 17 resource providers in every subscription the configuration names. It is safe to run again.',
-   cmd: () => `./scripts/Initialize-Prerequisites.ps1 -Config ${CFG}`,
+   cmd: () => `./scripts/Initialize-Prerequisites.ps1 -Config ${NAME}`,
    checks: () => [{ t: 'The script ends with "All N prerequisites are met."' }], doc: ['03-precheck.md', 'Prepare Azure and pre-check: step 1'] },
 
  { id: 'precheck', stage: 'precheck', kind: 'outcome', key: 'precheck', title: 'Run the pre-check',
    intro: 'The pre-check validates the file and your Azure environment before anything is created. It changes nothing. Run it after every change to the configuration.',
-   cmd: () => `./scripts/Test-LandingZoneConfig.ps1 -Config ${CFG}\n<c># file only, offline or in a pull request:</c>\n./scripts/Test-LandingZoneConfig.ps1 -Config ${CFG} -SkipAzureChecks`,
+   cmd: () => `./scripts/Test-LandingZoneConfig.ps1 -Config ${NAME}\n<c># file only, offline or in a pull request:</c>\n./scripts/Test-LandingZoneConfig.ps1 -Config ${NAME} -SkipAzureChecks`,
    options: [
      { v: 'passed', label: 'Pre-check PASSED', when: 'No XX errors. Warnings (!!) reviewed.', meta: ['<b>Next</b> preview the deployment'] },
      { v: 'errors', label: 'It reports errors (XX)', when: 'Fix them in the file and run it again.', meta: ['<b>Next</b> the fixes for the common errors'] } ],
@@ -293,13 +293,13 @@ const STEPS = [
 
  { id: 'preview', stage: 'deploy', kind: 'action', title: 'Preview the deployment',
    intro: 'The -WhatIf preview shows what each layer would create or change. It changes nothing. On a first deployment it stops after the first layer that doesn\'t exist yet, because later layers need its outputs.',
-   cmd: () => `./scripts/Deploy-LandingZone.ps1 -Config ${CFG} -WhatIf`,
+   cmd: () => `./scripts/Deploy-LandingZone.ps1 -Config ${NAME} -WhatIf`,
    extra: () => `<div class="tbl"><table><tr><th>Symbol</th><th>Meaning</th></tr><tr><td><code>+</code> create</td><td>A new resource will be created</td></tr><tr><td><code>!</code> deploy</td><td>In the templates; created or updated</td></tr><tr><td><code>*</code> ignore</td><td>Exists in Azure but not in the templates; left as is</td></tr><tr><td><code>x</code> unsupported</td><td>What-if can't predict it (newest AI Gateway types); still deployed</td></tr></table></div>`,
    checks: () => [{ t: 'I reviewed the preview and the changes are what I expect' }], doc: ['04-deploy.md', 'Deploy: preview'] },
 
  { id: 'deploy', stage: 'deploy', kind: 'outcome', key: 'deploy', title: 'Deploy',
    intro: () => `One command deploys every layer your configuration needs, in order. For your choices that is ${layerPlan().filter(l => l.on).length} layers, about ${timeRange()}.` + (has('features', 'jumpbox') ? ' You are asked for the jumpbox password; it is passed through a temporary file and never written to disk or Git.' : ''),
-   cmd: () => `./scripts/Deploy-LandingZone.ps1 -Config ${CFG}\n<c># later, one environment or some layers only:</c>\n./scripts/Deploy-LandingZone.ps1 -Config ${CFG} -Environment ${envs()[0] || 'dev'} -Layer environments,postdeploy`,
+   cmd: () => `./scripts/Deploy-LandingZone.ps1 -Config ${NAME}\n<c># later, one environment or some layers only:</c>\n./scripts/Deploy-LandingZone.ps1 -Config ${NAME} -Environment ${envs()[0] || 'dev'} -Layer environments,postdeploy`,
    options: [
      { v: 'ok', label: 'Every layer Succeeded', when: 'az deployment sub list shows Succeeded for each layer.', meta: ['<b>Next</b> after-deployment tasks'] },
      { v: 'failed', label: 'A layer failed', when: 'Find the cause, fix it, deploy again. Every layer is idempotent.', meta: ['<b>Next</b> the common causes'] } ],
@@ -324,7 +324,7 @@ const STEPS = [
 
  { id: 'tests', stage: 'validate', kind: 'outcome', key: 'tests', title: 'Run the smoke tests',
    intro: () => `Run them for each environment (${envs().join(', ') || 'dev'}) as a user listed in that environment's access.runtimePrincipals. They call the gateway with your Entra token and read Azure Resource Manager, so they work from your own machine.` + (has('features', 'testAliases') ? ' Governance tests (token limit 429, cost budget 403, failover) run where test aliases are on.' : ' Test aliases are off, so the governance tests are skipped and the report says so.'),
-   cmd: () => envs().map(e => `./scripts/Invoke-SmokeTest.ps1 -Config ${CFG} -Environment ${e}`).join('\n') || `./scripts/Invoke-SmokeTest.ps1 -Config ${CFG} -Environment dev`,
+   cmd: () => envs().map(e => `./scripts/Invoke-SmokeTest.ps1 -Config ${NAME} -Environment ${e}`).join('\n') || `./scripts/Invoke-SmokeTest.ps1 -Config ${NAME} -Environment dev`,
    options: [
      { v: 'pass', label: 'All passed (skips are by design)', when: 'For dev with test aliases: 17 passed, 0 failed, 2 skipped.', meta: ['<b>Next</b> the evidence report'] },
      { v: 'fail', label: 'Some tests failed', when: 'The report shows the exact request and the raw response for each step.', meta: ['<b>Next</b> the common causes'] } ],
@@ -344,7 +344,7 @@ const STEPS = [
 
  { id: 'monitor', stage: 'monitor', kind: 'gate', title: 'Open the dashboard and check the alerts',
    intro: 'The insights layer deployed the AI Landing Zone - Monitoring dashboard (Foundry, AI Gateway, firewall), three workbooks and eight alerts. Run the insights layer again after adding an environment.',
-   cmd: () => `./scripts/Deploy-LandingZone.ps1 -Config ${CFG} -Layer insights`,
+   cmd: () => `./scripts/Deploy-LandingZone.ps1 -Config ${NAME} -Layer insights`,
    checks: () => [
      { t: 'The dashboard opens: Azure portal › Dashboard › AI Landing Zone - Monitoring', d: 'Viewers need Reader on the monitoring resource group and Log Analytics Reader on the workspace.' },
      { t: 'The "Denied from the AI Gateway subnet" tile is empty', d: 'A row means the gateway is missing a dependency; allow it in the firewall.' },
@@ -354,16 +354,16 @@ const STEPS = [
  { id: 'operate', stage: 'operate', kind: 'decision', key: 'change', title: 'Day 2: what do you want to change?',
    intro: 'Every change follows the same loop: edit the file, pre-check, preview with -WhatIf, deploy only what changed. Pick a change to see what to edit and what to run.',
    options: () => CHANGES().map(c =>({ v: c.v, label: c.label, when: c.edit, meta: [`<b>Run</b> ${esc(c.run)}`] })),
-   extra: () => { const c = CHANGES().find(x => x.v === A.change); return c ? `<div class="note good"><b>${esc(c.label)}</b><span>1. Edit <code>${esc(c.edit)}</code></span><span>2. ./scripts/Test-LandingZoneConfig.ps1 -Config ${CFG}</span><span>3. ./scripts/Deploy-LandingZone.ps1 -Config ${CFG} ${esc(c.run)} -WhatIf, then without -WhatIf</span><span>4. ./scripts/Invoke-SmokeTest.ps1 -Config ${CFG} -Environment &lt;env&gt;</span></div>` : ''; },
+   extra: () => { const c = CHANGES().find(x => x.v === A.change); return c ? `<div class="note good"><b>${esc(c.label)}</b><span>1. Edit <code>${esc(c.edit)}</code></span><span>2. ./scripts/Test-LandingZoneConfig.ps1 -Config ${NAME}</span><span>3. ./scripts/Deploy-LandingZone.ps1 -Config ${NAME} ${esc(c.run)} -WhatIf, then without -WhatIf</span><span>4. ./scripts/Invoke-SmokeTest.ps1 -Config ${NAME} -Environment &lt;env&gt;</span></div>` : ''; },
    optional: true, doc: ['07-operate.md', 'Operate'] },
 
  { id: 'delete', stage: 'delete', kind: 'decision', key: 'remove', title: 'Remove an environment, or everything',
-   intro: 'Remove-LandingZone.ps1 lists everything it will remove and asks for confirmation. It purges the Foundry accounts and waits for the agent subnet to be released before deleting the network: 20 to 45 minutes.',
+   intro: 'Use the landing zone\'s own deployment folder (-Config <name>): another file deletes other resources. Remove-LandingZone.ps1 shows the deployment and everything it will remove, then asks you to type the workload name. It purges the Foundry accounts and waits for the agent subnet to be released before deleting the network: 20 to 45 minutes.',
    options: [
      { v: 'preview', label: 'Preview only', when: 'List what would be removed. Deletes nothing.', meta: ['<b>Add</b> -WhatIf'] },
      { v: 'env', label: 'One environment', when: 'The shared gateway and the hub stay.', meta: ['<b>Use</b> -Environment dev'] },
      { v: 'all', label: 'Everything', when: 'All environments, then the shared gateway, the new hub and monitoring.', meta: ['<b>Use</b> -All'] } ],
-   cmd: () => A.remove === 'all' ? `./scripts/Remove-LandingZone.ps1 -Config ${CFG} -All -WhatIf\n./scripts/Remove-LandingZone.ps1 -Config ${CFG} -All` : A.remove === 'env' ? `./scripts/Remove-LandingZone.ps1 -Config ${CFG} -Environment ${envs()[0] || 'dev'} -WhatIf\n./scripts/Remove-LandingZone.ps1 -Config ${CFG} -Environment ${envs()[0] || 'dev'}` : `./scripts/Remove-LandingZone.ps1 -Config ${CFG} -Environment ${envs()[0] || 'dev'} -WhatIf`,
+   cmd: () => A.remove === 'all' ? `./scripts/Remove-LandingZone.ps1 -Config ${NAME} -All -WhatIf\n./scripts/Remove-LandingZone.ps1 -Config ${NAME} -All` : A.remove === 'env' ? `./scripts/Remove-LandingZone.ps1 -Config ${NAME} -Environment ${envs()[0] || 'dev'} -WhatIf\n./scripts/Remove-LandingZone.ps1 -Config ${NAME} -Environment ${envs()[0] || 'dev'}` : `./scripts/Remove-LandingZone.ps1 -Config ${NAME} -Environment ${envs()[0] || 'dev'} -WhatIf`,
    note: () => ({ cls: 'info', t: '<b>Never deleted:</b> ' + keptList() }), optional: true, last: true, doc: ['08-delete.md', 'Delete'] },
 ];
 function CHANGES() { return [

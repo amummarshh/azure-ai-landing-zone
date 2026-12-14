@@ -30,4 +30,4 @@ Every entry below happened during real deployments of this landing zone.
 | Why did a deployment fail? | `az deployment operation sub list -n <deployment> --subscription <sub> --query "[?properties.provisioningState=='Failed'].properties.statusMessage"`, then the nested deployment it names |
 | What did the firewall block? | Network workbook, or Log Analytics: `AZFWApplicationRule \| union AZFWNetworkRule \| where Action == 'Deny'` |
 | What did the gateway do with a call? | AI Gateway workbook, or Application Insights traces from the gateway |
-| Which parameters were deployed? | `.generated/<layer>.parameters.json` |
+| Which parameters were deployed? | `deployments/<name>/.generated/<layer>.parameters.json` |

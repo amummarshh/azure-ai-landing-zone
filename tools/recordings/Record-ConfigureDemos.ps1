@@ -218,10 +218,10 @@ AILZ_PROD_SUBSCRIPTION_ID=$($fake.CORP)
 # 1. Wizard
 # =====================================================================================================================
 Start-Cast
-Add-Comment 'Option A: the wizard asks the questions and writes config/landing-zone.yaml'
+Add-Comment 'Option A: the wizard asks the questions and writes deployments/<name>/landing-zone.yaml'
 $answers = [System.Collections.Generic.Queue[string]]::new()
 @(
-    '', 'ailz', '', '',                           # tenant (default), workload, tags
+    '', 'ailz', '', '', '',                       # tenant (default), workload, deployment name (default), tags
     'new', $fake.HUB, 'eastus2', '', '', '10.0.0.0/22', 'Standard', 'Basic',   # hub
     'hub', '', '', '', '', '',                    # gateway placement, subnet (auto), baseline (defaults)
     'ai-platform-team@contoso.com', '', '',       # monitoring
@@ -236,7 +236,7 @@ Add-Command './scripts/New-LandingZoneConfig.ps1' {
         Write-Host "`u{1}ASK|$Prompt|$a"
         return $a
     }
-    try { & ./scripts/New-LandingZoneConfig.ps1 -Path config/landing-zone.yaml } finally { Remove-Item function:global:Read-Host -ErrorAction SilentlyContinue }
+    try { & ./scripts/New-LandingZoneConfig.ps1 } finally { Remove-Item function:global:Read-Host -ErrorAction SilentlyContinue }
 } -MaxLines 500
 # Re-type the answers so they look typed
 $typed = [System.Collections.Generic.List[string]]::new()

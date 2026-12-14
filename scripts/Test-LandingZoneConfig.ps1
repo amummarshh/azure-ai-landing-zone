@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-Pre-check: validates config/landing-zone.yaml and the target Azure environment before anything is deployed.
+Pre-check: validates a deployment's landing-zone.yaml (deployments/<name>/) and the target Azure environment before
+anything is deployed.
 Nothing is created or changed. Ends with PASS, or a list of what to fix.
 
   Configuration  required values for each choice, valid modes, name lengths
@@ -26,16 +27,17 @@ Don't ask: report the first alternative found as an error with the value to set 
 Don't create the temporary AI Search service.
 
 .EXAMPLE
-./scripts/Test-LandingZoneConfig.ps1 -Config config/landing-zone.yaml
+./scripts/Test-LandingZoneConfig.ps1 -Config contoso
 #>
 param(
-    [string]$Config = "$PSScriptRoot/../config/landing-zone.yaml",
+    [string]$Config = '',
     [switch]$SkipAzureChecks,
     [switch]$NonInteractive,
     [switch]$SkipCapacityTest
 )
 . "$PSScriptRoot/common.ps1"
 . "$PSScriptRoot/lib/Config.ps1"
+$Config = Resolve-LandingZoneConfigPath $Config   # a deployment name (deployments/<name>/) or a .yaml path
 . "$PSScriptRoot/lib/Layers.ps1"
 . "$PSScriptRoot/lib/Checks.ps1"
 
@@ -91,13 +93,37 @@ try { $plan = Get-LandingZonePlan -Path $Config } catch { Add-Error $_.Exception
 $cfg = $plan.raw
 $missing = @(Get-MissingEnvVars)
 if ($missing.Count) {
-    Add-Error "These variables are used by the configuration but not set: $($missing -join ', '). Fill them in config/landing-zone.env (copy config/landing-zone.env.example) or set them in this session."
-} elseif (Test-Path (Join-Path (Split-Path $Config) 'landing-zone.env')) {
-    Write-Ok 'Values loaded from config/landing-zone.env'
+    Add-Error "These variables are used by the configuration but not set: $($missing -join ', '). Fill them in $(Get-EnvFilePath $Config) or set them in this session."
+} elseif (Test-Path (Get-EnvFilePath $Config)) {
+    Write-Ok "Values loaded from $(Get-EnvFilePath $Config)"
 }
 
 if ($plan.workload -notmatch '^[a-z0-9]{2,6}$') { Add-Error "workload '$($plan.workload)' must be 2-6 lowercase letters or digits." }
 if (-not (Test-Guid "$($plan.tenantId)")) { Add-Error 'tenantId is missing or not a GUID (set AILZ_TENANT_ID or write it in the file).' }
+
+# ---- Other deployments ----------------------------------------------------------------------------------------------
+# Resource names come from the workload name, so two configurations with the same workload in the same subscription
+# would deploy, change and delete the same resources. Each deployment folder needs its own workload name there.
+$mySubs = @(@($plan.hub.subscriptionId, $plan.gateway.subscriptionId, $plan.monitoring.subscriptionId) + @($plan.environments | ForEach-Object { $_.subscriptionId }) |
+        Where-Object { $_ } | ForEach-Object { "$_".ToLower() } | Sort-Object -Unique)
+$otherConfigs = @(Get-DeploymentConfigs | ForEach-Object { $_.path })
+$legacyConfig = Join-Path (Get-RepoRoot) 'config/landing-zone.yaml'
+if (Test-Path $legacyConfig) { $otherConfigs += (Resolve-Path $legacyConfig).Path }
+$otherConfigs = @($otherConfigs | Where-Object { $_ -ne $plan.source })
+$sameWorkload = 0
+foreach ($other in $otherConfigs) {
+    $id = Get-ConfigIdentity $other
+    if ($id.workload -ne $plan.workload) { continue }
+    $sameWorkload++
+    $shared = @($id.subscriptions | Where-Object { $_ -in $mySubs })
+    if ($shared.Count) {
+        Add-Error "Workload '$($plan.workload)' is also used by $(Get-DeploymentLabel $other) in subscription $($shared -join ', '): both would deploy, change and delete the same resources. Give this deployment another workload name. (If that file is an old copy of this one, delete it.)"
+    } elseif ($id.unresolved) {
+        Add-Warning "$(Get-DeploymentLabel $other) also uses workload '$($plan.workload)', and some of its subscription IDs are not in its landing-zone.env, so they could not be compared. Make sure the two deployments use different subscriptions or different workload names."
+    }
+}
+if (-not $sameWorkload) { Write-Ok "Workload '$($plan.workload)' is not used by any other deployment ($($otherConfigs.Count) other configuration(s) checked)" }
+
 if (-not $plan.environments.Count) { Add-Error 'No environment is enabled.' }
 
 # ---- Hub ----------------------------------------------------------------------------------------------------

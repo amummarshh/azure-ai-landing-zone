@@ -6,11 +6,11 @@ Also writes JUnit XML. The caller must be listed in environments.<env>.access.ru
 a group), which grants AI Gateway Models User on that environment's aliases.
 
 .EXAMPLE
-./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment dev
+./scripts/Invoke-SmokeTest.ps1 -Config contoso -Environment dev
 # Report files land in ./test-results/
 
 .EXAMPLE
-./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment prod -ChatAlias chat-auto-prod
+./scripts/Invoke-SmokeTest.ps1 -Config contoso -Environment prod -ChatAlias chat-auto-prod
 # The chat tests use chat-auto-prod; each answer shows which model replied.
 
 .EXAMPLE
@@ -18,7 +18,7 @@ a group), which grants AI Gateway Models User on that environment's aliases.
 # Earlier form, still accepted: ailz-dev or ailz-env-dev both mean -Environment dev.
 #>
 param(
-    [string]$Config = "$PSScriptRoot/../config/landing-zone.yaml",
+    [string]$Config = '',
     [string]$Environment,
     [string]$ResultsDirectory = "$PSScriptRoot/../test-results",
     [switch]$NoReport,
@@ -28,13 +28,14 @@ param(
 )
 . "$PSScriptRoot/common.ps1"
 . "$PSScriptRoot/lib/Config.ps1"
+$Config = Resolve-LandingZoneConfigPath $Config   # a deployment name (deployments/<name>/) or a .yaml path
 . "$PSScriptRoot/lib/Layers.ps1"
 
 if (-not $Environment -and $DeploymentName) {
     # <workload>-<env> (earlier design) or <workload>-env-<env> (current deployment name) -> <env>
     $Environment = ($DeploymentName -replace '^[^-]+-', '') -replace '^env-', ''
     Write-Host "    ..  -DeploymentName $DeploymentName means -Environment $Environment. Next time you can run:" -ForegroundColor Yellow
-    Write-Host "        ./scripts/Invoke-SmokeTest.ps1 -Config config/landing-zone.yaml -Environment $Environment" -ForegroundColor Yellow
+    Write-Host "        ./scripts/Invoke-SmokeTest.ps1 -Config $(Get-DeploymentLabel $Config) -Environment $Environment" -ForegroundColor Yellow
 }
 if (-not $Environment) { throw 'Name the environment to test, for example: ./scripts/Invoke-SmokeTest.ps1 -Environment dev' }
 

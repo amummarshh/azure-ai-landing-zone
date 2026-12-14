@@ -13,11 +13,11 @@ more message goes through it, to check the path browser -> web chat -> hosted ag
 Results: Documents\ailz-agent-results\hosted-agent-<time>\results.md and results.json.
 
 .EXAMPLE
-./scripts/agents/Test-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod
-./scripts/agents/Test-HostedAgent.ps1 -Config config/landing-zone.yaml -Environment prod -Repeat 5   # more traffic
+./scripts/agents/Test-HostedAgent.ps1 -Config contoso -Environment prod
+./scripts/agents/Test-HostedAgent.ps1 -Config contoso -Environment prod -Repeat 5   # more traffic
 #>
 param(
-    [string]$Config = "$PSScriptRoot/../../config/landing-zone.yaml",
+    [string]$Config = '',
     [string]$Environment,
     [string]$Name = 'ailz-hosted-agent',
     [ValidateRange(1, 50)][int]$Repeat = 1,
@@ -25,6 +25,7 @@ param(
 )
 . "$PSScriptRoot/../common.ps1"
 . "$PSScriptRoot/../lib/Config.ps1"
+$Config = Resolve-LandingZoneConfigPath $Config   # a deployment name (deployments/<name>/) or a .yaml path
 . "$PSScriptRoot/lib/AgentCommon.ps1"
 
 $ctx = Get-AgentContext $Config $Environment

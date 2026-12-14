@@ -14,11 +14,11 @@ Every call goes browser-path -> agent -> AI Gateway -> Foundry model, so it show
 Results: Documents\ailz-agent-results\container-app-agent-<time>\results.md and results.json.
 
 .EXAMPLE
-./scripts/agents/Test-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod
-./scripts/agents/Test-ContainerAppAgent.ps1 -Config config/landing-zone.yaml -Environment prod -Repeat 5   # more traffic
+./scripts/agents/Test-ContainerAppAgent.ps1 -Config contoso -Environment prod
+./scripts/agents/Test-ContainerAppAgent.ps1 -Config contoso -Environment prod -Repeat 5   # more traffic
 #>
 param(
-    [string]$Config = "$PSScriptRoot/../../config/landing-zone.yaml",
+    [string]$Config = '',
     [string]$Environment,
     [string]$Name = 'ailz-chat-agent',
     [ValidateRange(1, 50)][int]$Repeat = 1,
@@ -26,6 +26,7 @@ param(
 )
 . "$PSScriptRoot/../common.ps1"
 . "$PSScriptRoot/../lib/Config.ps1"
+$Config = Resolve-LandingZoneConfigPath $Config   # a deployment name (deployments/<name>/) or a .yaml path
 . "$PSScriptRoot/lib/AgentCommon.ps1"
 
 $ctx = Get-AgentContext $Config $Environment

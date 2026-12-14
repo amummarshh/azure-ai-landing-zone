@@ -5,10 +5,10 @@ Proves the private side of the landing zone from inside the network. Run it on t
 calls that bypass the gateway, and that egress goes through the firewall allow list.
 
 .EXAMPLE
-./tests/private/Test-PrivateNetwork.ps1 -Config config/landing-zone.yaml -Environment prod
+./tests/private/Test-PrivateNetwork.ps1 -Config contoso -Environment prod
 #>
 param(
-    [string]$Config = "$PSScriptRoot/../../config/landing-zone.yaml",
+    [string]$Config = '',
     [string]$Environment,
     [string]$DeploymentName,   # instead of -Config/-Environment: the environment's deployment, for example ailz-env-prod
     [string]$SubscriptionId,
@@ -21,6 +21,7 @@ param(
 # -DeploymentName and -SubscriptionId override them.
 $plan = $null
 if (-not $DeploymentName) {
+    $Config = Resolve-LandingZoneConfigPath $Config   # a deployment name (deployments/<name>/) or a .yaml path
     $plan = Get-LandingZonePlan -Path $Config
     $e = if ($Environment) { $plan.environments | Where-Object { $_.name -eq $Environment } | Select-Object -First 1 } else { $plan.environments | Select-Object -First 1 }
     if (-not $e) { throw "Environment '$Environment' is not enabled in $Config." }
