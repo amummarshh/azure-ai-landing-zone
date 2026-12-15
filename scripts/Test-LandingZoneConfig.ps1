@@ -559,4 +559,10 @@ foreach ($e in $plan.environments) {
 Write-Host ''
 if ($warnings.Count) { Write-Host "$($warnings.Count) warning(s) to review." -ForegroundColor Yellow }
 if ($errors.Count) { Write-Host "Pre-check FAILED: $($errors.Count) error(s) to fix before deploying." -ForegroundColor Red; exit 1 }
+# Only a full pre-check counts for the deploy: with Azure checks and the AI Search capacity test.
+if (-not $SkipCapacityTest) {
+    $record = Get-PrecheckRecordPath $Config
+    New-Item -ItemType Directory -Force -Path (Split-Path $record) | Out-Null
+    @{ time = (Get-Date).ToString('o'); fingerprint = (Get-ConfigFingerprint $Config) } | ConvertTo-Json | Set-Content $record
+}
 Write-Host "Pre-check PASSED. Next: ./scripts/Deploy-LandingZone.ps1 -Config $(Get-DeploymentLabel $Config) -WhatIf" -ForegroundColor Green

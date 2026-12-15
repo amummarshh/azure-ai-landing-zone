@@ -32,6 +32,34 @@ $Config = Resolve-LandingZoneConfigPath $Config   # a deployment name (deploymen
 . "$PSScriptRoot/lib/Layers.ps1"
 
 $root = Resolve-Path "$PSScriptRoot/.."
+
+# ---- Checks before anything is deployed -----------------------------------------------------------------------
+# Skipping the pre-check must not lead to a failed or harmful deploy, so the deploy checks first, before it reads the
+# configuration (the full pre-check can save a new region for AI Search or Cosmos DB into the file):
+#   - a deploy that creates or changes environments, without a passing full pre-check of these exact files in the
+#     last 24 hours: runs the full pre-check (capacity tests, quota, roles, names), and asks the same questions;
+#   - otherwise (-WhatIf, other layers only, or a recent pre-check): the quick checks of the file, a few seconds.
+# Both include the check that no other deployment uses this workload name in the same subscription.
+$label = Get-DeploymentLabel $Config
+$runsEnvironments = $Layer -contains 'all' -or $Layer -contains 'environments'
+if (-not $WhatIf -and $runsEnvironments -and -not (Test-RecentPrecheck $Config)) {
+    Write-Step "Pre-check of $label (no passing pre-check of these files in the last 24 hours)"
+    $interactive = [Environment]::UserInteractive -and -not [Console]::IsInputRedirected -and -not $env:TF_BUILD
+    & "$PSScriptRoot/Test-LandingZoneConfig.ps1" -Config $Config -NonInteractive:(-not $interactive)
+    if ($LASTEXITCODE -ne 0) { throw "The pre-check failed, so nothing was deployed. Fix what it reports, then run the deploy again (or ./scripts/Test-LandingZoneConfig.ps1 -Config $label first)." }
+} else {
+    $quick = & "$PSScriptRoot/Test-LandingZoneConfig.ps1" -Config $Config -SkipAzureChecks -NonInteractive *>&1
+    if ($LASTEXITCODE -ne 0) {
+        $quick | Where-Object { "$_" -match '^\s*(XX|!!)\s' } | ForEach-Object { Write-Host "$_" -ForegroundColor $(if ("$_" -match '^\s*XX') { 'Red' } else { 'Yellow' }) }
+        throw "The quick checks failed, so nothing was deployed. Fix the lines above, run ./scripts/Test-LandingZoneConfig.ps1 -Config $label (the full pre-check), then deploy again."
+    }
+    $why = if ($WhatIf) { 'preview' } elseif (-not $runsEnvironments) { 'no environment in this run' } else { 'full pre-check passed in the last 24 hours, files unchanged' }
+    Write-Ok "Quick checks passed ($why)"
+}
+# A deploy that fails because AI Search has no capacity forgets this deployment's pre-check record (lib/Layers.ps1),
+# so the next deploy runs the full pre-check again.
+$script:PrecheckRecordPath = Get-PrecheckRecordPath $Config
+
 $plan = Get-LandingZonePlan -Path $Config
 $missingVars = @(Get-MissingEnvVars)
 if ($missingVars.Count) {

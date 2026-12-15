@@ -78,7 +78,7 @@ ${out.join('\n')}
   k.box(600, 130, 460, 50, 'decision', 'How do you write the configuration?');
   k.line([[600, 180], [600, 198], [200, 198], [200, 214]]); k.line([[600, 180], [600, 214]]); k.line([[600, 198], [1000, 198], [1000, 214]]);
   k.box(200, 214, 350, 78, 'option', 'wizard', ['New-LandingZoneConfig.ps1 -Name <name>', 'answers questions, writes the file']);
-  k.box(600, 214, 350, 78, 'option', 'full template', ['-FromTemplate example', 'every setting, commented, + env file']);
+  k.box(600, 214, 350, 78, 'option', 'full template', ['-FromTemplate full', 'every setting, commented, + env file']);
   k.box(1000, 214, 350, 78, 'option', 'example (-FromTemplate)', ['existing-hub · existing-spoke', 'dedicated-gateway · per-environment']);
   k.line([[200, 292], [200, 308], [1000, 308], [1000, 292]], { arrow: false }); k.line([[600, 292], [600, 322]]);
   k.box(600, 322, 560, 48, 'file', 'deployments/<name>/landing-zone.yaml', ['one folder per landing zone · git-ignored · never overwritten']);

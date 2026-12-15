@@ -65,56 +65,81 @@ needed. Review it before deploying.
 
 **Demo:** [Configure with the wizard](videos.md#demo-1-configure-with-the-wizard-about-6-minutes) (recording script; link to the recorded video to be added)
 
-## Option B: start from the template or an example
+## Option B: start from a template
 
-`-FromTemplate` creates the deployment folder with a copy of a starting file **and** an env file for your IDs:
+Use this when you'd rather edit a file than answer questions. Four steps.
 
-- **The full template**, every setting with a comment:
+**Step 1: pick the template** closest to your scenario. Each is a ready-made configuration file in `config/`:
 
-  **Command** (`<name>` is your deployment's name):
+| Template name (`-FromTemplate`) | File it copies | Start from it when |
+|---|---|---|
+| `full` | `config/landing-zone.example.yaml` | You want to see every setting, each with a comment |
+| `existing-hub` | `config/examples/existing-hub.yaml` | You already have a hub; shared gateway in a new subnet of your hub; dev and prod in new spokes |
+| `existing-spoke` | `config/examples/existing-spoke.yaml` | You have a hub **and** an existing VNet the environment must live in (we add only the subnets you ask for) |
+| `dedicated-gateway` | `config/examples/dedicated-gateway.yaml` | New hub; the gateway owned separately, in its own VNet and subscription |
+| `per-environment-gateway` | `config/examples/per-environment-gateway.yaml` | New hub; a separate gateway in each environment's spoke |
 
-  ```powershell
-  ./scripts/New-LandingZoneConfig.ps1 -Name <name> -FromTemplate example
-  ```
+**Step 2: create your deployment folder from it.** The command makes your own copy of the template:
 
-  Example, for the deployment `contoso`:
+- it creates the folder `deployments/<name>/`;
+- it copies the template there as `landing-zone.yaml`;
+- it copies `config/landing-zone.env.example` there as `landing-zone.env`, for your IDs.
 
-  ```powershell
-  ./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate example
-  ```
+The templates in `config/` stay unchanged: never edit them, edit your copy.
 
-- **An example** close to your scenario, with fewer lines:
+**Command** (`<name>` is your deployment's name, `<template>` a template name from the table):
 
-  | `-FromTemplate` | Start from it when |
-  |---|---|
-  | `existing-hub` | You already have a hub; shared gateway in a new subnet of your hub; dev and prod in new spokes |
-  | `existing-spoke` | You have a hub **and** an existing VNet the environment must live in (we add only the subnets you ask for) |
-  | `dedicated-gateway` | New hub; the gateway owned separately, in its own VNet and subscription |
-  | `per-environment-gateway` | New hub; a separate gateway in each environment's spoke |
+```powershell
+./scripts/New-LandingZoneConfig.ps1 -Name <name> -FromTemplate <template>
+```
 
-  **Command** (`<name>` is your deployment's name):
+Example, for the deployment `contoso`, from the `full` template:
 
-  ```powershell
-  ./scripts/New-LandingZoneConfig.ps1 -Name <name> -FromTemplate existing-hub
-  ```
-
-  Example, for the deployment `contoso`:
-
-  ```powershell
-  ./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate existing-hub
-  ```
+```powershell
+./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate full
+```
 
 Expected output:
 
 ```
-    OK  Created deployments/contoso/ from the existing-hub template:
-    landing-zone.yaml   your landing zone: edit the values (every setting is explained in config/landing-zone.example.yaml)
-    landing-zone.env    your IDs and emails, read by the ${env:...} values in landing-zone.yaml
-Next: fill in both files, then ./scripts/Initialize-Prerequisites.ps1 -Config contoso
+    OK  Created deployments/contoso/ with your own copies of the full template:
+    deployments/contoso/landing-zone.yaml   copied from config/landing-zone.example.yaml (the template itself is unchanged)
+    deployments/contoso/landing-zone.env    copied from config/landing-zone.env.example
+Next:
+    1. Edit your configuration (every setting is explained in config/landing-zone.example.yaml):  code deployments/contoso/landing-zone.yaml
+    2. Fill in your IDs and emails between the quotes:  code deployments/contoso/landing-zone.env
+    3. Prepare Azure:  ./scripts/Initialize-Prerequisites.ps1 -Config contoso
 ```
 
-Then fill in `deployments/contoso/landing-zone.env` ([the values](01-prerequisites.md#step-2-your-environment-values-landing-zoneenv))
-and edit `deployments/contoso/landing-zone.yaml`, replacing the values with yours (see [Section by section](#section-by-section)).
+**Step 3: edit your copy.** Replace the values with yours (see [Section by section](#section-by-section)).
+
+**Command:**
+
+```powershell
+code deployments/<name>/landing-zone.yaml
+```
+
+Example, for the deployment `contoso`:
+
+```powershell
+code deployments/contoso/landing-zone.yaml
+```
+
+**Step 4: fill in your IDs and emails**, between the quotes ([the values](01-prerequisites.md#step-2-your-environment-values-landing-zoneenv)).
+
+**Command:**
+
+```powershell
+code deployments/<name>/landing-zone.env
+```
+
+Example, for the deployment `contoso`:
+
+```powershell
+code deployments/contoso/landing-zone.env
+```
+
+Then continue with [Prepare Azure and pre-check](03-precheck.md).
 
 | From the template | From an example |
 |---|---|

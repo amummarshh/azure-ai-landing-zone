@@ -29,7 +29,7 @@
 <text x="200" y="281" text-anchor="middle" class="s">answers questions, writes the file</text>
 <rect x="425" y="214" width="350" height="78" rx="12" fill="#ffffff" stroke="#8c95dc" stroke-width="2"/>
 <text x="600" y="239" text-anchor="middle" class="t">full template</text>
-<text x="600" y="261" text-anchor="middle" class="s">-FromTemplate example</text>
+<text x="600" y="261" text-anchor="middle" class="s">-FromTemplate full</text>
 <text x="600" y="281" text-anchor="middle" class="s">every setting, commented, + env file</text>
 <rect x="825" y="214" width="350" height="78" rx="12" fill="#ffffff" stroke="#8c95dc" stroke-width="2"/>
 <text x="1000" y="239" text-anchor="middle" class="t">example (-FromTemplate)</text>

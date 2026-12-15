@@ -254,13 +254,13 @@ const STEPS = [
    intro: () => `Each landing zone gets its own folder, <code>deployments/${NAME}/</code>: never overwritten, ignored by Git, and needed to update or delete it later. Every script then takes <code>-Config ${NAME}</code>.` + (exampleFor() ? ` For your choices, the closest example is <code>${exampleFor()}</code>.` : ''),
    options: [
      { v: 'wizard', label: 'The wizard', when: 'Answer questions section by section; defaults in brackets.', meta: ['<b>Run</b> New-LandingZoneConfig.ps1 -Name ' + NAME] },
-     { v: 'template', label: 'The full template', when: 'See every setting with a comment and decide each one.', meta: ['<b>Run</b> New-LandingZoneConfig.ps1 -FromTemplate example'] },
+     { v: 'template', label: 'The full template', when: 'See every setting with a comment and decide each one.', meta: ['<b>Run</b> New-LandingZoneConfig.ps1 -FromTemplate full'] },
      { v: 'example', label: 'An example', when: 'Start from the scenario closest to yours, with fewer lines.', meta: [], metaFn: () => [exampleFor() ? `<b>Use</b> ${exampleFor()}` : '<b>Note</b> no example matches new hub + hub placement + new spokes; use the template'] } ],
    doc: ['02-configure.md', 'Configure'] },
 
  { id: 'write', stage: 'configure', kind: 'gate', title: 'Fill in the configuration',
    intro: 'Create the deployment folder, then confirm each value your choices need (from a template: IDs go in its landing-zone.env). The schema gives you autocomplete and red underlines in VS Code (YAML extension). Back the folder up once it is written.',
-   cmd: () => A.method === 'wizard' ? `./scripts/New-LandingZoneConfig.ps1 -Name ${NAME}` : A.method === 'example' && exampleFor() ? `./scripts/New-LandingZoneConfig.ps1 -Name ${NAME} -FromTemplate ${exampleFor().replace(/^config\/examples\//, '').replace(/\.yaml$/, '')}\ncode deployments/${NAME}/landing-zone.env\ncode ${CFG}` : `./scripts/New-LandingZoneConfig.ps1 -Name ${NAME} -FromTemplate example\ncode deployments/${NAME}/landing-zone.env\ncode ${CFG}`,
+   cmd: () => A.method === 'wizard' ? `./scripts/New-LandingZoneConfig.ps1 -Name ${NAME}` : A.method === 'example' && exampleFor() ? `./scripts/New-LandingZoneConfig.ps1 -Name ${NAME} -FromTemplate ${exampleFor().replace(/^config\/examples\//, '').replace(/\.yaml$/, '')}\ncode deployments/${NAME}/landing-zone.env\ncode ${CFG}` : `./scripts/New-LandingZoneConfig.ps1 -Name ${NAME} -FromTemplate full\ncode deployments/${NAME}/landing-zone.env\ncode ${CFG}`,
    checks: () => requiredValues(), doc: ['02-configure.md', 'Configure: section by section'] },
 
  { id: 'prereq', stage: 'precheck', kind: 'action', title: 'Prepare Azure: run the prerequisites script',

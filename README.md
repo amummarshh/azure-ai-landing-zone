@@ -85,7 +85,10 @@ folder, `deployments/<name>/`, which is never overwritten and which Git ignores
 the folder; Azure resource names come from the **workload name** you set in the file
 ([two names](docs/02-configure.md#2-configure)).
 
-With the wizard (it asks the questions and writes your answers, IDs included):
+Choose **one** of the two ways:
+
+**Option A, the wizard:** it asks the questions and writes your answers, IDs included, into
+`deployments/<name>/landing-zone.yaml`. Then skip step 4.
 
 **Command** (`<name>` is your deployment's name):
 
@@ -99,24 +102,56 @@ Example, for the deployment `contoso`:
 ./scripts/New-LandingZoneConfig.ps1 -Name contoso
 ```
 
-Or from the commented template (then do step 4):
+Ends with `Configuration written to ...\deployments\contoso\landing-zone.yaml`.
 
-**Command** (`<name>` is your deployment's name):
+**Option B, a template:** you edit a file yourself.
 
-```powershell
-./scripts/New-LandingZoneConfig.ps1 -Name <name> -FromTemplate example
-```
+1. Pick the template closest to your scenario:
 
-Example, for the deployment `contoso`:
+   | Template name (`-FromTemplate`) | File it copies | Use it when |
+   |---|---|---|
+   | `full` | `config/landing-zone.example.yaml` | You want every setting, each with a comment |
+   | `existing-hub` | `config/examples/existing-hub.yaml` | You already have a hub |
+   | `existing-spoke` | `config/examples/existing-spoke.yaml` | You have a hub and an existing VNet for the environment |
+   | `dedicated-gateway` | `config/examples/dedicated-gateway.yaml` | New hub; the AI Gateway in its own VNet and subscription |
+   | `per-environment-gateway` | `config/examples/per-environment-gateway.yaml` | New hub; one AI Gateway per environment |
 
-```powershell
-./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate example
-```
+2. Create your deployment folder from it. The command copies the template into `deployments/<name>/` as
+   `landing-zone.yaml`, your own copy, plus an empty `landing-zone.env` for your IDs. The template itself stays
+   unchanged.
 
-Ends with `Configuration written to ...` (wizard) or `Created deployments/contoso/ ...` (template).
+   **Command** (`<name>` is your deployment's name, `<template>` a template name from the table):
+
+   ```powershell
+   ./scripts/New-LandingZoneConfig.ps1 -Name <name> -FromTemplate <template>
+   ```
+
+   Example, for the deployment `contoso`, from the `full` template:
+
+   ```powershell
+   ./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate full
+   ```
+
+   Ends with `Created deployments/contoso/ with your own copies of the full template`.
+
+3. Edit your copy and replace the values with yours ([section by section](docs/02-configure.md#section-by-section)).
+
+   **Command:**
+
+   ```powershell
+   code deployments/<name>/landing-zone.yaml
+   ```
+
+   Example, for the deployment `contoso`:
+
+   ```powershell
+   code deployments/contoso/landing-zone.yaml
+   ```
+
+4. Then do step 4.
 
 **4. Fill in your environment values (template only)** ([details](docs/runbook.md#step-4-fill-in-your-environment-values-template-only)).
-Skip this step if you used the wizard.
+Only for option B: skip this step if you used the wizard.
 
 **Command** (`<name>` is your deployment's name):
 
@@ -179,7 +214,8 @@ Example, for the deployment `contoso`:
 ./scripts/Test-LandingZoneConfig.ps1 -Config contoso
 ```
 
-Must end with `Pre-check PASSED`. When something has no capacity (for example AI Search in a busy region), it offers
+Must end with `Pre-check PASSED`. If you skip this step, the deploy (step 8) runs it for you
+([checks the deploy runs first](docs/04-deploy.md#checks-the-deploy-runs-first)). When something has no capacity (for example AI Search in a busy region), it offers
 an alternative and asks `Use it? ... [y] yes / [n] no`: answer `y` to save it in your file. Fix any `XX` line and run
 it again.
 

@@ -164,6 +164,30 @@ function Resolve-LandingZoneConfigPath([string]$Config) {
     throw "No configuration found. $list"
 }
 function Get-EnvFilePath([string]$ConfigPath) { return Join-Path (Split-Path $ConfigPath) 'landing-zone.env' }
+function Get-GeneratedDir([string]$ConfigPath) {
+    # A deployment folder keeps its own .generated/; the older layout (config/landing-zone.yaml) uses the repository's.
+    $cfgDir = Split-Path $ConfigPath
+    if ($cfgDir -eq (Join-Path (Get-RepoRoot) 'config')) { return Join-Path (Get-RepoRoot) '.generated' }
+    return Join-Path $cfgDir '.generated'
+}
+function Get-ConfigFingerprint([string]$ConfigPath) {
+    # SHA-256 of the configuration and its env file: any edit to either changes it.
+    $bytes = [IO.File]::ReadAllBytes($ConfigPath)
+    $envFile = Get-EnvFilePath $ConfigPath
+    if (Test-Path $envFile) { $bytes += [IO.File]::ReadAllBytes($envFile) }
+    return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([byte[]]$bytes))
+}
+# The full pre-check leaves this record when it passes; the deploy skips its own full pre-check only while the record
+# is recent and the files are unchanged.
+$script:PrecheckValidHours = 24
+function Get-PrecheckRecordPath([string]$ConfigPath) { return Join-Path (Get-GeneratedDir $ConfigPath) 'precheck-passed.json' }
+function Test-RecentPrecheck([string]$ConfigPath) {
+    $p = Get-PrecheckRecordPath $ConfigPath
+    if (-not (Test-Path $p)) { return $false }
+    try { $r = Get-Content $p -Raw | ConvertFrom-Json -AsHashtable } catch { return $false }
+    if (-not $r.ContainsKey('fingerprint') -or -not $r.ContainsKey('time')) { return $false }
+    return $r.fingerprint -eq (Get-ConfigFingerprint $ConfigPath) -and ((Get-Date) - [datetime]$r.time).TotalHours -lt $script:PrecheckValidHours
+}
 function Get-DeploymentLabel([string]$ConfigPath) {
     # deployments/<name>/landing-zone.yaml -> <name>; any other file -> its path.
     $dir = Split-Path $ConfigPath

@@ -96,9 +96,7 @@ function Invoke-Layer {
         throw "Layer ${Name}: no subscription ID. Set it in $($Plan.source) (or its `${env:...} value in $(Get-EnvFilePath $Plan.source)) and run scripts/Test-LandingZoneConfig.ps1."
     }
     $deployment = Get-DeploymentNameFor $Plan $Name
-    # A deployment folder keeps its own .generated/; the older layout (config/landing-zone.yaml) uses the repository's.
-    $cfgDir = Split-Path $Plan.source
-    $genDir = if ($cfgDir -eq (Join-Path (Get-RepoRoot) 'config')) { Join-Path (Get-RepoRoot) '.generated' } else { Join-Path $cfgDir '.generated' }
+    $genDir = Get-GeneratedDir $Plan.source
     New-Item -ItemType Directory -Force -Path $genDir | Out-Null
     $paramFile = Join-Path (Resolve-Path $genDir) "$Name.parameters.json"
     $doc = [ordered]@{
@@ -246,6 +244,9 @@ function Show-DeploymentFailures([string]$Deployment, [string]$SubscriptionId) {
         if ($h.ContainsKey('clearSearchCapacity') -and $h.clearSearchCapacity) {
             $probeCache = Join-Path $PSScriptRoot '../../.generated/capacity-tests.json'
             if (Test-Path $probeCache) { Remove-Item $probeCache -Force -ErrorAction SilentlyContinue; Write-Host '        The remembered AI Search capacity results were cleared: the next pre-check tests again.' -ForegroundColor Yellow }
+            # And this deployment's pre-check record (set by Deploy-LandingZone.ps1): the next deploy runs the full pre-check.
+            $rec = Get-Variable -Name PrecheckRecordPath -Scope Script -ValueOnly -ErrorAction SilentlyContinue
+            if ($rec -and (Test-Path $rec)) { Remove-Item $rec -Force -ErrorAction SilentlyContinue }
         }
     }
     return $failures

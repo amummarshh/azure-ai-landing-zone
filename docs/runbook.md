@@ -32,7 +32,7 @@ Every script prints its progress the same way:
 | **0. Get the code** | GitHub repository, `git clone` | The templates, scripts, configuration templates and docs | Once per machine; `git pull` for updates | Your machine (and the jumpbox for the private tests) | The `azure-ai-landing-zone` folder |
 | **1. Prerequisites** | `config/landing-zone.env.example` → `deployments/<name>/landing-zone.env` | Holds the tenant ID, subscription IDs, your object ID, alert email and (optional) jumpbox password outside Git. Every script loads it automatically | Once, before configuring | Your machine | `deployments/<name>/landing-zone.env` (ignored by Git) |
 | **2. Configure** | `scripts/New-LandingZoneConfig.ps1 -Name <name>` (wizard) | Creates the deployment folder `deployments/<name>/` (never overwrites one), asks about hub, AI Gateway placement, monitoring and each environment, and writes the configuration | Once per landing zone | Your machine | `deployments/<name>/landing-zone.yaml` |
-| | `New-LandingZoneConfig.ps1 -Name <name> -FromTemplate example` (`config/landing-zone.example.yaml`) | Full template: every setting, commented, plus an env file for your IDs | Instead of the wizard | Your machine | `deployments/<name>/landing-zone.yaml` and `landing-zone.env` |
+| | `New-LandingZoneConfig.ps1 -Name <name> -FromTemplate full` (`config/landing-zone.example.yaml`) | Full template: every setting, commented, plus an env file for your IDs | Instead of the wizard | Your machine | `deployments/<name>/landing-zone.yaml` and `landing-zone.env` |
 | | `-FromTemplate existing-hub`, `existing-spoke`, `dedicated-gateway`, `per-environment-gateway` (`config/examples/*.yaml`) | Short starting points | Instead of the wizard, closest scenario | Your machine | `deployments/<name>/landing-zone.yaml` and `landing-zone.env` |
 | | `config/landing-zone.schema.json` | Autocomplete and validation of the YAML in VS Code | While editing | VS Code | — |
 | | `deployments/<name>/` | One folder per landing zone: its configuration, env file and `.generated/` parameters. Git-ignored, never overwritten; every script takes `-Config <name>`. Back it up ([why](02-configure.md#one-folder-per-deployment)) | Kept for the landing zone's lifetime | Your machine (and your backup) | — |
@@ -182,41 +182,62 @@ region, spoke (`new` or `existing`), models, limits, budget, access and features
 Next: ./scripts/Initialize-Prerequisites.ps1 -Config contoso
 ```
 
-**Option B, a template:** the full template, or the example closest to your scenario (here, an existing hub):
+**Option B, a template:** you edit a file yourself.
 
-**Command** (`<name>` is your deployment's name):
+1. Pick the template closest to your scenario:
 
-```powershell
-./scripts/New-LandingZoneConfig.ps1 -Name <name> -FromTemplate example
-```
+   | Template name (`-FromTemplate`) | File it copies | Use it when |
+   |---|---|---|
+   | `full` | `config/landing-zone.example.yaml` | You want every setting, each with a comment |
+   | `existing-hub` | `config/examples/existing-hub.yaml` | You already have a hub |
+   | `existing-spoke` | `config/examples/existing-spoke.yaml` | You have a hub and an existing VNet for the environment |
+   | `dedicated-gateway` | `config/examples/dedicated-gateway.yaml` | New hub; the AI Gateway in its own VNet and subscription |
+   | `per-environment-gateway` | `config/examples/per-environment-gateway.yaml` | New hub; one AI Gateway per environment |
 
-Example, for the deployment `contoso`:
+2. Create your deployment folder from it. The command copies the template into `deployments/<name>/` as
+   `landing-zone.yaml`, your own copy, plus an empty `landing-zone.env` for your IDs. The template itself stays
+   unchanged.
 
-```powershell
-./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate example
-```
+   **Command** (`<name>` is your deployment's name, `<template>` a template name from the table):
 
-**Command** (`<name>` is your deployment's name):
+   ```powershell
+   ./scripts/New-LandingZoneConfig.ps1 -Name <name> -FromTemplate <template>
+   ```
 
-```powershell
-./scripts/New-LandingZoneConfig.ps1 -Name <name> -FromTemplate existing-hub
-```
+   Example, for the deployment `contoso`, from the `full` template:
 
-Example, for the deployment `contoso`:
+   ```powershell
+   ./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate full
+   ```
 
-```powershell
-./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate existing-hub
-```
+   Expected output:
 
-```text
-    OK  Created deployments/contoso/ from the existing-hub template:
-    landing-zone.yaml   your landing zone: edit the values (every setting is explained in config/landing-zone.example.yaml)
-    landing-zone.env    your IDs and emails, read by the ${env:...} values in landing-zone.yaml
-Next: fill in both files, then ./scripts/Initialize-Prerequisites.ps1 -Config contoso
-```
+   ```text
+       OK  Created deployments/contoso/ with your own copies of the full template:
+       deployments/contoso/landing-zone.yaml   copied from config/landing-zone.example.yaml (the template itself is unchanged)
+       deployments/contoso/landing-zone.env    copied from config/landing-zone.env.example
+   Next:
+       1. Edit your configuration (every setting is explained in config/landing-zone.example.yaml):  code deployments/contoso/landing-zone.yaml
+       2. Fill in your IDs and emails between the quotes:  code deployments/contoso/landing-zone.env
+       3. Prepare Azure:  ./scripts/Initialize-Prerequisites.ps1 -Config contoso
+   ```
 
-Then edit `deployments/contoso/landing-zone.yaml` (see [Configure](02-configure.md), section by section) and do
-step 4.
+3. Edit your copy and replace the values with yours (see [Configure](02-configure.md#section-by-section), section by
+   section).
+
+   **Command:**
+
+   ```powershell
+   code deployments/<name>/landing-zone.yaml
+   ```
+
+   Example, for the deployment `contoso`:
+
+   ```powershell
+   code deployments/contoso/landing-zone.yaml
+   ```
+
+4. Then do step 4.
 
 **Back up the folder** once it's written, and after every change ([how](02-configure.md#back-up-your-deployment-folder)).
 
@@ -535,10 +556,16 @@ Example, for the deployment `contoso`:
 ./scripts/Deploy-LandingZone.ps1 -Config contoso
 ```
 
+The deploy first checks the configuration: the quick checks when the full pre-check (step 6) passed in the last 24
+hours with the same files, otherwise the full pre-check itself, with the same questions
+([checks the deploy runs first](04-deploy.md#checks-the-deploy-runs-first)). It stops, deploying nothing, if they fail.
+
 Expected output (about 1 hour 30 minutes; a `..  still deploying (N min, Running)` line appears every 5 minutes on
 long layers):
 
 ```text
+    OK  Quick checks passed (full pre-check passed in the last 24 hours, files unchanged)
+
 ==> Configuration deployments/contoso/landing-zone.yaml
     OK  Hub: new | AI Gateway: hub | Environments: dev, prod
     OK  Deploying as User engineer@contoso.com

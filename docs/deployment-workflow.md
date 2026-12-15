@@ -40,7 +40,7 @@ flowchart TD
   FEAT --> PRE[/Prerequisites: subscriptions, roles, quota, tools,<br/>git clone, az login, hub rules/]
   PRE --> HOW{"How to write the configuration?<br/>New-LandingZoneConfig.ps1 -Name #lt;name#gt;"}
   HOW -- wizard --> CFG["deployments/#lt;name#gt;/<br/>landing-zone.yaml · landing-zone.env<br/>one folder per landing zone, git-ignored"]
-  HOW -- "-FromTemplate example" --> CFG
+  HOW -- "-FromTemplate full" --> CFG
   HOW -- "-FromTemplate existing-hub …" --> CFG
   CFG --> INIT[Prepare Azure:<br/>Initialize-Prerequisites.ps1]
   INIT --> CHECK[Pre-check:<br/>Test-LandingZoneConfig.ps1]

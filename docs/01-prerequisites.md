@@ -44,13 +44,13 @@ email from **environment values**, written as `${env:NAME}`, in the folder's `la
 **Command** (`<name>` is your deployment's name):
 
 ```powershell
-./scripts/New-LandingZoneConfig.ps1 -Name <name> -FromTemplate example
+./scripts/New-LandingZoneConfig.ps1 -Name <name> -FromTemplate full
 ```
 
 Example, for the deployment `contoso`:
 
 ```powershell
-./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate example
+./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate full
 ```
 
 **Command** (`<name>` is your deployment's name):

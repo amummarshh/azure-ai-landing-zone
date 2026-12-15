@@ -50,6 +50,21 @@ How to read the preview:
 
 On a first deployment, the preview stops after the first layer that doesn't exist yet: the later layers need its
 outputs (for example the Log Analytics workspace ID), which only a real deployment creates.
+## Checks the deploy runs first
+
+Before anything is deployed, the deploy checks the configuration itself, so skipping the pre-check can't lead to a
+deploy that fails halfway or changes another landing zone:
+
+| When | What the deploy runs first |
+|---|---|
+| The run creates or changes environments, and **no full pre-check of these exact files passed in the last 24 hours** (never run, too old, or `landing-zone.yaml` or `landing-zone.env` edited since) | The **full pre-check**, with the same questions: when AI Search or Cosmos DB has no capacity, it offers another region and saves your answer, and the deploy then uses it |
+| A full pre-check passed in the last 24 hours and the files are unchanged, a `-WhatIf` preview, or a run of other layers only | The **quick checks**: the file, names, address ranges, and that no other deployment uses this workload name in the same subscription. A few seconds, nothing in Azure |
+| Either fails | The deploy stops, and nothing is deployed |
+
+A deploy that fails because AI Search has no capacity forgets the pre-check result, so the next deploy checks again.
+Running the pre-check yourself (step 6 of the runbook) is still the best order: you see and fix problems before you
+start a long deploy.
+
 ## What happens
 
 | # | Layer | Deployment name | Typical time | Creates |

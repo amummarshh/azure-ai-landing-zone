@@ -2,7 +2,13 @@
 .SYNOPSIS
 Stage 0, configure. Creates a deployment folder, deployments/<name>/, with the deployment's landing-zone.yaml:
   - the wizard (default) asks the questions that describe your environment and writes the file;
-  - -FromTemplate copies a commented template, plus an env file for your IDs, for you to edit.
+  - -FromTemplate copies one of the templates into the folder as its landing-zone.yaml, plus an env file for your IDs,
+    for you to edit. The templates in config/ are never changed:
+      full                     config/landing-zone.example.yaml, every setting with a comment
+      existing-hub             config/examples/existing-hub.yaml
+      existing-spoke           config/examples/existing-spoke.yaml
+      dedicated-gateway        config/examples/dedicated-gateway.yaml
+      per-environment-gateway  config/examples/per-environment-gateway.yaml
 Press Enter to accept the [default] shown. Every script then takes -Config <name>.
 
 Each landing zone gets its own folder, and an existing folder is never overwritten: you need a deployment's file to
@@ -10,11 +16,13 @@ update or delete that landing zone. deployments/ is git-ignored, so no Git comma
 
 .EXAMPLE
 ./scripts/New-LandingZoneConfig.ps1 -Name contoso
+./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate full
 ./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate dedicated-gateway
 #>
 param(
     [string]$Name,
-    [ValidateSet('example', 'dedicated-gateway', 'existing-hub', 'existing-spoke', 'per-environment-gateway')]
+    # 'example' is the earlier name of 'full', still accepted.
+    [ValidateSet('full', 'existing-hub', 'existing-spoke', 'dedicated-gateway', 'per-environment-gateway', 'example')]
     [string]$FromTemplate
 )
 . "$PSScriptRoot/common.ps1"
@@ -45,17 +53,22 @@ function Get-NewDeploymentFolder([string]$Wanted, [string]$Default) {
 
 if ($FromTemplate) {
     $dir = Get-NewDeploymentFolder $Name 'ailz'
-    $src = if ($FromTemplate -eq 'example') { Join-Path (Get-RepoRoot) 'config/landing-zone.example.yaml' } else { Join-Path (Get-RepoRoot) "config/examples/$FromTemplate.yaml" }
+    if ($FromTemplate -eq 'example') { $FromTemplate = 'full' }
+    $srcRel = if ($FromTemplate -eq 'full') { 'config/landing-zone.example.yaml' } else { "config/examples/$FromTemplate.yaml" }
+    $src = Join-Path (Get-RepoRoot) $srcRel
     New-Item -ItemType Directory -Path $dir | Out-Null
     $yaml = (Get-Content $src -Raw) -replace '(?m)^# yaml-language-server: \$schema=\S+', '# yaml-language-server: $$schema=../../config/landing-zone.schema.json'
     if ($yaml -notmatch 'yaml-language-server') { $yaml = "# yaml-language-server: `$schema=../../config/landing-zone.schema.json`n" + $yaml }
     Set-Content -Path (Join-Path $dir 'landing-zone.yaml') -Value $yaml -NoNewline -Encoding utf8NoBOM
     Copy-Item (Join-Path (Get-RepoRoot) 'config/landing-zone.env.example') (Join-Path $dir 'landing-zone.env')
     $n = Split-Path $dir -Leaf
-    Write-Ok "Created deployments/$n/ from the $FromTemplate template:"
-    Write-Host "    landing-zone.yaml   your landing zone: edit the values (every setting is explained in config/landing-zone.example.yaml)"
-    Write-Host "    landing-zone.env    your IDs and emails, read by the `${env:...} values in landing-zone.yaml"
-    Write-Host "Next: fill in both files, then ./scripts/Initialize-Prerequisites.ps1 -Config $n" -ForegroundColor Green
+    Write-Ok "Created deployments/$n/ with your own copies of the $FromTemplate template:"
+    Write-Host "    deployments/$n/landing-zone.yaml   copied from $srcRel (the template itself is unchanged)"
+    Write-Host "    deployments/$n/landing-zone.env    copied from config/landing-zone.env.example"
+    Write-Host 'Next:' -ForegroundColor Green
+    Write-Host "    1. Edit your configuration (every setting is explained in config/landing-zone.example.yaml):  code deployments/$n/landing-zone.yaml" -ForegroundColor Green
+    Write-Host "    2. Fill in your IDs and emails between the quotes:  code deployments/$n/landing-zone.env" -ForegroundColor Green
+    Write-Host "    3. Prepare Azure:  ./scripts/Initialize-Prerequisites.ps1 -Config $n" -ForegroundColor Green
     return
 }
 

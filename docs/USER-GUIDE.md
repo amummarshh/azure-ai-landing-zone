@@ -433,13 +433,13 @@ and fill in the file:
 **Command** (`<name>` is your deployment's name):
 
 ```powershell
-./scripts/New-LandingZoneConfig.ps1 -Name <name> -FromTemplate example
+./scripts/New-LandingZoneConfig.ps1 -Name <name> -FromTemplate full
 ```
 
 Example, for the deployment `contoso`:
 
 ```powershell
-./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate example
+./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate full
 ```
 
 | Value | What to enter | How to find it |
@@ -484,8 +484,9 @@ Full reference: [Prerequisites](01-prerequisites.md), [Prepare Azure](03-prechec
 
 Each landing zone you deploy is a **deployment**: its own folder, `deployments/<name>/` (here `contoso`), with its
 configuration `landing-zone.yaml`, its IDs `landing-zone.env` and the `.generated/` parameters of each deploy. Every
-script takes the deployment's name: `-Config contoso`. The **wizard** writes the configuration by asking questions;
-`-FromTemplate` starts from a commented template instead:
+script takes the deployment's name: `-Config contoso`. Create it in **one** of two ways.
+
+**Option A, the wizard:** it asks the questions and writes your answers, IDs included.
 
 **Command** (`<name>` is your deployment's name):
 
@@ -498,6 +499,30 @@ Example, for the deployment `contoso`:
 ```powershell
 ./scripts/New-LandingZoneConfig.ps1 -Name contoso
 ```
+
+**Option B, a template:** you edit a file yourself.
+
+1. Pick a template: `full` (`config/landing-zone.example.yaml`, every setting with a comment), or the closest
+   scenario: `existing-hub`, `existing-spoke`, `dedicated-gateway`, `per-environment-gateway` (`config/examples/`).
+2. Create your folder from it. The command copies the template into `deployments/<name>/` as `landing-zone.yaml`, your
+   own copy, plus an empty `landing-zone.env`. The template itself stays unchanged.
+
+   **Command** (`<name>` is your deployment's name, `<template>` a template name):
+
+   ```powershell
+   ./scripts/New-LandingZoneConfig.ps1 -Name <name> -FromTemplate <template>
+   ```
+
+   Example, for the deployment `contoso`, from the `full` template:
+
+   ```powershell
+   ./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate full
+   ```
+
+3. Edit your copy, `deployments/contoso/landing-zone.yaml`, and replace the values with yours.
+4. Fill in your IDs and emails in `deployments/contoso/landing-zone.env` ([chapter 7](#c7), step 3).
+
+Details: [Configure: Option B](02-configure.md#option-b-start-from-a-template).
 
 **Two names, for two different things:**
 
@@ -634,6 +659,11 @@ Full reference: [Pre-check](03-precheck.md).
 
 <a id="c10"></a>
 ### 10. Deploy
+
+**First, it checks.** If no full pre-check of these exact files passed in the last 24 hours (never run, too old, or
+a file edited since), the deploy runs the full pre-check itself, with the same questions: if AI Search has no
+capacity, it offers another region and then deploys there. Otherwise it runs the quick checks (a few seconds). Either
+way it stops, deploying nothing, if the checks fail. Details: [Checks the deploy runs first](04-deploy.md#checks-the-deploy-runs-first).
 
 The deployment runs in **six layers**, each a separate Azure deployment named `<workload>-<layer>`. Each layer uses
 what the layers before it created.
@@ -1394,7 +1424,7 @@ Every script takes `-Config contoso`.
 | Script | Options |
 |---|---|
 | `scripts/Initialize-Prerequisites.ps1` | `-Yes` (fix everything without asking), `-NonInteractive` (only report) |
-| `scripts/New-LandingZoneConfig.ps1` | `-Name <name>` (the deployment folder `deployments/<name>/`; asked if left out), `-FromTemplate <template>` (`example`, `existing-hub`, `existing-spoke`, `dedicated-gateway`, `per-environment-gateway`) |
+| `scripts/New-LandingZoneConfig.ps1` | `-Name <name>` (the deployment folder `deployments/<name>/`; asked if left out), `-FromTemplate <template>` (`full`, `existing-hub`, `existing-spoke`, `dedicated-gateway`, `per-environment-gateway`) |
 | `scripts/Test-LandingZoneConfig.ps1` | `-SkipAzureChecks`, `-SkipCapacityTest`, `-NonInteractive` |
 | `scripts/Deploy-LandingZone.ps1` | `-WhatIf`, `-Layer monitoring,connectivity,platform,environments,insights,postdeploy`, `-Environment <names>` |
 | `scripts/Invoke-SmokeTest.ps1` | `-Environment`, `-ChatAlias`, `-ResultsDirectory`, `-NoReport`, `-DeploymentName` |
@@ -1420,7 +1450,7 @@ Every script with its expected output: [Runbook](runbook.md).
 | Symptom | Cause | Fix |
 |---|---|---|
 | `SkuNotAvailable` for the jumpbox | No capacity for that VM size in the region | Run the pre-check: it offers another size |
-| `InsufficientResourcesAvailable` on `srch-*` | No AI Search capacity in the region (even if an earlier pre-check passed) | Run the pre-check again (it tests again), accept a nearby region, then deploy again |
+| `InsufficientResourcesAvailable` on `srch-*` | No AI Search capacity in the region (even if an earlier pre-check passed) | Deploy again: it runs the pre-check again (the failure cleared its result), offers a nearby region, then deploys. Or run the pre-check yourself first |
 | `ServiceUnavailable` or "high demand" on `cosmos-*` | Cosmos DB takes no new accounts in the region | Run the pre-check: it sets `data.cosmosLocation` |
 | `InsufficientQuota` on a model deployment | Not enough quota | Lower `capacity` or request quota. Environments in one subscription and region share it |
 | A Key Vault name is already in use | A deleted vault with purge protection holds the name | Use a new workload name; set `keyVaultPurgeProtection: false` |

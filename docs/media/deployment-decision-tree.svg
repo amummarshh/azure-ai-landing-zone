@@ -96,7 +96,7 @@
 <text x="190" y="1027" text-anchor="middle" class="s">-Name &lt;name&gt;: asks, writes the file</text>
 <rect x="365" y="970" width="270" height="70" rx="10" fill="#ffffff" stroke="#8c95dc" stroke-width="1.5"/>
 <text x="500" y="993" text-anchor="middle" class="t">full template</text>
-<text x="500" y="1011" text-anchor="middle" class="s">-FromTemplate example</text>
+<text x="500" y="1011" text-anchor="middle" class="s">-FromTemplate full</text>
 <text x="500" y="1027" text-anchor="middle" class="s">every setting, commented, + env file</text>
 <rect x="675" y="970" width="270" height="70" rx="10" fill="#ffffff" stroke="#8c95dc" stroke-width="1.5"/>
 <text x="810" y="993" text-anchor="middle" class="t">example (-FromTemplate)</text>

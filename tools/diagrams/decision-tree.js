@@ -65,7 +65,7 @@ line([[500, 800], [500, 880]]);
 box(500, 880, 380, 48, 'decision', 'How do you write the configuration?');
 line([[500, 928], [500, 950], [190, 950], [190, 970]]); line([[500, 928], [500, 970]]); line([[500, 950], [810, 950], [810, 970]]);
 box(190, 970, 270, 70, 'option', 'wizard', ['New-LandingZoneConfig.ps1', '-Name <name>: asks, writes the file']);
-box(500, 970, 270, 70, 'option', 'full template', ['-FromTemplate example', 'every setting, commented, + env file']);
+box(500, 970, 270, 70, 'option', 'full template', ['-FromTemplate full', 'every setting, commented, + env file']);
 box(810, 970, 270, 70, 'option', 'example (-FromTemplate)', ['existing-hub · existing-spoke', 'dedicated-gateway · per-environment']);
 line([[190, 1040], [190, 1058], [810, 1058], [810, 1040]], { arrow: false }); line([[500, 1040], [500, 1068]]);
 box(500, 1068, 560, 58, 'file', 'deployments/<name>/landing-zone.yaml', ['one folder per landing zone · git-ignored · never overwritten']);
