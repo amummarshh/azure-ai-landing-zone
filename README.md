@@ -294,6 +294,7 @@ The runbook continues with the tests from the jumpbox, agents, monitoring, day 2
 | 8 | [Delete](docs/08-delete.md) | Removing one environment or everything, safely |
 | 9 | [Demo](docs/09-demo.md) | A 40-minute customer demo with commands and expected results |
 | 10 | [Agents](docs/10-agents.md) | Optional: deploy, test and remove a Foundry hosted agent, a Container App agent with web chat, and a prompt agent lab, all through the AI Gateway |
+| 11 | [Deploy with Azure Pipelines](docs/11-azure-pipelines.md) | Optional: the whole flow as one pipeline run: fill in the run form, approve, get the reports |
 | | [Troubleshooting](docs/troubleshooting.md) | Every problem met in real deployments, and its fix |
 | | [Demos](docs/videos.md) | Configure (three ways) and deploy, as terminal animations, with narration scripts |
 
@@ -316,11 +317,11 @@ scripts/
   Initialize-Prerequisites.ps1 Test-LandingZoneConfig.ps1  Deploy-LandingZone.ps1
   Invoke-PostDeployment.ps1    Invoke-SmokeTest.ps1  New-SmokeTestReport.ps1  Remove-LandingZone.ps1
   lib/                         configuration loader and layer helpers
-  optional/                    Azure DevOps pipeline setup
+  optional/                    Azure DevOps setup (Initialize-AzureDevOps.ps1)
 tests/
   smoke/                       Pester smoke tests (with evidence capture)
   private/                     jumpbox tests: private network, prompt agent
-pipelines/                     optional Azure Pipelines definitions
+pipelines/                     optional Azure Pipelines: ailz-deploy, ailz-teardown, ailz-pull-request
 docs/                          one guide per stage
 ```
 

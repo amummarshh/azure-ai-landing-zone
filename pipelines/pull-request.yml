@@ -1,0 +1,34 @@
+# Checks every pull request to main (pipeline ailz-pull-request): every Bicep file builds and every PowerShell script
+# parses. Needs no Azure access. To preview a landing zone change on Azure, run ailz-deploy on the pull request's branch
+# with "Stop after the preview" ticked.
+
+trigger: none
+pr:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: ubuntu-latest
+
+jobs:
+  - job: check
+    displayName: Bicep build and script syntax
+    steps:
+      - checkout: self
+      - pwsh: |
+          $bad = @(Get-ChildItem -Recurse -Path infra, bootstrap -Filter *.bicep | Where-Object {
+            az bicep build --file $_.FullName --stdout --only-show-errors | Out-Null; $LASTEXITCODE -ne 0 })
+          $bad | ForEach-Object { Write-Host "##vso[task.logissue type=error]$($_.FullName) failed to build" }
+          if ($bad.Count) { throw "$($bad.Count) Bicep file(s) failed to build" }
+          Write-Host 'Every Bicep file builds.'
+        displayName: Bicep build
+      - pwsh: |
+          $bad = 0
+          Get-ChildItem -Recurse -Path scripts, tests -Filter *.ps1 | ForEach-Object {
+            $errs = $null; [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errs) | Out-Null
+            foreach ($e in $errs) { Write-Host "##vso[task.logissue type=error;sourcepath=$($_.FullName);linenumber=$($e.Extent.StartLineNumber)]$($e.Message)"; $bad++ }
+          }
+          if ($bad) { throw "$bad syntax error(s)" }
+          Write-Host 'Every script parses.'
+        displayName: PowerShell syntax

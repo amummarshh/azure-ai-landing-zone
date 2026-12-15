@@ -1,0 +1,29 @@
+# One landing zone script, signed in to Azure as the pipeline. The script's own result decides the step's: a throw or
+# exit 1 fails it (a non-zero code left by an earlier az call inside the script doesn't).
+parameters:
+  - name: serviceConnection
+    type: string
+  - name: displayName
+    type: string
+  - name: command
+    type: string
+  - name: condition
+    type: string
+    default: succeeded()
+
+steps:
+  - task: AzureCLI@2
+    displayName: ${{ parameters.displayName }}
+    condition: ${{ parameters.condition }}
+    inputs:
+      azureSubscription: ${{ parameters.serviceConnection }}
+      scriptType: pscore
+      scriptLocation: inlineScript
+      inlineScript: |
+        ${{ parameters.command }}
+        if (-not $?) { exit 1 }
+        exit 0
+    env:
+      # Secret variables reach scripts only when mapped. Unset ones arrive as the text $(NAME), which the scripts ignore.
+      AILZ_JUMPBOX_PASSWORD: $(AILZ_JUMPBOX_PASSWORD)
+      AILZ_RESULTS_DIR: $(Build.ArtifactStagingDirectory)/agents

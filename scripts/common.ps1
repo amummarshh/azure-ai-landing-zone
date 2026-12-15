@@ -2,6 +2,12 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+# Azure Pipelines leaves $(NAME) as literal text when a variable group lacks NAME (for example a secret mapped with
+# env: AILZ_JUMPBOX_PASSWORD: $(AILZ_JUMPBOX_PASSWORD)). Treat such values as not set.
+if ($env:TF_BUILD) {
+    Get-ChildItem env: | Where-Object { $_.Name -like 'AILZ_*' -and $_.Value -match '^\$\([A-Za-z0-9_.]+\)$' } | ForEach-Object { Remove-Item "env:$($_.Name)" }
+}
+
 function Invoke-AzCli {
     <#
     .SYNOPSIS

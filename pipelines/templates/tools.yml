@@ -1,0 +1,25 @@
+# First steps of every job: the code, the tools the scripts need (fresh agent every job), and, after the pre-check,
+# the pre-checked configuration (it may hold a region the pre-check chose, and the record that it passed).
+parameters:
+  - name: serviceConnection
+    type: string
+  - name: deployment
+    type: string
+  - name: usePrecheck
+    type: boolean
+    default: false
+
+steps:
+  - checkout: self
+  - ${{ if parameters.usePrecheck }}:
+      - task: DownloadPipelineArtifact@2
+        displayName: Use the pre-checked configuration
+        inputs:
+          buildType: current
+          artifactName: deployment
+          targetPath: $(Build.SourcesDirectory)/deployments/${{ parameters.deployment }}
+  - template: run.yml
+    parameters:
+      serviceConnection: ${{ parameters.serviceConnection }}
+      displayName: Tools (Bicep, aigateway extension, PowerShell modules)
+      command: ./scripts/Initialize-Prerequisites.ps1 -Config ${{ parameters.deployment }} -Yes -ToolsOnly

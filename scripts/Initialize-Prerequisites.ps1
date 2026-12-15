@@ -20,13 +20,17 @@ Fix every missing item without asking (signing in still needs you).
 .PARAMETER NonInteractive
 Don't ask and don't change anything: only report. Pipelines are always non-interactive.
 
+.PARAMETER ToolsOnly
+Check (and with -Yes install) only the tools and modules, then stop. Each pipeline job runs this first.
+
 .EXAMPLE
 ./scripts/Initialize-Prerequisites.ps1 -Config contoso
 #>
 param(
     [string]$Config = '',
     [switch]$Yes,
-    [switch]$NonInteractive
+    [switch]$NonInteractive,
+    [switch]$ToolsOnly
 )
 
 # Everything up to the PowerShell 7 check also runs in Windows PowerShell 5.1, so a customer who starts the script
@@ -113,6 +117,7 @@ function Show-Report {
     $fixed = @($script:Report | Where-Object { $_.Status -eq 'Fixed' }).Count
     if (-not $open.Count) {
         $note = ''; if ($fixed) { $note = " ($fixed fixed now)" }
+        if ($ToolsOnly) { Write-Host "All $($script:Report.Count) tools are ready$note." -ForegroundColor Green; exit 0 }
         Write-Host "All $($script:Report.Count) prerequisites are met$note. Next: ./scripts/Test-LandingZoneConfig.ps1 -Config $(if ($Config) { Get-DeploymentLabel $Config } else { '<name>' })" -ForegroundColor Green
         exit 0
     }
@@ -229,6 +234,7 @@ foreach ($m in @(@{ n = 'powershell-yaml'; v = '0.4.0'; why = 'reads the configu
         -Fix { Install-Module $mod.n -MinimumVersion $mod.v -Scope CurrentUser -Force -SkipPublisherCheck -AllowClobber -ErrorAction Stop } `
         -Verify { & $has $mod } | Out-Null
 }
+if ($ToolsOnly) { Show-Report }
 
 # ---- 5. Configuration ----------------------------------------------------------------------------------------------
 Write-Section 'Configuration'

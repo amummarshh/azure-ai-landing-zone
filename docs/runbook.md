@@ -55,10 +55,11 @@ Every script prints its progress the same way:
 | | `scripts/agents/Deploy-ContainerAppAgent.ps1`, `Test-ContainerAppAgent.ps1`, `Remove-ContainerAppAgent.ps1` | Container App agent with web chat (Microsoft Agent Framework, `agents/container-app-agent`) on the internal Container Apps environment, with its own agent, calling the gateway and Microsoft Learn with the workload identity; tests (standard prompts, Learn grounding, a two-turn conversation); removes it | When you want a self-hosted agent with a UI | Your machine (private calls relayed through the jumpbox) | Container app; `Documents\ailz-agent-results\` |
 | | `scripts/agents/Start-PromptAgentLab.ps1` | Prompt agent on the gateway model with a menu: quick test, content safety, conversation, chat, traffic burst; saves results, deletes its agent (`-KeepAgent` keeps it for the Foundry portal, `-RemoveAgent <name>` deletes a kept one later, `-Run 6` runs everything without the menu) | Any time, for testing or demos | Your machine (relayed through the jumpbox) | `Documents\ailz-agent-results\` |
 | **11. Delete** | `scripts/Remove-LandingZone.ps1` | Removes environments (`-Environment`) or everything (`-All`) in a safe order, purges Foundry accounts and Key Vaults, removes peerings, DNS links, aliases and subnets the landing zone added. Never deletes anything marked `existing`. `-WhatIf` previews | End of a test, or decommission | Your machine | Deleted resources |
-| **Optional: CI/CD** | `scripts/optional/Initialize-AzureDevOps.ps1` | Azure DevOps project, workload identity service connection, environments (prod with approval), variable group with the `AILZ_*` values, Managed DevOps Pool, pipeline | Once per pipeline environment, when you use Azure DevOps | Your machine | Azure DevOps setup |
-| | `pipelines/azure-pipelines.yml` + `pipelines/templates/*.yml` | Validate (Bicep build, what-if) → deploy dev → test dev → approval → deploy prod → test prod | On push to `main` / pull request | Azure DevOps | Pipeline runs, JUnit results |
-| | `pipelines/teardown.yml` | Manual removal of a non-prod environment | On demand | Azure DevOps | — |
-| | `bootstrap/devops-pool.bicep` | The Managed DevOps Pool in your network | Deployed by `Initialize-AzureDevOps.ps1` | Azure | Agent pool |
+| **Optional: CI/CD** | `scripts/optional/Initialize-AzureDevOps.ps1 -Config <name>` | Azure DevOps project, service connection `sc-ailz` (workload identity federation), environments with approvals, variable group `ailz-<name>` from the deployment's `landing-zone.env`, pipelines; optional Managed DevOps Pool | Once, and again for each new deployment or `.env` change | Your machine | Azure DevOps setup |
+| | `pipelines/azure-pipelines.yml` (`ailz-deploy`) + `pipelines/templates/*.yml` | Run form → validate → prerequisites → pre-check → preview → approval → shared layers → each environment (approval except dev): deploy, smoke tests, optional agents | Manual run | Azure DevOps | What-if, smoke reports, agent results, JUnit |
+| | `pipelines/teardown.yml` (`ailz-teardown`) | Deletes one environment or everything, after the typed workload name and an approval | Manual run | Azure DevOps | — |
+| | `pipelines/pull-request.yml` (`ailz-pull-request`) | Bicep build and PowerShell syntax of every pull request | Pull request to `main` | Azure DevOps | Check result |
+| | `bootstrap/devops-pool.bicep` | Optional Managed DevOps Pool in your network | Deployed by `Initialize-AzureDevOps.ps1 -PoolSubnetId` | Azure | Agent pool |
 | *Internal* | `scripts/lib/Config.ps1`, `scripts/lib/Layers.ps1`, `scripts/common.ps1` | Configuration loading and naming, layer parameters, shared helpers | Used by the scripts; not run directly | — | — |
 | *Internal* | `tools/recordings/*`, `tools/diagrams/*` | Generate the documentation animations and diagrams | Only to update the docs | — | `docs/media/*` |
 
@@ -1439,31 +1440,32 @@ workspace); for those only what the landing zone added is removed.
 
 ## Optional: Azure DevOps pipeline
 
-Only when you use Azure DevOps (paused for this landing zone). The pipeline runs the same scripts.
+Only when you deploy with Azure Pipelines. Full guide: [Deploy with Azure Pipelines](11-azure-pipelines.md).
+
+**Command** (`<name>` is your deployment's name):
 
 ```powershell
-./scripts/optional/Initialize-AzureDevOps.ps1 -OrganizationUrl https://dev.azure.com/<org> `
-  -GitHubRepository <owner>/azure-ai-landing-zone -LandingZoneSubscriptionId <id> -ConnectivitySubscriptionId <id> `
-  -PipelineClientId <app-id> -PoolSubnetId <subnet-id> -AlertEmail <email>
+./scripts/optional/Initialize-AzureDevOps.ps1 -Config <name> -OrganizationUrl https://dev.azure.com/<organization> -GitHubRepository <owner>/<repository> -PipelineClientId <app ID> -GitHubToken $gh
+```
+
+Example, for the deployment `contoso`:
+
+```powershell
+./scripts/optional/Initialize-AzureDevOps.ps1 -Config contoso -OrganizationUrl https://dev.azure.com/contoso -GitHubRepository contoso/azure-ai-landing-zone -PipelineClientId 00000000-0000-0000-0000-000000000000 -GitHubToken $gh
 ```
 
 Expected output (ends with):
 
 ```text
-==> Variable group ailz-dev
-    OK  Variable group id <n> (AILZ_JUMPBOX_PASSWORD is secret)
+==> Pipeline permissions
+    OK  ailz-deploy and ailz-teardown may use the service connection, the variable group ailz-contoso and the environments
 
-==> Managed DevOps Pool mdp-ailz
-    OK  Agent queue id <n>
-
-==> Pipeline
-    OK  Pipeline ailz-dev (id <n>)
-
-Azure DevOps is ready: https://dev.azure.com/<org>/ai-landing-zone
+Azure DevOps is ready: https://dev.azure.com/contoso/ai-landing-zone
 ```
 
 | Pipeline stage | Runs | Expected |
 |---|---|---|
-| Validate | Every pull request and push to `main` | Every Bicep file builds; what-if against dev |
-| Deploy dev, Test dev | Push to `main` | Layers `Succeeded`; smoke tests `Failed: 0`, results published |
-| Deploy prod, Test prod | Manual run with *Deploy to prod*, after approval | Same for prod |
+| Validate, Prerequisites, Pre-check | Every `ailz-deploy` run | `Configuration checks passed`, `All N prerequisites are met`, `Pre-check PASSED` |
+| Preview | Every run; with *Stop after the preview*, the run ends here | `What-if complete. Nothing was changed.` |
+| Shared layers | After approval (`ailz-shared`) | Layers `Succeeded` |
+| Each environment | In order; approval except `dev` | `Deployment complete.`; smoke tests `Failed: 0`; agent tests pass |

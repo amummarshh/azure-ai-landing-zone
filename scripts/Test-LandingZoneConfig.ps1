@@ -23,6 +23,10 @@ Nothing else is created or changed.
 .PARAMETER NonInteractive
 Don't ask: report the first alternative found as an error with the value to set (pipelines are always non-interactive).
 
+.PARAMETER AcceptAlternatives
+With -NonInteractive (pipelines): use the first alternative found instead of failing, and save it in the file. The
+pipeline keeps the changed file with the run; commit it to your repository, or the next run finds it again.
+
 .PARAMETER SkipCapacityTest
 Don't create the temporary AI Search service.
 
@@ -33,6 +37,7 @@ param(
     [string]$Config = '',
     [switch]$SkipAzureChecks,
     [switch]$NonInteractive,
+    [switch]$AcceptAlternatives,
     [switch]$SkipCapacityTest
 )
 . "$PSScriptRoot/common.ps1"
@@ -67,6 +72,12 @@ function Resolve-Alternative {
             continue
         }
         $saves = ($o.save | ForEach-Object { "$($_.keys -join '.') = $($_.value)" }) -join '; '
+        if (-not $interactive -and $AcceptAlternatives) {
+            try { foreach ($item in $o.save) { Write-Ok "Saved (-AcceptAlternatives): $(Set-ConfigValue -Path $Config -Keys $item.keys -Value $item.value)" } }
+            catch { Add-Error "${Label}: $($o.name) works, but it couldn't be saved: $($_.Exception.Message) Set $saves yourself and run the pre-check again."; return $null }
+            if ($env:TF_BUILD) { Write-Host "##vso[task.logissue type=warning]${Label}: $Problem. Used $($o.name) instead and set $saves. Commit this change to $Config." }
+            return $o
+        }
         if (-not $interactive) {
             Add-Error "${Label}: $Problem. $($o.name) works ($($r.detail)): set $saves in $Config, or run the pre-check in a terminal to confirm it."
             return $null

@@ -1,115 +1,200 @@
-# Optional. The landing zone deploys from your machine with the same scripts; see docs/04-deploy.md.
-# Azure AI Landing Zone: validate, deploy and test.
+# Azure AI Landing Zone: deploy one landing zone from deployments/<deployment>/landing-zone.yaml (pipeline ailz-deploy).
 #
-#   Pull request to main   Validate (lint, build, what-if against dev)
-#   Push to main           Validate -> Deploy dev -> Test dev -> [approval] Deploy prod -> Test prod
-#   Manual run             same as push; choose whether prod runs
+#   Validate -> Prerequisites -> Pre-check -> Preview -> [approval] Shared layers
+#            -> for each environment: [approval if set] Deploy -> Smoke tests, agents (optional)
 #
-# Every job runs on the Managed DevOps Pool (bootstrap/devops-pool.bicep), signs in to Azure with the workload identity
-# federation service connection, and reads its settings from the variable group of its stage (ailz-dev, ailz-prod):
-# the AILZ_* values that the deployment's landing-zone.yaml reads, as scripts/optional/Initialize-AzureDevOps.ps1
-# creates them. The network and everything else come from deployments/<deployment>/landing-zone.yaml, which must be
-# committed to your own (private) repository: deployments/ is git-ignored, so add it with
-#   git add -f deployments/<deployment>/landing-zone.yaml
-# (never its landing-zone.env: its values belong in the variable groups).
+# Manual runs only: Pipelines > ailz-deploy > Run pipeline shows the form below. To preview a branch before you merge
+# it, pick the branch in that form and tick "Stop after the preview".
+#
+# Set up once with scripts/optional/Initialize-AzureDevOps.ps1 (docs/11-azure-pipelines.md). It creates the service
+# connection, the environments with their approvals, and the variable group ailz-<deployment> with the values of
+# deployments/<deployment>/landing-zone.env. The landing-zone.yaml must be committed to your own private repository:
+# deployments/ is git-ignored, so add it with  git add -f deployments/<deployment>/landing-zone.yaml  (never the .env).
 
-trigger:
-  branches:
-    include:
-      - main
-  paths:
-    exclude:
-      - docs/*
-      - '*.md'
-
-pr:
-  branches:
-    include:
-      - main
+trigger: none
+pr: none
 
 parameters:
   - name: deployment
-    displayName: Deployment (folder in deployments/)
+    displayName: Deployment (its folder in deployments/)
     type: string
-    default: ailz
-  - name: deployProd
-    displayName: Deploy to prod after approval
+    default: contoso
+  - name: environments
+    displayName: Environments to deploy, in order (enabled in the landing-zone.yaml)
+    type: object
+    default:
+      - dev
+      - prod
+  - name: previewOnly
+    displayName: Stop after the preview (what-if); deploy nothing
     type: boolean
     default: false
-  - name: devServiceConnection
+  - name: capacityAlternatives
+    displayName: When a region has no capacity for AI Search, Cosmos DB, the jumpbox or a model
     type: string
-    default: sc-ailz-dev
-  - name: prodServiceConnection
+    default: Stop and report the alternative
+    values:
+      - Stop and report the alternative
+      - Use the alternative and continue
+  - name: smokeTests
+    displayName: Run the smoke tests after each environment
+    type: boolean
+    default: true
+  - name: hostedAgent
+    displayName: Deploy and test the Foundry hosted agent (needs features.containerRegistry)
+    type: boolean
+    default: false
+  - name: containerAppAgent
+    displayName: Deploy and test the Container App agent (needs features.containerRegistry and containerAppsEnvironment)
+    type: boolean
+    default: false
+  - name: serviceConnection
+    displayName: Azure service connection
     type: string
-    default: sc-ailz-prod
+    default: sc-ailz
   - name: agentPool
+    displayName: Agent pool (Azure Pipelines = Microsoft-hosted Ubuntu)
     type: string
-    default: mdp-ailz
+    default: Azure Pipelines
+
+variables:
+  - group: ailz-${{ parameters.deployment }}
+  # Azure CLI extensions survive between the steps of a job (each AzureCLI@2 step has its own CLI configuration folder).
+  - name: AZURE_EXTENSION_DIR
+    value: $(Pipeline.Workspace)/az-extensions
+  - name: AZURE_EXTENSION_USE_DYNAMIC_INSTALL
+    value: yes_without_prompt
+  - name: AZURE_EXTENSION_DYNAMIC_INSTALL_ALLOW_PREVIEW
+    value: 'true'
 
 pool:
-  name: ${{ parameters.agentPool }}
+  ${{ if eq(parameters.agentPool, 'Azure Pipelines') }}:
+    vmImage: ubuntu-latest
+  ${{ else }}:
+    name: ${{ parameters.agentPool }}
 
 stages:
   - stage: Validate
     displayName: Validate
-    variables:
-      - group: ailz-dev
     jobs:
-      - template: templates/validate.yml
-        parameters:
-          serviceConnection: ${{ parameters.devServiceConnection }}
-          environment: dev
-          config: deployments/${{ parameters.deployment }}/landing-zone.yaml
-
-  - stage: DeployDev
-    displayName: Deploy dev
-    dependsOn: Validate
-    condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
-    variables:
-      - group: ailz-dev
-    jobs:
-      - template: templates/deploy.yml
-        parameters:
-          serviceConnection: ${{ parameters.devServiceConnection }}
-          environment: dev
-          config: deployments/${{ parameters.deployment }}/landing-zone.yaml
-
-  - stage: TestDev
-    displayName: Test dev
-    dependsOn: DeployDev
-    condition: succeeded()
-    variables:
-      - group: ailz-dev
-    jobs:
-      - template: templates/smoke-test.yml
-        parameters:
-          serviceConnection: ${{ parameters.devServiceConnection }}
-          environment: dev
-          config: deployments/${{ parameters.deployment }}/landing-zone.yaml
-
-  - ${{ if eq(parameters.deployProd, true) }}:
-      - stage: DeployProd
-        displayName: Deploy prod
-        dependsOn: TestDev
-        condition: succeeded()
-        variables:
-          - group: ailz-prod
-        jobs:
-          - template: templates/deploy.yml
+      - job: validate
+        displayName: Bicep build and quick checks
+        steps:
+          - template: templates/tools.yml
             parameters:
-              serviceConnection: ${{ parameters.prodServiceConnection }}
-              environment: prod
-              config: deployments/${{ parameters.deployment }}/landing-zone.yaml
-
-      - stage: TestProd
-        displayName: Test prod
-        dependsOn: DeployProd
-        condition: succeeded()
-        variables:
-          - group: ailz-prod
-        jobs:
-          - template: templates/smoke-test.yml
+              serviceConnection: ${{ parameters.serviceConnection }}
+              deployment: ${{ parameters.deployment }}
+          - template: templates/run.yml
             parameters:
-              serviceConnection: ${{ parameters.prodServiceConnection }}
-              environment: prod
-              config: deployments/${{ parameters.deployment }}/landing-zone.yaml
+              serviceConnection: ${{ parameters.serviceConnection }}
+              displayName: Bicep build
+              command: "$bad = @(Get-ChildItem -Recurse -Path infra, bootstrap -Filter *.bicep | Where-Object { az bicep build --file $_.FullName --stdout --only-show-errors | Out-Null; $LASTEXITCODE -ne 0 }); $bad | ForEach-Object { Write-Host \"##vso[task.logissue type=error]$($_.FullName) failed to build\" }; if ($bad.Count) { throw \"$($bad.Count) Bicep file(s) failed to build\" }"
+          - template: templates/run.yml
+            parameters:
+              serviceConnection: ${{ parameters.serviceConnection }}
+              displayName: Quick checks of the configuration
+              command: ./scripts/Test-LandingZoneConfig.ps1 -Config ${{ parameters.deployment }} -SkipAzureChecks -NonInteractive
+
+  - stage: Prerequisites
+    displayName: Prerequisites
+    jobs:
+      - job: prerequisites
+        displayName: Resource providers and access
+        timeoutInMinutes: 60
+        steps:
+          - template: templates/tools.yml
+            parameters:
+              serviceConnection: ${{ parameters.serviceConnection }}
+              deployment: ${{ parameters.deployment }}
+          - template: templates/run.yml
+            parameters:
+              serviceConnection: ${{ parameters.serviceConnection }}
+              displayName: Prerequisites (registers missing resource providers)
+              command: ./scripts/Initialize-Prerequisites.ps1 -Config ${{ parameters.deployment }} -Yes
+
+  - stage: Precheck
+    displayName: Pre-check
+    jobs:
+      - job: precheck
+        displayName: Regions, quotas, capacity, names, roles
+        timeoutInMinutes: 90
+        steps:
+          - template: templates/tools.yml
+            parameters:
+              serviceConnection: ${{ parameters.serviceConnection }}
+              deployment: ${{ parameters.deployment }}
+          - template: templates/run.yml
+            parameters:
+              serviceConnection: ${{ parameters.serviceConnection }}
+              displayName: Pre-check
+              ${{ if eq(parameters.capacityAlternatives, 'Use the alternative and continue') }}:
+                command: ./scripts/Test-LandingZoneConfig.ps1 -Config ${{ parameters.deployment }} -NonInteractive -AcceptAlternatives
+              ${{ else }}:
+                command: ./scripts/Test-LandingZoneConfig.ps1 -Config ${{ parameters.deployment }} -NonInteractive
+          - pwsh: |
+              $file = 'deployments/${{ parameters.deployment }}/landing-zone.yaml'
+              $diff = git diff -- $file
+              if ($diff) {
+                Write-Host "##vso[task.logissue type=warning]The pre-check changed $file. The next stages use the changed file (artifact 'deployment'). Commit the same change to your repository:"
+                $diff | ForEach-Object { Write-Host $_ }
+              } else { Write-Host "$file is unchanged." }
+            displayName: Changes made by the pre-check
+          - publish: deployments/${{ parameters.deployment }}
+            artifact: deployment
+            displayName: Keep the pre-checked configuration
+
+  - stage: Preview
+    displayName: Preview (what-if)
+    jobs:
+      - job: preview
+        displayName: What-if
+        timeoutInMinutes: 60
+        steps:
+          - template: templates/tools.yml
+            parameters:
+              serviceConnection: ${{ parameters.serviceConnection }}
+              deployment: ${{ parameters.deployment }}
+              usePrecheck: true
+          - template: templates/run.yml
+            parameters:
+              serviceConnection: ${{ parameters.serviceConnection }}
+              displayName: What-if
+              command: "$out = Join-Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY 'what-if.txt'; $failed = $null; try { ./scripts/Deploy-LandingZone.ps1 -Config ${{ parameters.deployment }} -WhatIf *>&1 | Tee-Object -FilePath $out } catch { $failed = $_; \"$_\" | Add-Content $out }; $md = Join-Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY 'what-if.md'; @('## What-if of ${{ parameters.deployment }}', '', '```text') + @(Get-Content $out) + '```' | Set-Content $md; Write-Host \"##vso[task.uploadsummary]$md\"; if ($failed) { throw $failed }"
+          - publish: $(Build.ArtifactStagingDirectory)
+            artifact: what-if-$(System.JobAttempt)
+            displayName: Keep the what-if
+            condition: always()
+
+  - ${{ if not(parameters.previewOnly) }}:
+      - stage: Shared
+        displayName: Shared layers
+        jobs:
+          - deployment: shared
+            displayName: Monitoring, hub, shared AI Gateway
+            environment: ailz-shared
+            timeoutInMinutes: 300
+            strategy:
+              runOnce:
+                deploy:
+                  steps:
+                    - download: none
+                    - template: templates/tools.yml
+                      parameters:
+                        serviceConnection: ${{ parameters.serviceConnection }}
+                        deployment: ${{ parameters.deployment }}
+                        usePrecheck: true
+                    - template: templates/run.yml
+                      parameters:
+                        serviceConnection: ${{ parameters.serviceConnection }}
+                        displayName: Deploy monitoring, connectivity (new hub), platform (shared AI Gateway)
+                        command: ./scripts/Deploy-LandingZone.ps1 -Config ${{ parameters.deployment }} -Layer monitoring,connectivity,platform
+
+      - ${{ each env in parameters.environments }}:
+          - template: templates/environment.yml
+            parameters:
+              deployment: ${{ parameters.deployment }}
+              environment: ${{ env }}
+              serviceConnection: ${{ parameters.serviceConnection }}
+              smokeTests: ${{ parameters.smokeTests }}
+              hostedAgent: ${{ parameters.hostedAgent }}
+              containerAppAgent: ${{ parameters.containerAppAgent }}

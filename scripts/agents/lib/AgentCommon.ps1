@@ -592,7 +592,8 @@ function Invoke-AgentTestBatch {
 
 function Save-AgentResults {
     param([string]$Name, [object[]]$Rows, [System.Collections.IDictionary]$Info)
-    $root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'ailz-agent-results'
+    # AILZ_RESULTS_DIR: another folder (the pipeline keeps it with the run).
+    $root = if ($env:AILZ_RESULTS_DIR) { $env:AILZ_RESULTS_DIR } else { Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'ailz-agent-results' }
     $dir = Join-Path $root "$Name-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     @{ info = $Info; results = $Rows } | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $dir 'results.json') -Encoding utf8NoBOM

@@ -1,0 +1,119 @@
+# One environment of the landing zone: deploy (waits for the approvals set on the Azure DevOps environment of the same
+# name), then the smoke tests and the optional agents. The next environment starts only when all of this passed.
+parameters:
+  - name: deployment
+    type: string
+  - name: environment
+    type: string
+  - name: serviceConnection
+    type: string
+  - name: smokeTests
+    type: boolean
+  - name: hostedAgent
+    type: boolean
+  - name: containerAppAgent
+    type: boolean
+
+stages:
+  - stage: Env_${{ replace(parameters.environment, '-', '_') }}
+    displayName: ${{ parameters.environment }}
+    jobs:
+      - deployment: deploy
+        displayName: Deploy ${{ parameters.environment }}
+        environment: ${{ parameters.environment }}
+        timeoutInMinutes: 300
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: none
+                - template: tools.yml
+                  parameters:
+                    serviceConnection: ${{ parameters.serviceConnection }}
+                    deployment: ${{ parameters.deployment }}
+                    usePrecheck: true
+                - template: run.yml
+                  parameters:
+                    serviceConnection: ${{ parameters.serviceConnection }}
+                    displayName: Deploy environment ${{ parameters.environment }}, dashboard, gateway policies
+                    command: ./scripts/Deploy-LandingZone.ps1 -Config ${{ parameters.deployment }} -Environment ${{ parameters.environment }} -Layer environments,insights,postdeploy
+
+      - ${{ if parameters.smokeTests }}:
+          - job: smoke
+            displayName: Smoke tests ${{ parameters.environment }}
+            dependsOn: deploy
+            timeoutInMinutes: 60
+            steps:
+              - template: tools.yml
+                parameters:
+                  serviceConnection: ${{ parameters.serviceConnection }}
+                  deployment: ${{ parameters.deployment }}
+                  usePrecheck: true
+              - template: run.yml
+                parameters:
+                  serviceConnection: ${{ parameters.serviceConnection }}
+                  displayName: Smoke tests and report
+                  command: ./scripts/Invoke-SmokeTest.ps1 -Config ${{ parameters.deployment }} -Environment ${{ parameters.environment }}
+              - task: PublishTestResults@2
+                displayName: Publish test results
+                condition: always()
+                inputs:
+                  testResultsFormat: JUnit
+                  testResultsFiles: test-results/smoke-*.xml
+                  testRunTitle: Smoke tests ${{ parameters.environment }}
+              - publish: test-results
+                artifact: smoke-report-${{ parameters.environment }}-$(System.JobAttempt)
+                displayName: Keep the report (Markdown, HTML, PDF)
+                condition: always()
+
+      - ${{ if parameters.hostedAgent }}:
+          - job: hosted_agent
+            displayName: Hosted agent ${{ parameters.environment }}
+            dependsOn: deploy
+            timeoutInMinutes: 90
+            steps:
+              - template: tools.yml
+                parameters:
+                  serviceConnection: ${{ parameters.serviceConnection }}
+                  deployment: ${{ parameters.deployment }}
+                  usePrecheck: true
+              - template: run.yml
+                parameters:
+                  serviceConnection: ${{ parameters.serviceConnection }}
+                  displayName: Deploy the hosted agent
+                  command: ./scripts/agents/Deploy-HostedAgent.ps1 -Config ${{ parameters.deployment }} -Environment ${{ parameters.environment }} -Yes
+              - template: run.yml
+                parameters:
+                  serviceConnection: ${{ parameters.serviceConnection }}
+                  displayName: Test the hosted agent (again after 5 minutes if new roles aren't active yet)
+                  command: "./scripts/agents/Test-HostedAgent.ps1 -Config ${{ parameters.deployment }} -Environment ${{ parameters.environment }}; if (-not $?) { Write-Host 'Testing again in 5 minutes (new role assignments can take that long)'; Start-Sleep -Seconds 300; ./scripts/agents/Test-HostedAgent.ps1 -Config ${{ parameters.deployment }} -Environment ${{ parameters.environment }} }"
+              - publish: $(Build.ArtifactStagingDirectory)/agents
+                artifact: hosted-agent-${{ parameters.environment }}-$(System.JobAttempt)
+                displayName: Keep the agent test results
+                condition: always()
+
+      - ${{ if parameters.containerAppAgent }}:
+          - job: container_app_agent
+            displayName: Container App agent ${{ parameters.environment }}
+            dependsOn: deploy
+            timeoutInMinutes: 90
+            steps:
+              - template: tools.yml
+                parameters:
+                  serviceConnection: ${{ parameters.serviceConnection }}
+                  deployment: ${{ parameters.deployment }}
+                  usePrecheck: true
+              - template: run.yml
+                parameters:
+                  serviceConnection: ${{ parameters.serviceConnection }}
+                  displayName: Deploy the Container App agent
+                  command: ./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config ${{ parameters.deployment }} -Environment ${{ parameters.environment }} -Yes
+              - template: run.yml
+                parameters:
+                  serviceConnection: ${{ parameters.serviceConnection }}
+                  displayName: Test the Container App agent (again after 5 minutes if new roles aren't active yet)
+                  command: "./scripts/agents/Test-ContainerAppAgent.ps1 -Config ${{ parameters.deployment }} -Environment ${{ parameters.environment }}; if (-not $?) { Write-Host 'Testing again in 5 minutes (new role assignments can take that long)'; Start-Sleep -Seconds 300; ./scripts/agents/Test-ContainerAppAgent.ps1 -Config ${{ parameters.deployment }} -Environment ${{ parameters.environment }} }"
+              - publish: $(Build.ArtifactStagingDirectory)/agents
+                artifact: container-app-agent-${{ parameters.environment }}-$(System.JobAttempt)
+                displayName: Keep the agent test results
+                condition: always()
