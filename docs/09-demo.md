@@ -48,9 +48,11 @@ and their real output.
 
 ![Step 1: the configuration file, the layers, the two Foundry accounts and their deployments](media/demo-1-architecture.svg)
 
+`<name>` is your deployment's name, for example `contoso`.
+
 | Do | You should see |
 |---|---|
-| Open the README diagram and `deployments/contoso/landing-zone.yaml` | One file describes the hub, the AI Gateway placement, monitoring and every environment, with no IDs or secrets (they're in `deployments/contoso/landing-zone.env`) |
+| Open the README diagram and `deployments/<name>/landing-zone.yaml` | One file describes the hub, the AI Gateway placement, monitoring and every environment, with no IDs or secrets (they're in `deployments/<name>/landing-zone.env`) |
 | Open `infra/layers/` | One Bicep template per layer: monitoring, connectivity, AI platform, environment, insights |
 | `az cognitiveservices account list -g rg-ailz-dev-eus2-ai` | Two Foundry accounts, both with public access disabled and keys disabled; only the models account has deployments |
 
@@ -208,6 +210,14 @@ touching any agent.
 
 ![Step 9: the smoke tests and the report](media/test-and-report.svg)
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Invoke-SmokeTest.ps1 -Config <name> -Environment dev
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./scripts/Invoke-SmokeTest.ps1 -Config contoso -Environment dev
 ```
@@ -253,6 +263,17 @@ Numbered as in the report:
 | 19 | MCP | Allowed tool | `200` with results |
 
 ## Optional: private network and agent checks on the jumpbox
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+git clone https://github.com/amummarshh/azure-ai-landing-zone.git; cd azure-ai-landing-zone
+az login
+./tests/private/Test-PrivateNetwork.ps1 -Config <name> -Environment prod   # private DNS, no direct Foundry access, firewall egress
+./tests/private/Test-PromptAgent.ps1 -Config <name> -Environment prod    # model call and a prompt agent through the gateway
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 git clone https://github.com/amummarshh/azure-ai-landing-zone.git; cd azure-ai-landing-zone

@@ -4,11 +4,27 @@ One command deploys everything your configuration describes.
 
 **Step 1: preview** (changes nothing):
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Deploy-LandingZone.ps1 -Config <name> -WhatIf
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./scripts/Deploy-LandingZone.ps1 -Config contoso -WhatIf
 ```
 
 **Step 2: deploy**:
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Deploy-LandingZone.ps1 -Config <name>
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./scripts/Deploy-LandingZone.ps1 -Config contoso
@@ -58,16 +74,18 @@ exist.
 
 Replace `prod` with each environment name in your configuration. Add `-WhatIf` to any step to preview it first.
 
+`<name>` is your deployment's name, for example `contoso`.
+
 | Step | Layer | Command | Typical time | Check before moving on |
 |---|---|---|---|---|
-| 0 | Pre-check | `./scripts/Test-LandingZoneConfig.ps1 -Config contoso` | 2–3 min | Ends with `Pre-check PASSED` |
-| 1 | Monitoring | `./scripts/Deploy-LandingZone.ps1 -Config contoso -Layer monitoring` | 2 min | `rg-<workload>-monitor-<region>` has the Log Analytics workspace and Application Insights |
-| 2 | Connectivity (`hub.mode: new` only) | `./scripts/Deploy-LandingZone.ps1 -Config contoso -Layer connectivity` | 10–15 min | Hub VNet, firewall and Bastion show `Succeeded` |
-| 3 | AI platform (`aiGateway.placement: hub` or `dedicated` only) | `./scripts/Deploy-LandingZone.ps1 -Config contoso -Layer platform` | 3–5 min | The AI Gateway exists in `rg-<workload>-aigw-<region>` |
-| 4 | Environments (one at a time) | `./scripts/Deploy-LandingZone.ps1 -Config contoso -Layer environments -Environment prod` | 25–40 min each | Spoke, Foundry and data resources exist. Repeat for every environment (dev, test, ...) |
-| 5 | Insights | `./scripts/Deploy-LandingZone.ps1 -Config contoso -Layer insights` | 2 min | Dashboard *AI Landing Zone - Monitoring* and the workbooks are in the monitoring resource group |
-| 6 | Post-deployment | `./scripts/Deploy-LandingZone.ps1 -Config contoso -Layer postdeploy` | 3–10 min | `OK` lines for the gateway baseline policies and the OpenTelemetry export |
-| 7 | Smoke test | `./scripts/Invoke-SmokeTest.ps1 -Config contoso -Environment prod` | 2–5 min | No `Smoke tests: Failed` line; every test passes |
+| 0 | Pre-check | `./scripts/Test-LandingZoneConfig.ps1 -Config <name>` | 2–3 min | Ends with `Pre-check PASSED` |
+| 1 | Monitoring | `./scripts/Deploy-LandingZone.ps1 -Config <name> -Layer monitoring` | 2 min | `rg-<workload>-monitor-<region>` has the Log Analytics workspace and Application Insights |
+| 2 | Connectivity (`hub.mode: new` only) | `./scripts/Deploy-LandingZone.ps1 -Config <name> -Layer connectivity` | 10–15 min | Hub VNet, firewall and Bastion show `Succeeded` |
+| 3 | AI platform (`aiGateway.placement: hub` or `dedicated` only) | `./scripts/Deploy-LandingZone.ps1 -Config <name> -Layer platform` | 3–5 min | The AI Gateway exists in `rg-<workload>-aigw-<region>` |
+| 4 | Environments (one at a time) | `./scripts/Deploy-LandingZone.ps1 -Config <name> -Layer environments -Environment prod` | 25–40 min each | Spoke, Foundry and data resources exist. Repeat for every environment (dev, test, ...) |
+| 5 | Insights | `./scripts/Deploy-LandingZone.ps1 -Config <name> -Layer insights` | 2 min | Dashboard *AI Landing Zone - Monitoring* and the workbooks are in the monitoring resource group |
+| 6 | Post-deployment | `./scripts/Deploy-LandingZone.ps1 -Config <name> -Layer postdeploy` | 3–10 min | `OK` lines for the gateway baseline policies and the OpenTelemetry export |
+| 7 | Smoke test | `./scripts/Invoke-SmokeTest.ps1 -Config <name> -Environment prod` | 2–5 min | No `Smoke tests: Failed` line; every test passes |
 | 8 | Agents (optional) | See [the agent layer](#optional-the-agent-layer) below | 5–30 min | Each test script ends with `Result: N of N passed` |
 
 Rules:
@@ -99,14 +117,16 @@ relayed through the jumpbox (Azure Run Command). You only open the web chat in E
 
 If a feature is off, turn it on and run step 4 again for that environment.
 
+`<name>` is your deployment's name, for example `contoso`.
+
 | Step | Scenario | Command | Typical time | Check before moving on |
 |---|---|---|---|---|
-| 8a | A. Prompt agent lab | `./scripts/agents/Start-PromptAgentLab.ps1 -Config contoso -Environment prod` | 5 min | Choose `6` (run all), then `Q`: `Result: 25 of 25 passed`, agent deleted |
-| 8b | B. Deploy the Container App agent | `./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config contoso -Environment prod` | 8 min | `Container app ailz-chat-agent is running` and the web chat URL; `Registry ... closed again` |
-| 8c | B. Test it | `./scripts/agents/Test-ContainerAppAgent.ps1 -Config contoso -Environment prod` | 5 min | `Result: 6 of 6 passed` (includes the Microsoft Learn grounding test); the web chat opens in Edge on the jumpbox |
-| 8d | C. Deploy the hosted agent and its web chat | `./scripts/agents/Deploy-HostedAgent.ps1 -Config contoso -Environment prod` | 15 min | `Hosted agent ailz-hosted-agent version 1 is active`; `AI Gateway Models User on chat-<env>`; `Container app ailz-hosted-agent-chat is running` and its URL |
-| 8e | C. Test it (your machine, 5 minutes after 8d) | `./scripts/agents/Test-HostedAgent.ps1 -Config contoso -Environment prod` | 5 min | `Result: 6 of 6 passed` (includes the Microsoft Learn grounding test and a message through its web chat) |
-| 8f | Remove when done | `./scripts/agents/Remove-ContainerAppAgent.ps1` and `./scripts/agents/Remove-HostedAgent.ps1`, each with `-Config contoso -Environment prod` | 2 min each | `... removed.` (the hosted agent's remove deletes its web chat too; the prompt lab deletes its own agent) |
+| 8a | A. Prompt agent lab | `./scripts/agents/Start-PromptAgentLab.ps1 -Config <name> -Environment prod` | 5 min | Choose `6` (run all), then `Q`: `Result: 25 of 25 passed`, agent deleted |
+| 8b | B. Deploy the Container App agent | `./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config <name> -Environment prod` | 8 min | `Container app ailz-chat-agent is running` and the web chat URL; `Registry ... closed again` |
+| 8c | B. Test it | `./scripts/agents/Test-ContainerAppAgent.ps1 -Config <name> -Environment prod` | 5 min | `Result: 6 of 6 passed` (includes the Microsoft Learn grounding test); the web chat opens in Edge on the jumpbox |
+| 8d | C. Deploy the hosted agent and its web chat | `./scripts/agents/Deploy-HostedAgent.ps1 -Config <name> -Environment prod` | 15 min | `Hosted agent ailz-hosted-agent version 1 is active`; `AI Gateway Models User on chat-<env>`; `Container app ailz-hosted-agent-chat is running` and its URL |
+| 8e | C. Test it (your machine, 5 minutes after 8d) | `./scripts/agents/Test-HostedAgent.ps1 -Config <name> -Environment prod` | 5 min | `Result: 6 of 6 passed` (includes the Microsoft Learn grounding test and a message through its web chat) |
+| 8f | Remove when done | `./scripts/agents/Remove-ContainerAppAgent.ps1` and `./scripts/agents/Remove-HostedAgent.ps1`, each with `-Config <name> -Environment prod` | 2 min each | `... removed.` (the hosted agent's remove deletes its web chat too; the prompt lab deletes its own agent) |
 
 Rules for the agent layer:
 
@@ -137,12 +157,28 @@ are: the script reads what they created (names, IDs, addresses) from their deplo
 
 Example: after turning on `testAliases` for prod, preview the environment layer:
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Deploy-LandingZone.ps1 -Config <name> -Layer environments -Environment prod -WhatIf
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./scripts/Deploy-LandingZone.ps1 -Config contoso -Layer environments -Environment prod -WhatIf
 ```
 
 The preview lists what would be created (`+`), changed (`~`) or deleted (`-`); `!` lines are redeployed unchanged.
 Then deploy it:
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Deploy-LandingZone.ps1 -Config <name> -Layer environments -Environment prod
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./scripts/Deploy-LandingZone.ps1 -Config contoso -Layer environments -Environment prod

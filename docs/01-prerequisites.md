@@ -41,9 +41,25 @@ When you start from a template, its configuration reads subscription IDs, the te
 email from **environment values**, written as `${env:NAME}`, in the folder's `landing-zone.env`. Create the folder
 (here called `contoso`) and open the file:
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/New-LandingZoneConfig.ps1 -Name <name> -FromTemplate example
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate example
 ```
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+code deployments/<name>/landing-zone.env        # or notepad deployments/<name>/landing-zone.env
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 code deployments/contoso/landing-zone.env        # or notepad deployments/contoso/landing-zone.env

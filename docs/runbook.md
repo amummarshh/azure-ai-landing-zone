@@ -25,10 +25,12 @@ Every script prints its progress the same way:
 
 ### Scripts by stage
 
+`<name>` is your deployment's name, for example `contoso`.
+
 | Stage | Script or file | Features it provides | When to run | Where it runs | Produces |
 |---|---|---|---|---|---|
 | **0. Get the code** | GitHub repository, `git clone` | The templates, scripts, configuration templates and docs | Once per machine; `git pull` for updates | Your machine (and the jumpbox for the private tests) | The `azure-ai-landing-zone` folder |
-| **1. Prerequisites** | `config/landing-zone.env.example` → `deployments/contoso/landing-zone.env` | Holds the tenant ID, subscription IDs, your object ID, alert email and (optional) jumpbox password outside Git. Every script loads it automatically | Once, before configuring | Your machine | `deployments/contoso/landing-zone.env` (ignored by Git) |
+| **1. Prerequisites** | `config/landing-zone.env.example` → `deployments/<name>/landing-zone.env` | Holds the tenant ID, subscription IDs, your object ID, alert email and (optional) jumpbox password outside Git. Every script loads it automatically | Once, before configuring | Your machine | `deployments/<name>/landing-zone.env` (ignored by Git) |
 | **2. Configure** | `scripts/New-LandingZoneConfig.ps1 -Name <name>` (wizard) | Creates the deployment folder `deployments/<name>/` (never overwrites one), asks about hub, AI Gateway placement, monitoring and each environment, and writes the configuration | Once per landing zone | Your machine | `deployments/<name>/landing-zone.yaml` |
 | | `New-LandingZoneConfig.ps1 -Name <name> -FromTemplate example` (`config/landing-zone.example.yaml`) | Full template: every setting, commented, plus an env file for your IDs | Instead of the wizard | Your machine | `deployments/<name>/landing-zone.yaml` and `landing-zone.env` |
 | | `-FromTemplate existing-hub`, `existing-spoke`, `dedicated-gateway`, `per-environment-gateway` (`config/examples/*.yaml`) | Short starting points | Instead of the wizard, closest scenario | Your machine | `deployments/<name>/landing-zone.yaml` and `landing-zone.env` |
@@ -158,6 +160,14 @@ and Git ignores the folder ([why](02-configure.md#one-folder-per-deployment)).
 
 **Option A, the wizard:**
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/New-LandingZoneConfig.ps1 -Name <name>
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./scripts/New-LandingZoneConfig.ps1 -Name contoso
 ```
@@ -174,9 +184,25 @@ Next: ./scripts/Initialize-Prerequisites.ps1 -Config contoso
 
 **Option B, a template:** the full template, or the example closest to your scenario (here, an existing hub):
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/New-LandingZoneConfig.ps1 -Name <name> -FromTemplate example
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate example
 ```
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/New-LandingZoneConfig.ps1 -Name <name> -FromTemplate existing-hub
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate existing-hub
@@ -195,6 +221,14 @@ step 4.
 **Back up the folder** once it's written, and after every change ([how](02-configure.md#back-up-your-deployment-folder)).
 
 ### Step 4: fill in your environment values (template only)
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+code deployments/<name>/landing-zone.env        # or: notepad deployments/<name>/landing-zone.env
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 code deployments/contoso/landing-zone.env        # or: notepad deployments/contoso/landing-zone.env
@@ -223,6 +257,14 @@ PS> az ad signed-in-user show --query id -o tsv
 
 Git ignores the whole deployment folder; check it with:
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+git check-ignore deployments/<name>/landing-zone.env
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 git check-ignore deployments/contoso/landing-zone.env
 ```
@@ -232,6 +274,14 @@ deployments/contoso/landing-zone.env
 ```
 
 ### Step 5: prepare Azure
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Initialize-Prerequisites.ps1 -Config <name>
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./scripts/Initialize-Prerequisites.ps1 -Config contoso
@@ -293,6 +343,14 @@ Answer `n` and the item shows **Declined** with the command to do it yourself; t
 
 **Quick check of the file only** (offline, seconds):
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Test-LandingZoneConfig.ps1 -Config <name> -SkipAzureChecks
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./scripts/Test-LandingZoneConfig.ps1 -Config contoso -SkipAzureChecks
 ```
@@ -313,6 +371,14 @@ Configuration checks passed (Azure checks skipped).
 ```
 
 **Full check** (adds access, region, quota, VM capacity):
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Test-LandingZoneConfig.ps1 -Config <name>
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./scripts/Test-LandingZoneConfig.ps1 -Config contoso
@@ -364,9 +430,11 @@ you to confirm (`y` saves it to the configuration file, `n` tries the next one).
 Pre-check FAILED: 1 error(s) to fix before deploying.
 ```
 
+`<name>` is your deployment's name, for example `contoso`.
+
 | Common error | Fix |
 |---|---|
-| `These variables are used by the configuration but not set: ...` | Fill them in `deployments/contoso/landing-zone.env` |
+| `These variables are used by the configuration but not set: ...` | Fill them in `deployments/<name>/landing-zone.env` |
 | `Address overlap: ...` | Change one `addressSpace` |
 | `... no alternative was accepted (...). Don't deploy yet: ...` | Nothing with capacity was confirmed: follow the advice printed (request quota or capacity), or add regions to `data.alternativeRegions`, then run again |
 | `... works (...): set ... in <file>, or run the pre-check in a terminal to confirm it` | Non-interactive run (pipeline): set the printed value, or run the pre-check yourself to confirm it |
@@ -382,6 +450,14 @@ Pre-check FAILED: 1 error(s) to fix before deploying.
 | `hub.mode new: ... already exists and belongs to landing zone '...'` | Give this landing zone its own hub names, or use `hub.mode: existing` |
 
 ### Step 7: preview (what-if)
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Deploy-LandingZone.ps1 -Config <name> -WhatIf
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./scripts/Deploy-LandingZone.ps1 -Config contoso -WhatIf
@@ -446,6 +522,14 @@ What-if complete. Nothing was changed.
 ```
 
 ### Step 8: deploy
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Deploy-LandingZone.ps1 -Config <name>
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./scripts/Deploy-LandingZone.ps1 -Config contoso
@@ -516,11 +600,27 @@ To deploy one layer at a time instead of all at once, follow the order in
 
 Targeted runs. Only one environment:
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Deploy-LandingZone.ps1 -Config <name> -Environment prod -Layer environments,postdeploy
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./scripts/Deploy-LandingZone.ps1 -Config contoso -Environment prod -Layer environments,postdeploy
 ```
 
 Only the gateway policies and telemetry:
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Deploy-LandingZone.ps1 -Config <name> -Layer postdeploy
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./scripts/Deploy-LandingZone.ps1 -Config contoso -Layer postdeploy
@@ -554,6 +654,14 @@ Every layer must show `Succeeded`.
 ### Step 10: smoke tests and report
 
 Run as a user listed in the environment's `access.runtimePrincipals` (by default you, `AILZ_OPERATOR_OBJECT_ID`):
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Invoke-SmokeTest.ps1 -Config <name> -Environment dev
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./scripts/Invoke-SmokeTest.ps1 -Config contoso -Environment dev
@@ -608,6 +716,14 @@ live isolation call when you are also allowed in prod).
 
 Then prod:
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Invoke-SmokeTest.ps1 -Config <name> -Environment prod
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./scripts/Invoke-SmokeTest.ps1 -Config contoso -Environment prod
 ```
@@ -619,6 +735,14 @@ the model that answered (`answered by: gpt-5-mini-2025-08-07  (chat-prod)`).
 **With automatic model selection** (`features.autoModelSelection: true`): the group *Automatic model selection
 (chat-auto)* runs too and shows the model chosen for an easy and a hard prompt. To run all chat tests against
 `chat-auto-prod`:
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Invoke-SmokeTest.ps1 -Config <name> -Environment prod -ChatAlias chat-auto-prod
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./scripts/Invoke-SmokeTest.ps1 -Config contoso -Environment prod -ChatAlias chat-auto-prod
@@ -655,6 +779,16 @@ The report header looks like this:
 
 Azure portal › VM `vmailzdeveus2jb` › **Connect** › **Bastion** (start the VM first: it shuts down daily at 19:00).
 On the jumpbox, in PowerShell 7:
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+git clone https://github.com/<owner>/azure-ai-landing-zone.git; cd azure-ai-landing-zone
+az login
+./tests/private/Test-PrivateNetwork.ps1 -Config <name> -Environment prod
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 git clone https://github.com/<owner>/azure-ai-landing-zone.git; cd azure-ai-landing-zone
@@ -694,6 +828,14 @@ All private network checks passed.
 With `firewall.jumpboxInternetAccess: false`, the last check runs instead: `OK  www.example.com (not on the list)  ->
 blocked by the firewall`. Run from outside the network, the names resolve to public addresses and those checks fail:
 that's expected.
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./tests/private/Test-PromptAgent.ps1 -Config <name> -Environment prod
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./tests/private/Test-PromptAgent.ps1 -Config contoso -Environment prod
@@ -735,6 +877,14 @@ About 70 seconds: the menu, Run all, then Quit. A simulation, not a recording of
 
 **1. Start the lab.** It creates a prompt agent on the gateway model and shows a menu:
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/agents/Start-PromptAgentLab.ps1 -Config <name> -Environment prod
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./scripts/agents/Start-PromptAgentLab.ps1 -Config contoso -Environment prod
 ```
@@ -770,6 +920,14 @@ About 2 minutes: deploy, test from your laptop (the calls go through the jumpbox
 **1. Deploy.** Builds the image (asks before opening the private registry to the Azure build service, and closes it
 again afterwards), then creates the container app:
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config <name> -Environment prod
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config contoso -Environment prod
 ```
@@ -791,6 +949,14 @@ Expected output (end):
 **2. Test.** Run the test script from your machine (about 5 minutes through the jumpbox relay), and chat yourself:
 open the URL in Edge on the jumpbox.
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/agents/Test-ContainerAppAgent.ps1 -Config <name> -Environment prod
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./scripts/agents/Test-ContainerAppAgent.ps1 -Config contoso -Environment prod
 ```
@@ -810,6 +976,14 @@ Result: 6 of 6 passed. Saved to C:\Users\<you>\Documents\ailz-agent-results\cont
 ```
 
 **3. Remove** when you're done (asks first; deletes the web chat and the roles its deploy added that no other chat needs):
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/agents/Remove-ContainerAppAgent.ps1 -Config <name> -Environment prod
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./scripts/agents/Remove-ContainerAppAgent.ps1 -Config contoso -Environment prod
@@ -839,6 +1013,14 @@ About 2 minutes: deploy, test and remove. A simulation, not a recording of a dep
 confirm), creates the hosted agent, waits until it's active, gives the agent's identity access to the chat alias and
 Microsoft Learn, then deploys the web chat:
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/agents/Deploy-HostedAgent.ps1 -Config <name> -Environment prod
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./scripts/agents/Deploy-HostedAgent.ps1 -Config contoso -Environment prod
 ```
@@ -864,6 +1046,14 @@ Expected output (end):
 
 **2. Test.** Wait about 5 minutes after deploying (the new role assignments need time to apply). The first call
 starts a session and can take a minute:
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/agents/Test-HostedAgent.ps1 -Config <name> -Environment prod
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./scripts/agents/Test-HostedAgent.ps1 -Config contoso -Environment prod
@@ -893,6 +1083,14 @@ updated in place (same URL). After a settings change only, add `-SkipBuild`: no 
 **3. Remove** when you're done (asks first; deletes the agent with all versions and open sessions, its gateway roles,
 and its web chat):
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/agents/Remove-HostedAgent.ps1 -Config <name> -Environment prod
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./scripts/agents/Remove-HostedAgent.ps1 -Config contoso -Environment prod
 ```
@@ -904,6 +1102,14 @@ another 10–20 minutes. Add `-Repeat 5` to a Test script for more traffic.
 ### Step 12: monitor
 
 The insights layer was deployed in step 8. To deploy it again (after adding an environment or changing a tile):
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Deploy-LandingZone.ps1 -Config <name> -Layer insights
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./scripts/Deploy-LandingZone.ps1 -Config contoso -Layer insights
@@ -989,11 +1195,27 @@ Example, giving an app team access to dev. After editing the configuration:
 
 1. Pre-check:
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Test-LandingZoneConfig.ps1 -Config <name>
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./scripts/Test-LandingZoneConfig.ps1 -Config contoso
 ```
 
 2. Preview the change:
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Deploy-LandingZone.ps1 -Config <name> -Environment dev -Layer environments -WhatIf
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./scripts/Deploy-LandingZone.ps1 -Config contoso -Environment dev -Layer environments -WhatIf
@@ -1001,11 +1223,27 @@ Example, giving an app team access to dev. After editing the configuration:
 
 3. Deploy it:
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Deploy-LandingZone.ps1 -Config <name> -Environment dev -Layer environments
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./scripts/Deploy-LandingZone.ps1 -Config contoso -Environment dev -Layer environments
 ```
 
 4. Smoke test:
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Invoke-SmokeTest.ps1 -Config <name> -Environment dev
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./scripts/Invoke-SmokeTest.ps1 -Config contoso -Environment dev
@@ -1053,9 +1291,11 @@ aif-ailz-dev-eus2-ai-agents-7kq2d
 aigw-ailz-eus2-model-gateway
 ```
 
+`<name>` is your deployment's name, for example `contoso`.
+
 | # | Demo step | Do (commands in [Demo](09-demo.md)) | Expected result |
 |---|---|---|---|
-| 1 | Architecture | Open `deployments/contoso/landing-zone.yaml`, `infra/layers/`; `az cognitiveservices account list -g rg-ailz-dev-eus2-ai` | One file describes everything; two Foundry accounts, public access and keys disabled, only the models account has deployments |
+| 1 | Architecture | Open `deployments/<name>/landing-zone.yaml`, `infra/layers/`; `az cognitiveservices account list -g rg-ailz-dev-eus2-ai` | One file describes everything; two Foundry accounts, public access and keys disabled, only the models account has deployments |
 | 2 | Network isolation | Portal › `rg-ailz-dev-eus2-network` › Private endpoints; `Resolve-DnsName` on the jumpbox and on your machine | 6 endpoints **Approved**; jumpbox resolves to `10.10.2.x`, your machine to a public IP that refuses traffic |
 | 3 | Identity | Call `chat-dev` without and with a token | `401 Unauthorized. Missing or invalid Entra ID token ...`, then `200` with an answer |
 | 4 | Governance | Loop on `test-token-limit-dev`, `test-cost-limit-dev`; send a jailbreak prompt | `429 Token limit is exceeded. Try again in N seconds.` with `Retry-After`; `403`; `400` content filter |
@@ -1068,6 +1308,14 @@ aigw-ailz-eus2-model-gateway
 ### Step 16: delete
 
 Always preview first:
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Remove-LandingZone.ps1 -Config <name> -Environment dev -WhatIf
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./scripts/Remove-LandingZone.ps1 -Config contoso -Environment dev -WhatIf
@@ -1092,6 +1340,14 @@ What if: Performing the operation "Delete" on target "3 resource groups and the 
 `-All -WhatIf` adds the shared gateway, hub and monitoring resource groups and every environment. Nothing is deleted.
 
 Then delete (asks you to type the workload name; `-Force` skips the question):
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Remove-LandingZone.ps1 -Config <name> -Environment dev
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./scripts/Remove-LandingZone.ps1 -Config contoso -Environment dev

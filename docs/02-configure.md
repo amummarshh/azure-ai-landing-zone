@@ -7,7 +7,9 @@ Each landing zone you deploy is a **deployment**: a folder `deployments/<name>/`
 update or delete that landing zone. In this guide the deployment is called `contoso`; use your own name (lowercase
 letters, digits and hyphens).
 
-| In `deployments/contoso/` | What it is |
+`<name>` is your deployment's name, for example `contoso`.
+
+| In `deployments/<name>/` | What it is |
 |---|---|
 | `landing-zone.yaml` | The landing zone's configuration: hub, AI Gateway, monitoring, every environment |
 | `landing-zone.env` | Its IDs and emails, read by the `${env:...}` values in `landing-zone.yaml` (only when the file uses them) |
@@ -16,6 +18,8 @@ letters, digits and hyphens).
 Every script then takes the deployment's name: `-Config contoso`.
 
 **Two names, for two different things:**
+
+`<name>` is your deployment's name, for example `contoso`.
 
 | Name | What it is for | Where you see it | Rules | Example |
 |---|---|---|---|---|
@@ -28,6 +32,14 @@ the same word for both.** Leave out `-Name` and the wizard offers the workload n
 You create the folder in one of two ways.
 
 ## Option A: the wizard
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/New-LandingZoneConfig.ps1 -Name <name>     # you are already signed in (prerequisites)
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./scripts/New-LandingZoneConfig.ps1 -Name contoso     # you are already signed in (prerequisites)
@@ -59,6 +71,14 @@ needed. Review it before deploying.
 
 - **The full template**, every setting with a comment:
 
+  **Command** (`<name>` is your deployment's name):
+
+  ```powershell
+  ./scripts/New-LandingZoneConfig.ps1 -Name <name> -FromTemplate example
+  ```
+
+  Example, for the deployment `contoso`:
+
   ```powershell
   ./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate example
   ```
@@ -71,6 +91,14 @@ needed. Review it before deploying.
   | `existing-spoke` | You have a hub **and** an existing VNet the environment must live in (we add only the subnets you ask for) |
   | `dedicated-gateway` | New hub; the gateway owned separately, in its own VNet and subscription |
   | `per-environment-gateway` | New hub; a separate gateway in each environment's spoke |
+
+  **Command** (`<name>` is your deployment's name):
+
+  ```powershell
+  ./scripts/New-LandingZoneConfig.ps1 -Name <name> -FromTemplate existing-hub
+  ```
+
+  Example, for the deployment `contoso`:
 
   ```powershell
   ./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate existing-hub
@@ -122,10 +150,12 @@ Give it its own **workload** name when it uses the same subscriptions: resource 
 `deployments/` is outside Git on purpose, so Git doesn't keep a copy either. After each deploy, the script reminds
 you. Keep a copy of `deployments/<name>/` somewhere safe:
 
+`<name>` is your deployment's name, for example `contoso`.
+
 | Where | How |
 |---|---|
 | A team share (OneDrive, SharePoint, a file share) | Copy the whole folder after each deploy or configuration change |
-| A **private** repository of your own (recommended for teams and pipelines) | Commit the configuration: `git add -f deployments/contoso/landing-zone.yaml`. **Never** commit `landing-zone.env`: put its values in your pipeline's variable groups, or in Azure Key Vault |
+| A **private** repository of your own (recommended for teams and pipelines) | Commit the configuration: `git add -f deployments/<name>/landing-zone.yaml`. **Never** commit `landing-zone.env`: put its values in your pipeline's variable groups, or in Azure Key Vault |
 
 `git clean -x` deletes ignored files, including `deployments/`. Don't run it in this repository.
 
@@ -140,12 +170,29 @@ its own folder:
 
 1. Create the folder and copy both files (use the deployment's name instead of `contoso`):
 
+   **Command** (`<name>` is your deployment's name):
+
+   ```powershell
+   New-Item -ItemType Directory deployments/<name>
+   Copy-Item config/landing-zone.yaml, config/landing-zone.env deployments/<name>/
+   ```
+
+   Example, for the deployment `contoso`:
+
    ```powershell
    New-Item -ItemType Directory deployments/contoso
    Copy-Item config/landing-zone.yaml, config/landing-zone.env deployments/contoso/
    ```
 
 2. Check it reads the same landing zone (changes nothing):
+
+   **Command** (`<name>` is your deployment's name):
+
+   ```powershell
+   ./scripts/Deploy-LandingZone.ps1 -Config <name> -WhatIf
+   ```
+
+   Example, for the deployment `contoso`:
 
    ```powershell
    ./scripts/Deploy-LandingZone.ps1 -Config contoso -WhatIf
@@ -182,10 +229,12 @@ The schema catches typing and structure mistakes in the editor. The [pre-check](
 editor can't know about, such as overlapping address ranges, quota, permissions and VM capacity.
 ## Rules that apply to every value
 
+`<name>` is your deployment's name, for example `contoso`.
+
 | Rule | Example |
 |---|---|
 | `auto` (or empty) generates a name `<type>-<workload>-<env>-<region>` | `vnetName: auto` → `vnet-ailz-dev-eus2` |
-| `${env:NAME}` reads a value from `deployments/contoso/landing-zone.env`, so IDs stay out of Git ([how to fill it in](01-prerequisites.md#step-2-your-environment-values-landing-zoneenv)) | `subscriptionId: ${env:AILZ_CORP_SUBSCRIPTION_ID}` |
+| `${env:NAME}` reads a value from `deployments/<name>/landing-zone.env`, so IDs stay out of Git ([how to fill it in](01-prerequisites.md#step-2-your-environment-values-landing-zoneenv)) | `subscriptionId: ${env:AILZ_CORP_SUBSCRIPTION_ID}` |
 | Secrets are never in the file | The jumpbox password is prompted for (or read from `$env:AILZ_JUMPBOX_PASSWORD`) |
 | Globally unique names get a 5-character suffix | `aif-ailz-dev-eus2-models-7kq2d` |
 

@@ -87,11 +87,27 @@ the folder; Azure resource names come from the **workload name** you set in the 
 
 With the wizard (it asks the questions and writes your answers, IDs included):
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/New-LandingZoneConfig.ps1 -Name <name>
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./scripts/New-LandingZoneConfig.ps1 -Name contoso
 ```
 
 Or from the commented template (then do step 4):
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/New-LandingZoneConfig.ps1 -Name <name> -FromTemplate example
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate example
@@ -101,6 +117,14 @@ Ends with `Configuration written to ...` (wizard) or `Created deployments/contos
 
 **4. Fill in your environment values (template only)** ([details](docs/runbook.md#step-4-fill-in-your-environment-values-template-only)).
 Skip this step if you used the wizard.
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+code deployments/<name>/landing-zone.env        # or: notepad deployments/<name>/landing-zone.env
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 code deployments/contoso/landing-zone.env        # or: notepad deployments/contoso/landing-zone.env
@@ -126,6 +150,14 @@ AILZ_AI_PLATFORM_SUBSCRIPTION_ID=""
 **5. Prepare Azure** ([details](docs/runbook.md#step-5-prepare-azure)): checks every prerequisite and offers to fix what's
 missing.
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Initialize-Prerequisites.ps1 -Config <name>
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./scripts/Initialize-Prerequisites.ps1 -Config contoso
 ```
@@ -134,6 +166,14 @@ Must end with `All N prerequisites are met.`
 
 **6. Pre-check** ([details](docs/runbook.md#step-6-pre-check)): validates the file and Azure, and tests AI Search capacity.
 Changes nothing, apart from a temporary AI Search test service it deletes again.
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Test-LandingZoneConfig.ps1 -Config <name>
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./scripts/Test-LandingZoneConfig.ps1 -Config contoso
@@ -145,6 +185,14 @@ it again.
 
 **7. Preview (what-if)** ([details](docs/runbook.md#step-7-preview-what-if)): changes nothing.
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Deploy-LandingZone.ps1 -Config <name> -WhatIf
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./scripts/Deploy-LandingZone.ps1 -Config contoso -WhatIf
 ```
@@ -153,6 +201,14 @@ Must end with `What-if complete. Nothing was changed.`
 
 **8. Deploy** ([details](docs/runbook.md#step-8-deploy)): about 1 hour 30 for a hub and two environments. Keep the computer
 awake.
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Deploy-LandingZone.ps1 -Config <name>
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./scripts/Deploy-LandingZone.ps1 -Config contoso
@@ -171,6 +227,14 @@ az deployment sub list --subscription <landing-zone-subscription-id> --query "[?
 Replace `ailz-` with your workload name followed by `-`.
 
 **10. Smoke tests and report** ([details](docs/runbook.md#step-10-smoke-tests-and-report)): once per environment.
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Invoke-SmokeTest.ps1 -Config <name> -Environment dev
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./scripts/Invoke-SmokeTest.ps1 -Config contoso -Environment dev

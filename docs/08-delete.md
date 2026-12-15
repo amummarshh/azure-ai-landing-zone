@@ -1,5 +1,20 @@
 # 8. Delete
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+# Preview first: lists everything that would be removed, deletes nothing
+./scripts/Remove-LandingZone.ps1 -Config <name> -Environment dev -WhatIf
+
+# One or more environments (the shared gateway and the hub stay)
+./scripts/Remove-LandingZone.ps1 -Config <name> -Environment dev
+
+# Everything: all environments, then the shared gateway, the new hub and monitoring
+./scripts/Remove-LandingZone.ps1 -Config <name> -All
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 # Preview first: lists everything that would be removed, deletes nothing
 ./scripts/Remove-LandingZone.ps1 -Config contoso -Environment dev -WhatIf

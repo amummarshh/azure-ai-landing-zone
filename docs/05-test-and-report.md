@@ -15,11 +15,27 @@
 
 One environment at a time. Dev:
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Invoke-SmokeTest.ps1 -Config <name> -Environment dev
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./scripts/Invoke-SmokeTest.ps1 -Config contoso -Environment dev
 ```
 
 Prod:
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Invoke-SmokeTest.ps1 -Config <name> -Environment prod
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./scripts/Invoke-SmokeTest.ps1 -Config contoso -Environment prod
@@ -41,6 +57,14 @@ The earlier form of the command also works: `-DeploymentName ailz-dev` means `-E
 
 By default the chat tests use `chat-<env>`. `-ChatAlias` runs them against another alias of
 the environment, for example the automatic model selection alias:
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Invoke-SmokeTest.ps1 -Config <name> -Environment prod -ChatAlias chat-auto-prod
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./scripts/Invoke-SmokeTest.ps1 -Config contoso -Environment prod -ChatAlias chat-auto-prod
@@ -211,12 +235,28 @@ jumpbox (Bastion supports copy and paste of text): the tests read the environmen
 
 **Step 3.** The network checks:
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./tests/private/Test-PrivateNetwork.ps1 -Config <name> -Environment prod
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./tests/private/Test-PrivateNetwork.ps1 -Config contoso -Environment prod
 ```
 
 **Step 4.** A model call and a prompt agent through the project's gateway connection (`-Alias chat-auto-prod` to use
 automatic model selection):
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./tests/private/Test-PromptAgent.ps1 -Config <name> -Environment prod
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./tests/private/Test-PromptAgent.ps1 -Config contoso -Environment prod

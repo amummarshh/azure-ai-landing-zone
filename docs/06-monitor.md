@@ -38,6 +38,14 @@ monitoring:
 
 Deploy (or update) it with the insights layer only. It takes about 2 minutes and changes nothing else:
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Deploy-LandingZone.ps1 -Config <name> -Layer insights
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./scripts/Deploy-LandingZone.ps1 -Config contoso -Layer insights
 ```

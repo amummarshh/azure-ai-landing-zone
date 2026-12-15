@@ -386,14 +386,16 @@ flowchart TB
   SETUP --> USE
 ```
 
+`<name>` is your deployment's name, for example `contoso`.
+
 | Stage | Command | Ends with |
 |---|---|---|
-| Prerequisites | `./scripts/Initialize-Prerequisites.ps1 -Config contoso` | `All N prerequisites are met.` |
-| Configure | `./scripts/New-LandingZoneConfig.ps1 -Name contoso` | `deployments/contoso/landing-zone.yaml` written |
-| Pre-check | `./scripts/Test-LandingZoneConfig.ps1 -Config contoso` | `Pre-check PASSED` |
-| Deploy | `./scripts/Deploy-LandingZone.ps1 -Config contoso` | `Deployment complete.` and a reminder to back up `deployments/contoso/` |
-| Test | `./scripts/Invoke-SmokeTest.ps1 -Config contoso -Environment prod` | `Failed: 0` and a report |
-| Delete | `./scripts/Remove-LandingZone.ps1 -Config contoso -All` | `Removal complete.` |
+| Prerequisites | `./scripts/Initialize-Prerequisites.ps1 -Config <name>` | `All N prerequisites are met.` |
+| Configure | `./scripts/New-LandingZoneConfig.ps1 -Name <name>` | `deployments/<name>/landing-zone.yaml` written |
+| Pre-check | `./scripts/Test-LandingZoneConfig.ps1 -Config <name>` | `Pre-check PASSED` |
+| Deploy | `./scripts/Deploy-LandingZone.ps1 -Config <name>` | `Deployment complete.` and a reminder to back up `deployments/<name>/` |
+| Test | `./scripts/Invoke-SmokeTest.ps1 -Config <name> -Environment prod` | `Failed: 0` and a report |
+| Delete | `./scripts/Remove-LandingZone.ps1 -Config <name> -All` | `Removal complete.` |
 
 Run everything from **your machine**, in the repository folder, in **PowerShell 7**. Keep the computer awake during the
 deploy and the delete: they run for a long time, and a sleeping computer pauses the script (Azure keeps working, but
@@ -428,6 +430,14 @@ az login --tenant <tenant-id>
 (`${env:NAME}`); the wizard writes them straight into the configuration instead. Create the folder from a template
 and fill in the file:
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/New-LandingZoneConfig.ps1 -Name <name> -FromTemplate example
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate example
 ```
@@ -442,6 +452,14 @@ and fill in the file:
 | `AILZ_JUMPBOX_PASSWORD` | Leave empty: the deploy asks for it | — |
 
 **Step 4.** Run the prerequisites script. It checks each item and offers to fix what's missing, one at a time:
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Initialize-Prerequisites.ps1 -Config <name>
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./scripts/Initialize-Prerequisites.ps1 -Config contoso
@@ -469,11 +487,21 @@ configuration `landing-zone.yaml`, its IDs `landing-zone.env` and the `.generate
 script takes the deployment's name: `-Config contoso`. The **wizard** writes the configuration by asking questions;
 `-FromTemplate` starts from a commented template instead:
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/New-LandingZoneConfig.ps1 -Name <name>
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./scripts/New-LandingZoneConfig.ps1 -Name contoso
 ```
 
 **Two names, for two different things:**
+
+`<name>` is your deployment's name, for example `contoso`.
 
 | Name | What it is for | Where you see it | Rules | Example |
 |---|---|---|---|---|
@@ -561,6 +589,14 @@ The pre-check validates your configuration **and** your Azure environment before
 nothing, with two announced exceptions: a temporary AI Search service to test capacity (deleted right away), and the
 alternatives you accept, which it writes into your file.
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Test-LandingZoneConfig.ps1 -Config <name>
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./scripts/Test-LandingZoneConfig.ps1 -Config contoso
 ```
@@ -627,11 +663,27 @@ flowchart TB
 **Step 1.** Preview (optional). On a brand-new landing zone only the first layer can be previewed, because the later
 ones need its outputs; the pre-check already validated the rest.
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Deploy-LandingZone.ps1 -Config <name> -WhatIf
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./scripts/Deploy-LandingZone.ps1 -Config contoso -WhatIf
 ```
 
 **Step 2.** Deploy. It asks for the jumpbox password when it reaches the environment layer:
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Deploy-LandingZone.ps1 -Config <name>
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./scripts/Deploy-LandingZone.ps1 -Config contoso
@@ -645,10 +697,12 @@ retried once automatically. Fix the cause and **run the same command again**: fi
 **Deploying one layer at a time.** `-Layer` deploys only the layers you name, `-Environment` only those
 environments. Useful when different teams own the hub and the environments, or after a change:
 
+`<name>` is your deployment's name, for example `contoso`.
+
 | You changed | Command |
 |---|---|
-| An environment's settings (features, models, limits, `chat-auto`, access) | `./scripts/Deploy-LandingZone.ps1 -Config contoso -Layer environments -Environment prod` |
-| Firewall or hub settings | `./scripts/Deploy-LandingZone.ps1 -Config contoso -Layer connectivity` |
+| An environment's settings (features, models, limits, `chat-auto`, access) | `./scripts/Deploy-LandingZone.ps1 -Config <name> -Layer environments -Environment prod` |
+| Firewall or hub settings | `./scripts/Deploy-LandingZone.ps1 -Config <name> -Layer connectivity` |
 | The gateway's settings | `-Layer platform`, then `-Layer postdeploy` |
 | The dashboard, workbooks or alerts | `-Layer insights` |
 | Added an environment | `-Layer environments -Environment <new>`, then `-Layer insights,postdeploy` |
@@ -712,13 +766,23 @@ exact command or HTTP request (tokens redacted), the HTTP status and the raw res
 
 **Run it** as a user listed in the environment's `access.runtimePrincipals`:
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Invoke-SmokeTest.ps1 -Config <name> -Environment prod
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./scripts/Invoke-SmokeTest.ps1 -Config contoso -Environment prod
 ```
 
+`<name>` is your deployment's name, for example `contoso`.
+
 | Option | What it does | Default |
 |---|---|---|
-| `-Config` | The configuration file | `deployments/contoso/landing-zone.yaml` |
+| `-Config` | The deployment: its name (`deployments/<name>/landing-zone.yaml`), or a `.yaml` path | The only deployment in `deployments/`; with several, required |
 | `-Environment` | The environment to test | The first enabled one |
 | `-ChatAlias chat-auto-prod` | Runs the chat tests (no token, answer, jailbreak) against another alias of the environment | `chat-<env>` |
 | `-ResultsDirectory <folder>` | Where the report and JUnit results go | `test-results/` |
@@ -726,6 +790,14 @@ exact command or HTTP request (tokens redacted), the HTTP status and the raw res
 | `-DeploymentName ailz-env-prod` | The earlier form: the environment's deployment instead of `-Environment` | — |
 
 To run the chat tests against `chat-auto`:
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Invoke-SmokeTest.ps1 -Config <name> -Environment prod -ChatAlias chat-auto-prod
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./scripts/Invoke-SmokeTest.ps1 -Config contoso -Environment prod -ChatAlias chat-auto-prod
@@ -910,6 +982,14 @@ supports copy and paste of text): the tests read the environment from them.
 
 **Step 5.** The network tests:
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./tests/private/Test-PrivateNetwork.ps1 -Config <name> -Environment prod
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./tests/private/Test-PrivateNetwork.ps1 -Config contoso -Environment prod
 ```
@@ -924,6 +1004,14 @@ supports copy and paste of text): the tests read the environment from them.
 
 **Step 6.** The prompt agent test: a model call through the project's gateway connection, then a prompt agent created,
 asked a question and deleted:
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./tests/private/Test-PromptAgent.ps1 -Config <name> -Environment prod
+```
+
+Example, for the deployment `contoso`:
 
 ```powershell
 ./tests/private/Test-PromptAgent.ps1 -Config contoso -Environment prod
@@ -958,11 +1046,13 @@ results are comparable.
 
 **The three tests:**
 
+`<name>` is your deployment's name, for example `contoso`.
+
 | Agent | Command | Tests | Options |
 |---|---|---|---|
-| Foundry hosted agent | `./scripts/agents/Test-HostedAgent.ps1 -Config contoso -Environment prod` | The 5 standard prompts (grounding when Learn is published) + web chat to the agent | `-Repeat 5` (more traffic), `-Name` (another agent) |
-| Container App agent | `./scripts/agents/Test-ContainerAppAgent.ps1 -Config contoso -Environment prod` | Health check + the 5 standard prompts + conversation memory | `-Repeat 5`, `-Url http://localhost:8000` (a local copy), `-Name` |
-| Prompt agent lab | `./scripts/agents/Start-PromptAgentLab.ps1 -Config contoso -Environment prod` | A menu: quick test, content safety, conversation, chat, traffic burst, run all | `-Run 6` (no menu), `-BurstCount 50`, `-Alias chat-auto-prod`, `-KeepAgent` |
+| Foundry hosted agent | `./scripts/agents/Test-HostedAgent.ps1 -Config <name> -Environment prod` | The 5 standard prompts (grounding when Learn is published) + web chat to the agent | `-Repeat 5` (more traffic), `-Name` (another agent) |
+| Container App agent | `./scripts/agents/Test-ContainerAppAgent.ps1 -Config <name> -Environment prod` | Health check + the 5 standard prompts + conversation memory | `-Repeat 5`, `-Url http://localhost:8000` (a local copy), `-Name` |
+| Prompt agent lab | `./scripts/agents/Start-PromptAgentLab.ps1 -Config <name> -Environment prod` | A menu: quick test, content safety, conversation, chat, traffic burst, run all | `-Run 6` (no menu), `-BurstCount 50`, `-Alias chat-auto-prod`, `-KeepAgent` |
 
 **Which model answered.** With the agent on `chat-auto-<env>` (deployed with `-Alias chat-auto-prod`), each answer
 starts with the model that answered:
@@ -1097,16 +1187,18 @@ flowchart LR
   H ~~~ C ~~~ P
 ```
 
+`<name>` is your deployment's name, for example `contoso`.
+
 | | 1. Foundry hosted agent | 2. Container App agent | 3. Prompt agent lab |
 |---|---|---|---|
 | **What it is** | Your agent code (Microsoft Agent Framework) in a container that **Foundry runs** (preview), with its own web chat | A **web chat with an agent inside** on Azure Container Apps; no Foundry agent | A Foundry **prompt agent** (instructions + model, no code) for one session, with a test menu |
 | **Tools** | Microsoft Learn through the gateway's `learn` tool server | Microsoft Learn through `learn` | — |
 | **Calls the gateway as** | The agent's own identity | The spoke's workload identity | The project's identity (its gateway connection) |
 | **Needs** (`features`) | `jumpbox`, `containerRegistry`, `containerAppsEnvironment` | `jumpbox`, `containerRegistry`, `containerAppsEnvironment` | `jumpbox`, `gatewayConnection` |
-| **Deploy** | `./scripts/agents/Deploy-HostedAgent.ps1 -Config contoso -Environment prod` (~15 min) | `./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config contoso -Environment prod` (~8 min) | `./scripts/agents/Start-PromptAgentLab.ps1 -Config contoso -Environment prod` |
-| **Test** | `./scripts/agents/Test-HostedAgent.ps1 -Config contoso -Environment prod` | `./scripts/agents/Test-ContainerAppAgent.ps1 -Config contoso -Environment prod` | Menu choice `6` (Run all), or `-Run 6` |
+| **Deploy** | `./scripts/agents/Deploy-HostedAgent.ps1 -Config <name> -Environment prod` (~15 min) | `./scripts/agents/Deploy-ContainerAppAgent.ps1 -Config <name> -Environment prod` (~8 min) | `./scripts/agents/Start-PromptAgentLab.ps1 -Config <name> -Environment prod` |
+| **Test** | `./scripts/agents/Test-HostedAgent.ps1 -Config <name> -Environment prod` | `./scripts/agents/Test-ContainerAppAgent.ps1 -Config <name> -Environment prod` | Menu choice `6` (Run all), or `-Run 6` |
 | **Chat** | Its web chat in Edge on the jumpbox, or the Foundry portal | Its web chat in Edge on the jumpbox | Menu choice `4`, or the Foundry portal with `-KeepAgent` |
-| **Remove** | `./scripts/agents/Remove-HostedAgent.ps1 -Config contoso -Environment prod` (agent and web chat) | `./scripts/agents/Remove-ContainerAppAgent.ps1 -Config contoso -Environment prod` | `Q` in the menu (deletes the agent) |
+| **Remove** | `./scripts/agents/Remove-HostedAgent.ps1 -Config <name> -Environment prod` (agent and web chat) | `./scripts/agents/Remove-ContainerAppAgent.ps1 -Config <name> -Environment prod` | `Q` in the menu (deletes the agent) |
 
 **Every option:**
 
@@ -1176,6 +1268,8 @@ flowchart LR
 
 **Common changes:**
 
+`<name>` is your deployment's name, for example `contoso`.
+
 | I want to… | Change in the configuration | Then deploy |
 |---|---|---|
 | Give an app team access | Add `{ objectId: <group>, type: Group }` to `environments.<env>.access.runtimePrincipals` | `-Layer environments -Environment <env>` |
@@ -1185,7 +1279,7 @@ flowchart LR
 | Turn on `chat-auto`, or change its objective | `features.autoModelSelection: true`, `autoModelSelectionSettings.objective` | `-Layer environments -Environment <env>` |
 | Add an MCP tool server | `aiGateway.mcpServers` | `-Layer platform` |
 | Add an environment | `environments.<env>.enabled: true`, filled in, with its own spoke range | Pre-check, then `-Layer environments -Environment <env>`, then `-Layer insights,postdeploy`. With a new hub, also `-Layer connectivity` |
-| Remove an environment | — | `./scripts/Remove-LandingZone.ps1 -Config contoso -Environment <env>`, then `enabled: false` |
+| Remove an environment | — | `./scripts/Remove-LandingZone.ps1 -Config <name> -Environment <env>`, then `enabled: false` |
 | Restrict the gateway to known addresses | `aiGateway.baseline.allowedClientCidrs`, **including the hub firewall's public IP** (agents reach the gateway through it) | `-Layer platform,postdeploy` |
 
 **Onboarding an app team.** Add their Entra group to `access.runtimePrincipals`, deploy, then give them:
@@ -1220,6 +1314,14 @@ and Key Vaults are purged (not just soft-deleted), so every name can be used aga
 
 **Step 1.** Preview: lists everything it would remove, deletes nothing:
 
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Remove-LandingZone.ps1 -Config <name> -All -WhatIf
+```
+
+Example, for the deployment `contoso`:
+
 ```powershell
 ./scripts/Remove-LandingZone.ps1 -Config contoso -All -WhatIf
 ```
@@ -1228,10 +1330,12 @@ and Key Vaults are purged (not just soft-deleted), so every name can be used aga
 to **type the workload name**: any other answer, `y` included, deletes nothing. Always delete a landing zone with its
 **own** deployment folder (`-Config contoso`): another file deletes other resources.
 
+`<name>` is your deployment's name, for example `contoso`.
+
 | To remove | Command |
 |---|---|
-| Everything | `./scripts/Remove-LandingZone.ps1 -Config contoso -All` |
-| One environment (the hub and a shared gateway stay) | `./scripts/Remove-LandingZone.ps1 -Config contoso -Environment dev` |
+| Everything | `./scripts/Remove-LandingZone.ps1 -Config <name> -All` |
+| One environment (the hub and a shared gateway stay) | `./scripts/Remove-LandingZone.ps1 -Config <name> -Environment dev` |
 
 | Option | What it does |
 |---|---|
@@ -1285,10 +1389,12 @@ landing zone. The pre-check warns about it.
 
 Every script takes `-Config contoso`.
 
+`<name>` is your deployment's name, for example `contoso`.
+
 | Script | Options |
 |---|---|
 | `scripts/Initialize-Prerequisites.ps1` | `-Yes` (fix everything without asking), `-NonInteractive` (only report) |
-| `scripts/New-LandingZoneConfig.ps1` | `-Path` (where to write the file; default `deployments/contoso/landing-zone.yaml`) |
+| `scripts/New-LandingZoneConfig.ps1` | `-Name <name>` (the deployment folder `deployments/<name>/`; asked if left out), `-FromTemplate <template>` (`example`, `existing-hub`, `existing-spoke`, `dedicated-gateway`, `per-environment-gateway`) |
 | `scripts/Test-LandingZoneConfig.ps1` | `-SkipAzureChecks`, `-SkipCapacityTest`, `-NonInteractive` |
 | `scripts/Deploy-LandingZone.ps1` | `-WhatIf`, `-Layer monitoring,connectivity,platform,environments,insights,postdeploy`, `-Environment <names>` |
 | `scripts/Invoke-SmokeTest.ps1` | `-Environment`, `-ChatAlias`, `-ResultsDirectory`, `-NoReport`, `-DeploymentName` |
@@ -1438,6 +1544,8 @@ environment, `governance.monthlyBudget` sends emails at 80 % spent and 100 % for
 <a id="appendix-f"></a>
 ### Appendix F. Glossary
 
+`<name>` is your deployment's name, for example `contoso`.
+
 | Term | Meaning |
 |---|---|
 | **AI Gateway** | Azure's managed gateway for AI traffic (`Microsoft.ApiManagement/aigateways`): authenticates, limits, filters and logs every model and tool call |
@@ -1455,7 +1563,7 @@ environment, `governance.monthlyBudget` sends emails at 80 % spent and 100 % for
 | **Prompt agent** | An agent defined by instructions and a model, with no code |
 | **MCP** | Model Context Protocol: how agents discover and call tools. The gateway publishes tool servers such as `learn` |
 | **Layer** | One part of the deployment, deployed as one Azure deployment (`<workload>-<layer>`) |
-| **Deployment name** | The landing zone's folder on your machine, `deployments/<name>/`, and the value of `-Config` (`contoso`). Can differ from the workload name |
+| **Deployment name** | The landing zone's folder on your machine, `deployments/<name>/`, and the value of `-Config` (for example `contoso`). Can differ from the workload name |
 | **Workload name** | The short name in every resource name (`ailz5`) |
 | **Runtime principals** | The users, groups and identities allowed to call an environment's aliases |
 | **What-if** | A preview of the changes a deployment would make |
