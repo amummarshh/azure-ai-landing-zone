@@ -17,7 +17,7 @@ different, but the names of the buttons and fields are the same.
 | A GitHub account | Your private copy of the repository lives there |
 | A work account that can sign in to Azure and is **Owner** of the subscriptions the landing zone will use | To give the pipeline access to them |
 | The subscription IDs, regions and address ranges you want to use | The landing zone file asks for them ([Configure](02-configure.md) explains every setting) |
-| About two hours, plus a few days of waiting if you ask for the free pipeline agents (Step 6) | |
+| About two hours, plus a few days of waiting if you ask for the free pipeline agents (Step 6) | Microsoft checks each request by hand |
 
 Nothing else: no earlier deployment, no copy of the code, no tools. Every step is below.
 
@@ -378,23 +378,47 @@ Use **that account** in the browser, and keep the tenant ID for the check at the
 **You should have:** `https://dev.azure.com/<organization>`, connected to your directory. This full address
 opens Azure DevOps directly: bookmark it. `<organization>` is the name Step 9 needs.
 
-### Step 6. Make sure the organization can run pipelines
+### Step 6. Make sure the organization has a machine to run the pipeline
 
-**Where:** your browser. A new organization may have **no** Microsoft-hosted agent yet, and a run would wait
-forever with *No hosted parallelism has been purchased or granted*.
+**Where:** your browser.
 
-1. **Organization settings** › **Parallel jobs**. Look at **Microsoft-hosted** for private projects.
-2. If it shows 1 or more, you can go on. One **free** job is enough for the preview (Step 12); buy a paid one before
-   you deploy (Step 13). If it shows 0, choose one:
+Each time you click **Run**, Azure DevOps lends you a computer in the cloud that runs the scripts. Microsoft calls one
+of these a **Microsoft-hosted parallel job**. "Buying a parallel job" means renting one, month by month. You need at
+least one, free or paid:
 
-| Option | How | When it's ready |
+| | Free | Paid |
 |---|---|---|
-| **Free** | Fill in the form `https://aka.ms/azpipelines-parallelism-request` (your name, email, organization name, *Private* project) | A few business days, by email. Free jobs stop after 60 minutes, which a first deploy of an environment can exceed |
-| **Paid** (recommended to deploy) | **Organization settings** › **Billing** › set up billing with an Azure subscription, then **Microsoft-hosted CI/CD** › **Paid parallel jobs** › `1` › **Save** | At once. Jobs can run up to 6 hours |
+| Longest one job (the work inside a stage) can run | **60 minutes**, then it's stopped | **6 hours** |
+| Good for | The preview (Step 12) | The real deployment (Step 13): the firewall, the AI Gateway and the environment can take longer than 60 minutes |
+| Cost | Nothing | A monthly charge, shown on the Billing page |
+| When it's ready | Some organizations have it at once; otherwise a few business days after you ask | At once |
+
+**See what you have:** open `https://dev.azure.com/<organization>/_settings/buildqueue` (**Organization settings** ›
+**Parallel jobs**) and look at **Microsoft-hosted** under private projects.
+
+| It shows | Do this |
+|---|---|
+| Free: 1 | Go on to Step 7. Buy a paid one before Step 13 |
+| Paid: 1 or more | Go on to Step 7: nothing else to do |
+| 0 and 0 | Ask for the free one or buy a paid one (below). Without any, a run waits forever with *No hosted parallelism has been purchased or granted* |
+
+**Ask for the free one:** fill in the form `https://aka.ms/azpipelines-parallelism-request` (your name, email,
+organization name, *Private* project). The answer comes by email.
+
+**Buy a paid one:**
+
+1. Open `https://dev.azure.com/<organization>/_settings/billing` (**Organization settings** › **Billing**).
+2. If billing isn't set up yet: **Set up billing**, choose the Azure subscription that pays, **Save**.
+3. Find the row **Microsoft-hosted CI/CD** (it can be shortened to **MS Hosted CI/CD**).
+4. Under **Paid parallel jobs**, change `0` to `1`.
+5. Click **Save** at the bottom of the page.
+
+To stop paying later, set it back to `0` on the same page.
 
 ![Checking the parallel jobs, requesting the free grant or buying one](media/pipeline-06-agents.svg)
 
-**You should have:** at least 1 Microsoft-hosted parallel job (or your request sent; you can continue meanwhile).
+**You should have:** at least 1 Microsoft-hosted parallel job, free or paid (or your request sent; you can continue
+meanwhile).
 
 ### Step 7. Create the pipeline's identity
 
@@ -594,7 +618,8 @@ opens:
 
 Click **Run**. If the run says it needs permission to use a resource, click **View** › **Permit**. The run's page shows one box per stage; they turn green one after the other. Click a box to read
 its log. When **Preview** is green, open the **Extensions** tab: the what-if lists what the deploy would create or
-change. On a first deployment it stops after the first layer, because the later layers need it to exist.
+change. On a first deployment it lists only about 4 items (the monitoring
+layer): that's normal, because the later layers need it to exist before they can be previewed.
 
 ![First run with Stop after the preview ticked](media/pipeline-12-preview.svg)
 
@@ -603,7 +628,12 @@ change. On a first deployment it stops after the first layer, because the later 
 
 ### Step 13. Deploy and approve
 
-**Before you deploy**, have one **paid** Microsoft-hosted job (Step 6): a free job stops after 60 minutes.
+**Before you deploy**, buy one paid parallel job ([Step 6](#step-6-make-sure-the-organization-has-a-machine-to-run-the-pipeline)):
+the free one stops a job after 60 minutes, and this deployment can take longer. If you stay on the free one and a job is
+stopped, nothing is lost: what was created stays, and **Rerun failed jobs** on the run's page continues from there.
+
+The deployment creates resources that cost money while they exist, mainly the firewall, Bastion, AI Search and the
+jumpbox. [Delete](#delete) removes them when you no longer need them.
 
 **Where:** your browser. **Run pipeline** again with the same values, but **untick Stop after the preview**.
 
@@ -665,10 +695,57 @@ choose one:
 
 Rerunning is safe: layers already deployed are checked and kept, and the run continues where it failed.
 
-**The pre-check found an alternative.** With **Stop and report**, the run fails and the log says which value to set,
-for example `set aiSearch.region = centralus`. Set it in the file, commit, run again. With **Use the alternative and
-continue**, the run uses it and shows a warning with the change: commit the same change, or the next run finds it
-again (and a later delete would look in the wrong region).
+### The pre-check found no capacity in your region
+
+Not an error in your file: Azure has no room for that service in that region right now. The pre-check looks for the
+nearest region that works, tests it, and the log's last lines say which value to set. Example:
+
+```text
+XX  Environment prod (AI Search): eastus2: no capacity (InsufficientResourcesAvailable). AI Search in eastus works ...: set environments.prod.data.searchLocation = eastus
+```
+
+Only AI Search moves to the other region; everything else stays. To accept it:
+
+1. Open the file and set the value the log names. Here, under `prod` › `data`, change `searchLocation: ""` to
+   `searchLocation: eastus`. Save it.
+
+   **Command** (`<name>` is your deployment's name):
+
+   ```powershell
+   notepad deployments\<name>\landing-zone.yaml
+   ```
+
+   Example, for the deployment `contoso`:
+
+   ```powershell
+   notepad deployments\contoso\landing-zone.yaml
+   ```
+
+2. Commit it:
+
+   **Command** (`<name>` is your deployment's name):
+
+   ```powershell
+   git commit -m "Region with capacity" deployments/<name>/landing-zone.yaml
+   ```
+
+   Example, for the deployment `contoso`:
+
+   ```powershell
+   git commit -m "Region with capacity" deployments/contoso/landing-zone.yaml
+   ```
+
+3. Send it to GitHub:
+
+   ```powershell
+   git push
+   ```
+
+4. **Run pipeline** again with the same values. Don't use **Rerun failed jobs**: it uses the old file.
+
+If you chose **Use the alternative and continue** in the form, the run uses the other region by itself and shows a
+warning with the change. Make the same change in your file, or the next run looks for an alternative again, and a later
+delete would look in the wrong region.
 
 ## Change a landing zone
 
@@ -716,8 +793,7 @@ The **Check** stage shows what would be deleted (nothing is deleted there); the 
 
 | Limit | What to do |
 |---|---|
-| A new Azure DevOps organization may have no Microsoft-hosted parallel job: runs wait with *No hosted parallelism has been purchased or granted* | Request the free grant (`https://aka.ms/azpipelines-parallelism-request`, answered in a few business days), buy one parallel job (**Organization settings** › **Parallel jobs**), or use a Managed DevOps Pool |
-| Microsoft-hosted agents stop a job after 60 minutes on the free tier (6 hours on paid parallel jobs) | A first deploy of an environment can take longer: buy one Microsoft-hosted parallel job, or use a Managed DevOps Pool (`-PoolSubnetId`) |
+| A new organization may have no machine to run pipelines, and the free one stops a job after 60 minutes | [Step 6](#step-6-make-sure-the-organization-has-a-machine-to-run-the-pipeline) explains both, or use a Managed DevOps Pool in your own network (`-PoolSubnetId`) |
 | Interactive scripts don't run in a pipeline | The prompt agent lab and the tests from inside the network (jumpbox) stay manual: [Test and report](05-test-and-report.md#tests-from-inside-the-network-jumpbox), [Agents](10-agents.md) |
 | The variable group holds the values of one deployment | One group per deployment (`ailz-<name>`); the setup creates it from that deployment's `landing-zone.env` |
 
