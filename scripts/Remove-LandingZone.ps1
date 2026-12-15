@@ -37,6 +37,15 @@ $unknown = @($Environment | Where-Object { $_ -and $_ -notin @($plan.environment
 if ($unknown.Count) { throw "Not an enabled environment in ${Config}: $($unknown -join ', '). Enabled: $(@($plan.environments | ForEach-Object { $_.name }) -join ', ')." }
 $targets = if ($All) { @($plan.environments) } else { @($plan.environments | Where-Object { $_.name -in $Environment }) }
 
+$label = Get-DeploymentLabel $Config
+$planSubs = @(@($plan.hub.subscriptionId, $plan.gateway.subscriptionId, $plan.monitoring.subscriptionId) + @($targets | ForEach-Object { $_.subscriptionId }) | Where-Object { $_ } | Sort-Object -Unique)
+Write-Step "Deployment $label"
+Write-Host "    configuration  $Config"
+Write-Host "    workload       $($plan.workload)"
+Write-Host "    subscriptions  $($planSubs -join ', ')"
+# Reading what to remove takes about a minute (several Azure queries): say so, so it doesn't look stuck.
+Write-Step 'Finding what to remove (1 to 2 minutes; nothing is deleted yet)'
+
 $groups = [System.Collections.Generic.List[object]]::new()
 foreach ($e in $targets) {
     if ($e.spokeMode -eq 'new') { $groups.Add([pscustomobject]@{ sub = $e.subscriptionId; rg = $e.networkRg }) }
@@ -97,6 +106,7 @@ if ($All -and $plan.gateway.shared) {
         $createdSubnets.Add([pscustomobject]@{ vnetId = $g.vnetId; name = $g.subnetName })
     }
     if ($g.placement -eq 'dedicated' -and $g.networkMode -eq 'new' -and $plan.hub.vnetId) {
+        Write-Host '    ..  AI Gateway network: hub peering and DNS zone links'
         # The new gateway VNet goes with the gateway resource group; its hub-side peering and DNS zone links don't.
         $gatewayExtras.peerings = @(Get-HubPeeringIds $g.vnetId "peer-to-$($g.vnetName)")
         if ($plan.hub.dnsZonesResourceGroupId) {
@@ -110,6 +120,7 @@ $api = 'api-version=2026-11-01'
 $gwId = if ($plan.gateway.shared) { "/subscriptions/$($plan.gateway.subscriptionId)/resourceGroups/$($plan.gateway.resourceGroup)/providers/Microsoft.ApiManagement/aigateways/$($plan.gateway.name)" } else { $null }
 $extras = @{}
 foreach ($e in $targets) {
+    Write-Host "    ..  environment $($e.name): hub peering, DNS zone links, AI Gateway aliases and model provider"
     $x = [ordered]@{ peerings = @(); dnsZones = @(); dnsSub = $null; dnsRg = $null; dnsLink = "link-$($e.hubLinkName)"; aliases = @(); provider = $false
         budget = "budget-$($e.resourcePrefix)"; spokeResources = @() }
     if ($plan.hub.mode -ne 'none' -and $plan.hub.vnetId -and $e.vnetId) {
@@ -143,13 +154,8 @@ foreach ($e in $targets) {
     }
     $extras[$e.name] = $x
 }
+Write-Ok 'Found everything. The list follows'
 
-$label = Get-DeploymentLabel $Config
-$planSubs = @(@($plan.hub.subscriptionId, $plan.gateway.subscriptionId, $plan.monitoring.subscriptionId) + @($targets | ForEach-Object { $_.subscriptionId }) | Where-Object { $_ } | Sort-Object -Unique)
-Write-Step "Deployment $label"
-Write-Host "    configuration  $Config"
-Write-Host "    workload       $($plan.workload)"
-Write-Host "    subscriptions  $($planSubs -join ', ')"
 Write-Step 'This removes'
 $groups | ForEach-Object { Write-Host "    resource group $($_.rg)  (subscription $($_.sub))" }
 foreach ($e in $targets) {
