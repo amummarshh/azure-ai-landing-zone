@@ -110,9 +110,9 @@ function Browser($url, $app, $nav, $crumb) {
     }
     $s
 }
-function Terminal($lines, $show) {
+function Terminal($lines, $show, $title = 'PowerShell 7') {
     # $lines: strings; a leading 'PS ' line is a command. Colour by prefix: '+' green, '!' yellow, '#' gray.
-    $s = (Rect 0 0 $W $CapY '#0c0c0c' 'none' 0) + (Rect 0 0 $W 34 '#2b2b2b' 'none' 0) + (Txt 16 22 'PowerShell 7' 13 '#d4d4d4')
+    $s = (Rect 0 0 $W $CapY '#0c0c0c' 'none' 0) + (Rect 0 0 $W 34 '#2b2b2b' 'none' 0) + (Txt 16 22 $title 13 '#d4d4d4')
     $y = 62
     foreach ($l in @($lines)[0..([math]::Min($show, @($lines).Count) - 1)]) {
         $fill = '#cccccc'; $txt = $l
@@ -126,9 +126,9 @@ function Terminal($lines, $show) {
     }
     $s
 }
-function TermFrames($lines, $cuts, $captions, $secs = 4.5) {
+function TermFrames($lines, $cuts, $captions, $secs = 4.5, $title = 'PowerShell 7') {
     # One frame per cut (number of lines shown), with its caption.
-    for ($i = 0; $i -lt $cuts.Count; $i++) { @{ body = (Terminal $lines $cuts[$i]); caption = $captions[$i]; secs = $secs } }
+    for ($i = 0; $i -lt $cuts.Count; $i++) { @{ body = (Terminal $lines $cuts[$i] $title); caption = $captions[$i]; secs = $secs } }
 }
 
 # ---- One SVG per step -------------------------------------------------------------------------------------------
@@ -174,15 +174,62 @@ $steps['pipeline-01-repository.svg'] = @('Make a private copy of the repository 
             (Txt 60 180 'https://github.com/contoso/azure-ai-landing-zone' 15 '#0969da') + (Rect 60 210 70 24 '#ffffff' '#d0d7de' 12) + (Txt 95 227 'Private' 12 '#59636e' 500 'middle') + (Hi 60 162 420 74) }
 ))
 
-# 2. Clone it and bring the deployment folder
-$l2 = @('PS C:\work> git clone https://github.com/contoso/azure-ai-landing-zone.git ailz-pipeline', "Cloning into 'ailz-pipeline'...", 'Resolving deltas: 100% (812/812), done.',
-    'PS C:\work> cd ailz-pipeline', 'PS C:\work\ailz-pipeline> Copy-Item -Recurse ..\azure-ai-landing-zone\deployments\contoso deployments\',
-    'PS C:\work\ailz-pipeline> Get-ChildItem deployments\contoso -Name', '.generated', 'landing-zone.env', 'landing-zone.yaml')
-$steps['pipeline-02-clone.svg'] = @('Get your private copy on your machine and bring your deployment folder', @(
-    TermFrames $l2 @(3, 5, 9) @('Clone your private copy (your GitHub account in the URL) into a new folder', 'Go into it and copy in the deployment folder you made with the wizard', 'Check: the folder has its landing-zone.yaml and landing-zone.env')))
+# 2. Tools on your machine
+$l2a = @('PS C:\Users\you> winget install --id Microsoft.PowerShell -e', 'Found PowerShell [Microsoft.PowerShell]', '+Successfully installed',
+    'PS C:\Users\you> winget install --id Git.Git -e', 'Found Git [Git.Git]', '+Successfully installed',
+    'PS C:\Users\you> winget install --id Microsoft.AzureCLI -e', 'Found Microsoft Azure CLI [Microsoft.AzureCLI]', '+Successfully installed')
+$l2b = @('PS C:\Users\you> $PSVersionTable.PSVersion.ToString()', '7.5.4', 'PS C:\Users\you> git --version', 'git version 2.51.0.windows.1',
+    'PS C:\Users\you> az version --query ''"azure-cli"'' -o tsv', '2.79.0')
+$steps['pipeline-02-tools.svg'] = @('Install the tools on your machine', @(
+    @(TermFrames $l2a @(3, 6, 9) @('Start menu: type PowerShell, open Windows PowerShell. Install PowerShell 7', 'Install Git', 'Install the Azure CLI. Then close this window') 4.5 'Windows PowerShell') +
+    @(TermFrames $l2b @(6) @('Start menu: open PowerShell 7 (a new window). Check: three version numbers') 6)))
+
+# 3. Get the code and sign in
+$l3 = @('PS C:\Users\you> mkdir C:\work; cd C:\work', 'PS C:\work> git clone https://github.com/contoso/azure-ai-landing-zone.git',
+    '#A window asks you to sign in to GitHub: sign in (your copy is private).', "Cloning into 'azure-ai-landing-zone'...",
+    'PS C:\work> cd azure-ai-landing-zone', 'PS C:\work\azure-ai-landing-zone> ./scripts/Initialize-Prerequisites.ps1 -ToolsOnly', '==> Tools',
+    '+    OK  PowerShell 7: PowerShell 7.5.4', '+    OK  Azure CLI: Azure CLI 2.79.0', '+    OK  Bicep: Bicep CLI version 0.38.33',
+    '!    ..  Azure CLI extension: aigateway is not installed (the scripts use it for the AI Gateway; ...)', '        Download and run the installer for you? [y] yes / [n] no: y',
+    '+    OK  Azure CLI extension: aigateway 1.0.0b36', '+    OK  PowerShell module: powershell-yaml 0.4.12', '+    OK  PowerShell module: Pester 5.7.1', '+All 7 tools are ready (1 fixed now).',
+    'PS C:\work\azure-ai-landing-zone> az login', '#A browser opens: sign in with your work account.', '+Signed in as you@contoso.com')
+$steps['pipeline-03-code.svg'] = @('Get your private copy on your machine and sign in', @(
+    TermFrames $l3 @(5, 10, 16, 19) @('Make a work folder, clone your private copy (your GitHub account in the URL), go into it', 'Check the tools the scripts need', 'Answer y to each item it offers to install. Must end with: tools are ready', 'Sign in to Azure') 5))
+
+# 4a. Deployment folder with the wizard
+$l4a = @('PS C:\work\azure-ai-landing-zone> ./scripts/New-LandingZoneConfig.ps1 -Name contoso', '', 'Azure AI Landing Zone: configuration wizard',
+    'Answer each question, or press Enter for the default in brackets.', '==> General', 'Microsoft Entra tenant ID [00000000-0000-0000-0000-00000000000a]:',
+    'Workload short name, used in resource names (2-6 lowercase letters or digits) [ailz]: ctso', '==> 1. Hub (connectivity)', 'Hub (existing / new / none) [new]: new',
+    'Connectivity subscription ID for the hub [00000000-0000-0000-0000-000000000001]:', '#   ... hub, AI Gateway and monitoring questions ...', '==> 4. Environments',
+    'Do you need a dev environment? (y / n) [y]: y', '#   ... subscription, region, network, models, limits, access for dev ...', 'Do you need a test environment? (y / n) [n]: n',
+    'Do you need a prod environment? (y / n) [y]: y', '+    OK  Configuration written to deployments/contoso/landing-zone.yaml',
+    'PS C:\work\azure-ai-landing-zone> ./scripts/Test-LandingZoneConfig.ps1 -Config contoso -SkipAzureChecks', '#   ...', '+Configuration checks passed (Azure checks skipped).')
+$steps['pipeline-04a-wizard.svg'] = @('Create the deployment folder with the wizard', @(
+    TermFrames $l4a @(7, 13, 17, 20) @('Start the wizard with a name for this landing zone. Enter keeps the default in brackets', 'It asks about the hub, the AI Gateway, monitoring, then each environment', 'It writes deployments/contoso/landing-zone.yaml, with your answers (IDs included)', 'Check the file. Must end with: Configuration checks passed') 5.5))
+
+# 4b. Deployment folder from a template
+$l4b = @('PS C:\work\azure-ai-landing-zone> ./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate full',
+    '+    OK  Created deployments/contoso/ with your own copies of the full template:', '    deployments/contoso/landing-zone.yaml   copied from config/landing-zone.example.yaml',
+    '    deployments/contoso/landing-zone.env    copied from config/landing-zone.env.example')
+$env4 = @('AILZ_TENANT_ID="00000000-0000-0000-0000-00000000000a"', 'AILZ_HUB_SUBSCRIPTION_ID="00000000-0000-0000-0000-000000000001"', 'AILZ_CORP_SUBSCRIPTION_ID="00000000-0000-0000-0000-000000000002"',
+    'AILZ_OPERATOR_OBJECT_ID="00000000-0000-0000-0000-000000000003"', 'AILZ_ALERT_EMAIL="ops@contoso.com"', 'AILZ_JUMPBOX_PASSWORD="••••••••••••••"')
+$notepad = { param($title, $lines, $hi)
+    $s = (Rect 0 0 $W $CapY '#ffffff' 'none' 0) + (Rect 0 0 $W 34 '#f3f3f3' 'none' 0) + (Txt 16 22 $title 13 '#201f1e') + (Txt 16 56 'File   Edit   View' 13 '#323130')
+    $y = 92; foreach ($l in $lines) { $s += Txt 16 $y $l 14 '#201f1e' 400 'start' -Mono; $y += 24 }
+    $s + $hi }
+$l4c = @('PS C:\work\azure-ai-landing-zone> az account show --query tenantId -o tsv', '00000000-0000-0000-0000-00000000000a',
+    'PS C:\work\azure-ai-landing-zone> az account list --query "[].{name:name, id:id}" -o table', 'Name              Id', '----------------  ------------------------------------',
+    'Connectivity      00000000-0000-0000-0000-000000000001', 'Landing zone      00000000-0000-0000-0000-000000000002', 'PS C:\work\azure-ai-landing-zone> az ad signed-in-user show --query id -o tsv', '00000000-0000-0000-0000-000000000003')
+$steps['pipeline-04b-template.svg'] = @('Create the deployment folder from a template', @(
+    @(TermFrames $l4b @(4) @('Copy a template into your new folder deployments/contoso/') 5) +
+    @(@{ secs = 6; caption = 'Edit landing-zone.yaml: the regions, address ranges, models... (each setting is explained in the file)'
+            body = & $notepad 'landing-zone.yaml - Notepad' @('workload: ctso', 'hub:', '  mode: new', '  new:', '    region: eastus2', '    addressSpace: 10.0.0.0/22', 'aiGateway:', '  placement: hub', 'environments:', '  dev:', '    region: eastus2', '  prod:', '    region: eastus2') ((Hi 16 76 200 20) + (Hi 16 172 200 20)) }) +
+    @(TermFrames $l4c @(9) @('Find your IDs: the tenant, the subscriptions, and your own object ID') 6) +
+    @(@{ secs = 6; caption = 'Fill them in landing-zone.env, between the quotes. Save'
+            body = & $notepad 'landing-zone.env - Notepad' $env4 (Hi 12 74 560 144) }) +
+    @(TermFrames @('PS C:\work\azure-ai-landing-zone> ./scripts/Test-LandingZoneConfig.ps1 -Config contoso -SkipAzureChecks', '#   ...', '+Configuration checks passed (Azure checks skipped).') @(3) @('Check the files. Must end with: Configuration checks passed') 5)))
 
 # 3. Azure DevOps organization
-$steps['pipeline-03-organization.svg'] = @('Create an Azure DevOps organization connected to your Microsoft Entra directory', @(
+$steps['pipeline-05-organization.svg'] = @('Create an Azure DevOps organization connected to your Microsoft Entra directory', @(
     @{ secs = 5; caption = 'Open dev.azure.com and sign in with your work account (the one you use for Azure)'
         body = (Browser 'dev.azure.com' 'none') + (Txt 550 190 'Azure DevOps' 34 '#0078d4' 600 'middle') + (Txt 550 230 'Plan smarter, collaborate better, and ship faster.' 16 '#323130' 400 'middle') +
             (Btn 470 270 160 'Sign in') + (Hi 470 270 160 32) }
@@ -199,7 +246,7 @@ $steps['pipeline-03-organization.svg'] = @('Create an Azure DevOps organization 
 ))
 
 # 4. Hosted agents
-$steps['pipeline-04-agents.svg'] = @('Make sure the organization can run pipeline jobs', @(
+$steps['pipeline-06-agents.svg'] = @('Make sure the organization can run pipeline jobs', @(
     @{ secs = 6; caption = 'Organization settings › Parallel jobs. Microsoft-hosted 0 means runs would wait'
         body = (Browser 'dev.azure.com/contoso/_settings/buildqueue' 'adoorg' 'Parallel jobs' 'contoso / Settings / Parallel jobs') + (Txt 260 130 'Parallel jobs' 22 '#201f1e' 600) +
             (Txt 260 175 'Private projects' 16 '#201f1e' 600) + (Txt 260 210 'Microsoft-hosted' 14 '#201f1e' 600) + (Txt 460 210 'Free parallel jobs: 0' 14) + (Txt 660 210 'Paid parallel jobs: 0' 14) + (Btn 880 192 90 'Change' 'secondary') +
@@ -213,17 +260,14 @@ $steps['pipeline-04-agents.svg'] = @('Make sure the organization can run pipelin
             (Txt 260 175 'Microsoft-hosted CI/CD' 15 '#201f1e' 600) + (Input 260 200 160 'Paid parallel jobs' '1') + (Hi 255 185 170 60) + (Btn 260 290 90 'Save') }
 ))
 
-# 5. Pipeline identity
-$l5 = @('PS C:\work\ailz-pipeline> az login', '#A web browser opens: sign in with an account that is Owner of the subscriptions.', '+Signed in as you@contoso.com',
-    "PS C:\work\ailz-pipeline> `$app = az ad app create --display-name ailz-pipeline --query appId -o tsv; az ad sp create --id `$app --query id -o tsv",
-    '11111111-2222-3333-4444-555555555555', 'PS C:\work\ailz-pipeline> $app', '00000000-1111-2222-3333-444444444444',
-    'PS C:\work\ailz-pipeline> Get-Content deployments\contoso\landing-zone.env | ForEach-Object { if ($_ -match ...',
-    '#  ... az role assignment create --assignee $app --role Owner --scope "/subscriptions/$_" ... }', 'Owner', 'Owner')
-$steps['pipeline-05-identity.svg'] = @("Create the pipeline's identity and give it access", @(
-    TermFrames $l5 @(3, 5, 7, 11) @('Sign in to Azure', "Create the pipeline's app registration and service principal", "`$app holds its application (client) ID: you'll need it in Step 7", 'Give it Owner on every subscription in your landing-zone.env (one Owner line each)')))
+# 7. Pipeline identity
+$l5 = @("PS C:\work\azure-ai-landing-zone> `$app = az ad app create --display-name ailz-pipeline --query appId -o tsv; az ad sp create --id `$app --query id -o tsv",
+    '11111111-2222-3333-4444-555555555555', 'PS C:\work\azure-ai-landing-zone> $app', '00000000-1111-2222-3333-444444444444')
+$steps['pipeline-07-identity.svg'] = @("Create the pipeline's identity", @(
+    TermFrames $l5 @(2, 4) @("Create the pipeline's app registration and its service principal", "`$app holds its application (client) ID. Keep this window open: Step 9 uses it") 6))
 
 # 6. GitHub token
-$steps['pipeline-06-token.svg'] = @('Create a GitHub token for the setup', @(
+$steps['pipeline-08-token.svg'] = @('Create a GitHub token for the setup', @(
     @{ secs = 5; caption = 'github.com › your picture › Settings › Developer settings › Personal access tokens › Tokens (classic)'
         body = (Browser 'github.com/settings/tokens' 'github') + (Txt 40 130 'Personal access tokens (classic)' 20 '#1f2328' 600) +
             (Btn ($W - 260) 110 220 'Generate new token ▾' 'secondary') + (Rect ($W - 260) 146 220 60 '#ffffff' '#d0d7de' 6) + (Txt ($W - 248) 168 'Generate new token' 13) +
@@ -237,24 +281,24 @@ $steps['pipeline-06-token.svg'] = @('Create a GitHub token for the setup', @(
         body = (Browser 'github.com/settings/tokens' 'github') + (Txt 40 130 'Make sure to copy your personal access token now.' 16 '#1f2328' 600) +
             (Rect 40 150 600 40 '#dafbe1' '#4ac26b' 6) + (Txt 56 176 'ghp_••••••••••••••••••••••••••••••••••••' 14 '#1f2328' 400 'start' -Mono) + (Txt 610 176 '⧉' 18 '#1f2328') + (Hi 600 155 32 30) }
     @{ secs = 5; caption = 'In PowerShell: paste it when asked (it shows as stars)'
-        body = (Terminal @("PS C:\work\ailz-pipeline> `$gh = Read-Host -AsSecureString 'GitHub token'", 'GitHub token: ****************************************', 'PS C:\work\ailz-pipeline>') 3) }
+        body = (Terminal @("PS C:\work\azure-ai-landing-zone> `$gh = Read-Host -AsSecureString 'GitHub token'", 'GitHub token: ****************************************', 'PS C:\work\azure-ai-landing-zone>') 3) }
 ))
 
 # 7. The setup script
-$l7 = @('PS C:\work\ailz-pipeline> ./scripts/optional/Initialize-AzureDevOps.ps1 -Config contoso `',
-    '>>   -OrganizationUrl https://dev.azure.com/contoso -GitHubRepository contoso/azure-ai-landing-zone -PipelineClientId $app -GitHubToken $gh',
+$l7 = @('PS C:\work\azure-ai-landing-zone> ./scripts/optional/Initialize-AzureDevOps.ps1 -Config contoso `',
+    '>>   -OrganizationUrl https://dev.azure.com/contoso -GitHubRepository contoso/azure-ai-landing-zone -PipelineClientId $app -GitHubToken $gh -GrantAccess',
     '==> Deployment contoso', '+    OK  Workload ctso; environments: dev, prod', '==> Project ai-landing-zone', '+    OK  Project ID 1b2c3d4e-0000-0000-0000-000000000000',
     '==> Service connection sc-ailz (workload identity federation, no secret)', "+    OK  Federated credential on the pipeline's app (subject sc://contoso/ai-landing-zone/sc-ailz)",
-    "==> The pipeline's access to the subscriptions", '+    OK  00000000-0000-0000-0000-000000000000 : Owner',
+    "==> The pipeline's access to the subscriptions", '+    OK  00000000-0000-0000-0000-000000000001 : Owner (granted now)', '+    OK  00000000-0000-0000-0000-000000000002 : Owner (granted now)',
     '==> Environments and approvals', '+    OK  ailz-shared (approval by you@contoso.com)', '+    OK  dev (no approval)', '+    OK  prod (approval by you@contoso.com)', '+    OK  ailz-teardown (approval by you@contoso.com)',
     '==> Variable group ailz-contoso', '+    OK  8 values (AILZ_JUMPBOX_PASSWORD is secret)',
     '==> Pipelines', '+    OK  ailz-deploy (id 12): pipelines/azure-pipelines.yml', '+    OK  ailz-teardown (id 13): pipelines/teardown.yml', '+    OK  ailz-pull-request (id 14): pipelines/pull-request.yml',
     '+Azure DevOps is ready: https://dev.azure.com/contoso/ai-landing-zone')
-$steps['pipeline-07-setup.svg'] = @('Run the setup script', @(
-    TermFrames $l7 @(2, 10, 17, 22) @('Run the setup with your deployment name, organization URL, repository, $app and $gh', 'It creates the project and the sign-in, and checks the access you gave in Step 5', 'Environments with approvals; the variable group from your landing-zone.env', 'The three pipelines. Must end with: Azure DevOps is ready')))
+$steps['pipeline-09-setup.svg'] = @('Run the setup script', @(
+    TermFrames $l7 @(2, 11, 18, 23) @('Run the setup with your deployment name, organization URL, repository, $app and $gh', 'It creates the project and the sign-in, and gives the pipeline Owner on your subscriptions', 'Environments with approvals; the variable group (your landing-zone.env values, the jumpbox password)', 'The three pipelines. Must end with: Azure DevOps is ready')))
 
 # 8. Check Azure DevOps
-$steps['pipeline-08-check.svg'] = @('Check what the setup created in Azure DevOps', @(
+$steps['pipeline-10-check.svg'] = @('Check what the setup created in Azure DevOps', @(
     @{ secs = 5; caption = 'dev.azure.com/<organization>/ai-landing-zone › Pipelines: three pipelines'
         body = (Browser 'dev.azure.com/contoso/ai-landing-zone/_build' 'ado' 'Pipelines' 'contoso / ai-landing-zone / Pipelines') + (Txt 230 130 'Pipelines' 22 '#201f1e' 600) +
             (Txt 230 175 'ailz-deploy' 15 '#0078d4' 600) + (Txt 230 215 'ailz-teardown' 15 '#0078d4' 600) + (Txt 230 255 'ailz-pull-request' 15 '#0078d4' 600) +
@@ -269,11 +313,11 @@ $steps['pipeline-08-check.svg'] = @('Check what the setup created in Azure DevOp
 ))
 
 # 9. Commit the landing zone file
-$l9 = @('PS C:\work\ailz-pipeline> git add -f deployments/contoso/landing-zone.yaml', 'PS C:\work\ailz-pipeline> git commit -m "Landing zone contoso"',
+$l9 = @('PS C:\work\azure-ai-landing-zone> git add -f deployments/contoso/landing-zone.yaml', 'PS C:\work\azure-ai-landing-zone> git commit -m "Landing zone contoso"',
     '[main 1a2b3c4] Landing zone contoso', ' 1 file changed, 241 insertions(+)', ' create mode 100644 deployments/contoso/landing-zone.yaml',
-    'PS C:\work\ailz-pipeline> git push', 'To https://github.com/contoso/azure-ai-landing-zone.git', '   9f8e7d6..1a2b3c4  main -> main')
-$steps['pipeline-09-commit.svg'] = @('Put the landing zone file in your repository', @(
-    (TermFrames $l9 @(1, 5, 8) @('Add the landing-zone.yaml on purpose (-f): the deployments folder is ignored otherwise', 'Commit it: 1 file changed. Never the landing-zone.env', 'Push it to your private copy')) +
+    'PS C:\work\azure-ai-landing-zone> git push', 'To https://github.com/contoso/azure-ai-landing-zone.git', '   9f8e7d6..1a2b3c4  main -> main')
+$steps['pipeline-11-commit.svg'] = @('Put the landing zone file in your repository', @(
+    @(TermFrames $l9 @(1, 5, 8) @('Add the landing-zone.yaml on purpose (-f): the deployments folder is ignored otherwise', 'Commit it: 1 file changed. Never the landing-zone.env', 'Push it to your private copy')) +
     @(@{ secs = 5; caption = 'On GitHub: deployments/contoso has the landing-zone.yaml, and no .env'
             body = (Browser 'github.com/contoso/azure-ai-landing-zone/tree/main/deployments/contoso' 'github') + (Txt 40 130 'azure-ai-landing-zone / deployments / contoso' 18 '#1f2328' 600) +
                 (Rect 40 150 700 44 '#f6f8fa' '#d0d7de' 6) + (Txt 56 177 'Landing zone contoso' 14 '#59636e') + (Rect 40 194 700 40 '#ffffff' '#d0d7de' 0) + (Txt 56 219 'landing-zone.yaml' 14 '#1f2328') + (Hi 40 194 700 40) })
@@ -297,7 +341,7 @@ $runPage = {
 }
 $listPage = (Browser 'dev.azure.com/contoso/ai-landing-zone/_build?definitionId=12' 'ado' 'Pipelines' 'contoso / ai-landing-zone / Pipelines / ailz-deploy') +
     (Txt 230 130 'ailz-deploy' 22 '#201f1e' 600) + (Txt 230 170 'Runs   Branches   Analytics' 14 '#605e5c') + (Btn ($W - 160) 108 130 'Run pipeline')
-$steps['pipeline-10-preview.svg'] = @('First run: preview only', @(
+$steps['pipeline-12-preview.svg'] = @('First run: preview only', @(
     @{ secs = 4; caption = 'Pipelines › ailz-deploy › Run pipeline (top right)'; body = $listPage + (Hi ($W - 160) 108 130 32) }
     @{ secs = 7; caption = 'Deployment: your folder name. Environments: one per line. Tick Stop after the preview. Run'
         body = $listPage + (& $form $true) + (Hi 835 150 230 55) + (Hi 615 240 210 66) + (Hi 615 314 400 22) + (Hi 990 530 80 32) }
@@ -313,7 +357,7 @@ $steps['pipeline-10-preview.svg'] = @('First run: preview only', @(
 ))
 
 # 11. Deploy and approve
-$steps['pipeline-11-deploy.svg'] = @('Deploy: run again and approve', @(
+$steps['pipeline-13-deploy.svg'] = @('Deploy: run again and approve', @(
     @{ secs = 6; caption = 'Run pipeline again, this time with Stop after the preview NOT ticked'; body = $listPage + (& $form $false) + (Hi 615 314 400 22) + (Hi 990 530 80 32) }
     @{ secs = 6; caption = 'The run stops before Shared layers and asks for approval: click Review'
         body = & $runPage @(@('Validate', 'ok'), @('Prerequisites', 'ok'), @('Pre-check', 'ok'), @('Preview', 'ok'), @('Shared layers', 'wait'), @('dev', 'idle'), @('prod', 'idle')) (
@@ -330,7 +374,7 @@ $steps['pipeline-11-deploy.svg'] = @('Deploy: run again and approve', @(
 ))
 
 # 12. Results
-$steps['pipeline-12-results.svg'] = @('Find the reports of a run', @(
+$steps['pipeline-14-results.svg'] = @('Find the reports of a run', @(
     @{ secs = 6; caption = 'Summary tab › Related: published. Each artifact downloads as a zip'
         body = & $runPage @(@('Validate', 'ok'), @('Prerequisites', 'ok'), @('Pre-check', 'ok'), @('Preview', 'ok'), @('Shared layers', 'ok'), @('dev', 'ok'), @('prod', 'ok')) (
             (Rect 230 345 840 200 '#ffffff' '#c8c6c4' 4) + (Txt 245 372 'Published artifacts' 15 '#201f1e' 600) +
@@ -347,7 +391,7 @@ $tdList = (Browser 'dev.azure.com/contoso/ai-landing-zone/_build?definitionId=13
     (Txt 230 130 'ailz-teardown' 22 '#201f1e' 600) + (Btn ($W - 160) 108 130 'Run pipeline')
 $tdRun = { param($a, $b, $extra) (Browser 'dev.azure.com/contoso/ai-landing-zone/_build/results?buildId=30' 'ado' 'Pipelines' 'contoso / ai-landing-zone / Pipelines / ailz-teardown') +
     (Txt 230 125 '#20261220.1  ailz-teardown' 20 '#201f1e' 600) + (Stages 175 @(@('Check', $a), @('Delete', $b))) + $extra }
-$steps['pipeline-13-delete.svg'] = @('Delete with the ailz-teardown pipeline', @(
+$steps['pipeline-15-delete.svg'] = @('Delete with the ailz-teardown pipeline', @(
     @{ secs = 7; caption = 'Pipelines › ailz-teardown › Run pipeline. Choose what to delete and type the workload name'
         body = $tdList + (Rect 600 86 500 494 '#ffffff' '#c8c6c4' 0) + (Txt 620 118 'Run pipeline' 20 '#201f1e' 600) +
             (Input 620 160 440 'Deployment (its folder in deployments/)' 'contoso') + (Input 620 235 440 'What to delete' 'one environment ▾') +

@@ -9,15 +9,17 @@ This page assumes you have never used Azure DevOps. Each step says **where** you
 what to click or type, and what you should see. The pictures are simulations: the real pages can look slightly
 different, but the names of the buttons and fields are the same.
 
-**Before you start:** you have done [Prerequisites](01-prerequisites.md) and [Configure](02-configure.md): you have
-a copy of this repository on your machine and a deployment folder, `deployments/<name>/`, with its
-`landing-zone.yaml` and `landing-zone.env`. You also need:
+**Before you start**, you need:
 
 | You need | Why |
 |---|---|
+| A Windows machine with internet access | You prepare the landing zone file and the setup from it. (Linux and macOS work too; install the same tools with your package manager) |
 | A GitHub account | Your private copy of the repository lives there |
-| A work account that can sign in to Azure and is **Owner** of the landing zone's subscriptions | To give the pipeline access to them |
-| About one hour, plus a few days of waiting if you ask for the free pipeline agents (Step 4) | |
+| A work account that can sign in to Azure and is **Owner** of the subscriptions the landing zone will use | To give the pipeline access to them |
+| The subscription IDs, regions and address ranges you want to use | The landing zone file asks for them ([Configure](02-configure.md) explains every setting) |
+| About two hours, plus a few days of waiting if you ask for the free pipeline agents (Step 6) | |
+
+Nothing else: no earlier deployment, no copy of the code, no tools. Every step is below.
 
 ## Words you'll see
 
@@ -78,86 +80,259 @@ flowchart LR
 | Environments | `ailz-shared` (before the first deployment), one per landing zone environment, `ailz-teardown`. All but `dev` need approval |
 | Pipelines | `ailz-deploy` (deploy and test), `ailz-teardown` (delete), `ailz-pull-request` (checks every pull request) |
 
-## Part 1. One-time setup
-
-Do this once. For a second landing zone later, only Step 7 is repeated.
+## Part 1. Prepare your machine and your landing zone file
 
 ### Step 1. Make a private copy of the repository on GitHub
 
 **Where:** your browser.
 
-1. Sign in to `https://github.com`.
+1. Sign in to `https://github.com`. No account yet: **Sign up** first.
 2. Top right, click **+** › **Import repository**.
 3. **The URL for your source repository**: `https://github.com/amummarshh/azure-ai-landing-zone.git`
 4. **Owner**: your account or your company's GitHub organization. **Repository name**: `azure-ai-landing-zone`.
 5. Choose **Private**, then **Begin import**. After a minute: *Your import is complete.*
 
-Why private: the pipeline reads your landing zone file from this repository, and the file describes your network.
-(A fork can't be made private, which is why this is an import.)
+Why private: the pipeline reads your landing zone file from this repository, and the file describes your network
+and names your subscriptions. (A fork can't be made private, which is why this is an import.)
 
 ![Importing the repository into a private copy on GitHub](media/pipeline-01-repository.svg)
 
 **You should have:** `https://github.com/<you>/azure-ai-landing-zone`, marked **Private**.
 
-### Step 2. Get your private copy on your machine
+### Step 2. Install the tools on your machine
 
-**Where:** PowerShell, in the folder where you keep your projects. Clone your private copy into a new folder:
+**Where:** Windows PowerShell. Open it: **Start** menu, type `PowerShell`, open **Windows PowerShell**.
+
+Install PowerShell 7 (the scripts need it):
+
+```powershell
+winget install --id Microsoft.PowerShell -e
+```
+
+Install Git (to get the code and send your file to GitHub):
+
+```powershell
+winget install --id Git.Git -e
+```
+
+Install the Azure CLI (to sign in to Azure):
+
+```powershell
+winget install --id Microsoft.AzureCLI -e
+```
+
+Each one ends with `Successfully installed` (or says it's already installed). **Close the window**, then open
+**PowerShell 7**: **Start** menu, type `PowerShell 7`. Use this one from now on. Check the three tools: each command
+prints a version number.
+
+```powershell
+$PSVersionTable.PSVersion.ToString()
+```
+
+```powershell
+git --version
+```
+
+```powershell
+az version --query '"azure-cli"' -o tsv
+```
+
+![Installing PowerShell 7, Git and the Azure CLI](media/pipeline-02-tools.svg)
+
+**You should have:** three version numbers: PowerShell 7.4 or later, any Git, Azure CLI 2.75 or later.
+
+### Step 3. Get your private copy on your machine and sign in
+
+**Where:** PowerShell 7. Make a work folder and go into it:
+
+```powershell
+mkdir C:\work; cd C:\work
+```
+
+Clone your private copy. The first time, a window asks you to sign in to GitHub: sign in.
 
 **Command** (`<you>` is the owner you chose in Step 1):
 
 ```powershell
-git clone https://github.com/<you>/azure-ai-landing-zone.git ailz-pipeline
+git clone https://github.com/<you>/azure-ai-landing-zone.git
 ```
 
 Example, for the owner `contoso`:
 
 ```powershell
-git clone https://github.com/contoso/azure-ai-landing-zone.git ailz-pipeline
+git clone https://github.com/contoso/azure-ai-landing-zone.git
 ```
 
-Go into it:
+Go into it. **Run every later command from this folder.**
 
 ```powershell
-cd ailz-pipeline
+cd azure-ai-landing-zone
 ```
 
-Copy in the deployment folder you created with the wizard in your first copy of the repository:
-
-**Command** (`<first copy>` is the folder of the copy you've used so far, `<name>` your deployment's name):
+Install what the scripts need (Bicep, an Azure CLI extension, two PowerShell modules). It asks before each one:
+answer `y`.
 
 ```powershell
-Copy-Item -Recurse <first copy>\deployments\<name> deployments\
+./scripts/Initialize-Prerequisites.ps1 -ToolsOnly
 ```
 
-Example, for the first copy in `..\azure-ai-landing-zone` and the deployment `contoso`:
+Sign in to Azure with your work account (a browser opens):
 
 ```powershell
-Copy-Item -Recurse ..\azure-ai-landing-zone\deployments\contoso deployments\
+az login
 ```
 
-From now on, work in this folder (`ailz-pipeline`).
+![Cloning the private copy, installing what the scripts need, signing in](media/pipeline-03-code.svg)
 
-![Cloning the private copy and copying in the deployment folder](media/pipeline-02-clone.svg)
+**You should have:** `All 7 tools are ready`, and `az login` showing your account and subscriptions.
 
-**You should have:** `deployments\<name>\landing-zone.yaml` and `landing-zone.env` in `ailz-pipeline`.
+### Step 4. Create the deployment folder
 
-### Step 3. Create an Azure DevOps organization
+**Where:** PowerShell 7, in `C:\work\azure-ai-landing-zone`.
+
+A *deployment* is one landing zone. Its settings live in its own folder, `deployments/<name>/`, which you create
+now. `<name>` is a short name you choose for this landing zone, for example `contoso` (lowercase letters, digits,
+hyphens). The folder holds:
+
+| File | What it is |
+|---|---|
+| `landing-zone.yaml` | What to build: the hub, the AI Gateway, the environments (dev, prod), their regions, networks and models |
+| `landing-zone.env` | Only with Option B: your IDs and emails, which the `landing-zone.yaml` reads |
+
+Choose one of the two options. Every question and setting is explained in [Configure](02-configure.md).
+
+**Option A: the wizard** asks the questions and writes the file. Press Enter to keep the default shown in brackets.
+
+**Command** (`<name>` is the name you choose for this landing zone):
+
+```powershell
+./scripts/New-LandingZoneConfig.ps1 -Name <name>
+```
+
+Example, for the deployment `contoso`:
+
+```powershell
+./scripts/New-LandingZoneConfig.ps1 -Name contoso
+```
+
+![Creating the deployment folder with the wizard](media/pipeline-04a-wizard.svg)
+
+The wizard writes your answers, IDs included, into `deployments/<name>/landing-zone.yaml`: there is no
+`landing-zone.env` with this option.
+
+**Option B: a template.** Copy a ready-made file into your new folder, then edit it.
+
+**Command** (`<name>` is the name you choose for this landing zone):
+
+```powershell
+./scripts/New-LandingZoneConfig.ps1 -Name <name> -FromTemplate full
+```
+
+Example, for the deployment `contoso`:
+
+```powershell
+./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate full
+```
+
+Open the `landing-zone.yaml` and change the settings to yours (regions, address ranges, which environments...).
+Every setting is explained in the file. Save it.
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+notepad deployments\<name>\landing-zone.yaml
+```
+
+Example, for the deployment `contoso`:
+
+```powershell
+notepad deployments\contoso\landing-zone.yaml
+```
+
+Find your IDs. Your tenant ID:
+
+```powershell
+az account show --query tenantId -o tsv
+```
+
+Your subscriptions and their IDs:
+
+```powershell
+az account list --query "[].{name:name, id:id}" -o table
+```
+
+Your own object ID (it gives you access to the models):
+
+```powershell
+az ad signed-in-user show --query id -o tsv
+```
+
+Put them in the `landing-zone.env`, between the quotes, and save it:
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+notepad deployments\<name>\landing-zone.env
+```
+
+Example, for the deployment `contoso`:
+
+```powershell
+notepad deployments\contoso\landing-zone.env
+```
+
+| Value | What to put |
+|---|---|
+| `AILZ_TENANT_ID` | Your tenant ID |
+| `AILZ_HUB_SUBSCRIPTION_ID` | The subscription of the hub (network, firewall) |
+| `AILZ_CORP_SUBSCRIPTION_ID` | The subscription of the environments (it can be the same one) |
+| `AILZ_OPERATOR_OBJECT_ID` | Your own object ID |
+| `AILZ_ALERT_EMAIL` | Who gets the alert emails |
+| `AILZ_JUMPBOX_PASSWORD` | A password for the jumpbox VM: 12 characters or more, with upper and lower case, a digit and a symbol |
+| The other values | Only if your `landing-zone.yaml` uses them (`${env:...}`); otherwise leave them empty |
+
+![Creating the deployment folder from a template and filling in the IDs](media/pipeline-04b-template.svg)
+
+**Both options:** check the file. It changes nothing in Azure.
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Test-LandingZoneConfig.ps1 -Config <name> -SkipAzureChecks
+```
+
+Example, for the deployment `contoso`:
+
+```powershell
+./scripts/Test-LandingZoneConfig.ps1 -Config contoso -SkipAzureChecks
+```
+
+**You should have:** `Configuration checks passed (Azure checks skipped).` If it lists errors (lines starting with
+`XX`), fix them in the file and run it again. The full check against Azure runs in the pipeline.
+
+## Part 2. Set up Azure DevOps (once)
+
+For a second landing zone later: Step 4 (its own folder), Step 9 (leave out `-GitHubToken $gh`: the pipelines
+already exist; get the identity's ID back first with
+`$app = az ad app list --display-name ailz-pipeline --query [0].appId -o tsv`), Step 11, then Part 4.
+
+### Step 5. Create an Azure DevOps organization
 
 **Where:** your browser.
 
 1. Open `https://dev.azure.com` and sign in with your **work account**, the one you use for Azure.
 2. If it asks, create an organization: give it a name (for example your company's name) and a region, then
    **Continue**. If you already have one, use it.
-3. It offers to create a project: **skip it**. The setup in Step 7 creates the project.
+3. It offers to create a project: **skip it**. The setup in Step 9 creates the project.
 4. Bottom left, **Organization settings** › **Microsoft Entra**. It must say the organization is connected to your
    company's directory (the one your Azure subscriptions belong to). If it isn't: **Connect directory** and choose it.
 
-![Creating the Azure DevOps organization and checking its Microsoft Entra connection](media/pipeline-03-organization.svg)
+![Creating the Azure DevOps organization and checking its Microsoft Entra connection](media/pipeline-05-organization.svg)
 
 **You should have:** `https://dev.azure.com/<organization>`, connected to your directory. Note the organization's
-name: Step 7 needs it.
+name: Step 9 needs it.
 
-### Step 4. Make sure the organization can run pipelines
+### Step 6. Make sure the organization can run pipelines
 
 **Where:** your browser. A new organization usually has **no** Microsoft-hosted agent yet, and a run would wait
 forever with *No hosted parallelism has been purchased or granted*.
@@ -170,84 +345,67 @@ forever with *No hosted parallelism has been purchased or granted*.
 | **Free** | Fill in the form `https://aka.ms/azpipelines-parallelism-request` (your name, email, organization name, *Private* project) | A few business days, by email. Free jobs stop after 60 minutes, which a first deploy of an environment can exceed |
 | **Paid** (recommended to deploy) | **Organization settings** › **Billing** › set up billing with an Azure subscription, then **Microsoft-hosted CI/CD** › **Paid parallel jobs** › `1` › **Save** | At once. Jobs can run up to 6 hours |
 
-![Checking the parallel jobs, requesting the free grant or buying one](media/pipeline-04-agents.svg)
+![Checking the parallel jobs, requesting the free grant or buying one](media/pipeline-06-agents.svg)
 
 **You should have:** at least 1 Microsoft-hosted parallel job (or your request sent; you can continue meanwhile).
 
-### Step 5. Create the pipeline's identity and give it access
+### Step 7. Create the pipeline's identity
 
-**Where:** PowerShell, in `ailz-pipeline`. The pipeline needs its own identity in Microsoft Entra, with access to
-your subscriptions. Sign in:
-
-```powershell
-az login
-```
-
-Create the identity (an *app registration* with a *service principal*). `$app` keeps its ID for Step 7; keep this
-PowerShell window open until then:
+**Where:** PowerShell 7, in `C:\work\azure-ai-landing-zone`. The pipeline needs its own identity in Microsoft Entra
+to sign in to Azure (an *app registration* with a *service principal*). Create it; `$app` keeps its ID for Step 9.
+**Keep this PowerShell window open until Step 9.**
 
 ```powershell
 $app = az ad app create --display-name ailz-pipeline --query appId -o tsv; az ad sp create --id $app --query id -o tsv
 ```
 
-Give it **Owner** on every subscription your `landing-zone.env` lists (the landing zone creates role assignments,
-which needs Owner). This reads the subscription IDs from the file and prints `Owner` once per subscription:
-
-**Command** (`<name>` is your deployment's name):
+Check it (an ID like `00000000-1111-2222-3333-444444444444`):
 
 ```powershell
-Get-Content deployments/<name>/landing-zone.env | ForEach-Object { if ($_ -match '^AILZ_\w*SUBSCRIPTION_ID\s*=\s*"?([0-9a-fA-F-]{36})') { $Matches[1] } } | Sort-Object -Unique | ForEach-Object { az role assignment create --assignee $app --role Owner --scope "/subscriptions/$_" --query roleDefinitionName -o tsv }
+$app
 ```
 
-Example, for the deployment `contoso`:
+![Creating the pipeline's identity](media/pipeline-07-identity.svg)
 
-```powershell
-Get-Content deployments/contoso/landing-zone.env | ForEach-Object { if ($_ -match '^AILZ_\w*SUBSCRIPTION_ID\s*=\s*"?([0-9a-fA-F-]{36})') { $Matches[1] } } | Sort-Object -Unique | ForEach-Object { az role assignment create --assignee $app --role Owner --scope "/subscriptions/$_" --query roleDefinitionName -o tsv }
-```
+If your company doesn't let you create app registrations, ask your Entra administrator for one, and set
+`$app = '<its application (client) ID>'`.
 
-If it says it can't find the service principal, wait a minute (a new identity takes a moment to appear everywhere)
-and run it again. If your `landing-zone.yaml` writes a subscription ID directly instead of `${env:...}`, give that
-one access too: `az role assignment create --assignee $app --role Owner --scope /subscriptions/<subscription ID>`.
+### Step 8. Create a GitHub token for the setup
 
-![Creating the pipeline's identity and giving it Owner on the subscriptions](media/pipeline-05-identity.svg)
-
-**You should have:** one `Owner` line per subscription. Step 7 checks it again.
-
-### Step 6. Create a GitHub token for the setup
-
-**Where:** your browser, then PowerShell. The setup uses it once, to connect Azure DevOps to your repository.
+**Where:** your browser, then PowerShell 7. The setup uses it once, to connect Azure DevOps to your repository.
 
 1. On GitHub: your picture (top right) › **Settings** › **Developer settings** (bottom left) › **Personal access
    tokens** › **Tokens (classic)** › **Generate new token** › **Generate new token (classic)**.
 2. **Note**: `ailz pipelines`. **Expiration**: 30 days. Tick **repo** and **admin:repo_hook**. **Generate token**.
 3. Copy the token (it starts with `ghp_`). GitHub shows it only once.
-4. In the same PowerShell window as Step 5, paste it when asked:
+4. In the same PowerShell window as Step 7, paste it when asked:
 
 ```powershell
 $gh = Read-Host -AsSecureString 'GitHub token'
 ```
 
-![Creating a GitHub token and pasting it into PowerShell](media/pipeline-06-token.svg)
+![Creating a GitHub token and pasting it into PowerShell](media/pipeline-08-token.svg)
 
-### Step 7. Run the setup
+### Step 9. Run the setup
 
-**Where:** the same PowerShell window (it has `$app` and `$gh`), in `ailz-pipeline`. The setup creates everything in
-Azure DevOps: the project, the sign-in to Azure, the approvals, the variable group with your `landing-zone.env`
-values, and the three pipelines.
+**Where:** the same PowerShell window (it has `$app` and `$gh`), in `C:\work\azure-ai-landing-zone`. The setup creates
+everything in Azure DevOps (the project, the sign-in to Azure, the approvals, the variable group, the three
+pipelines) and, with `-GrantAccess`, gives the pipeline's identity **Owner** on every subscription your landing zone
+file names. With Option A (wizard) and a jumpbox, it also asks for a jumpbox password and keeps it as a secret.
 
 **Command** (`<name>` is your deployment's name, `<organization>` your Azure DevOps organization, `<you>` your GitHub owner):
 
 ```powershell
-./scripts/optional/Initialize-AzureDevOps.ps1 -Config <name> -OrganizationUrl https://dev.azure.com/<organization> -GitHubRepository <you>/azure-ai-landing-zone -PipelineClientId $app -GitHubToken $gh
+./scripts/optional/Initialize-AzureDevOps.ps1 -Config <name> -OrganizationUrl https://dev.azure.com/<organization> -GitHubRepository <you>/azure-ai-landing-zone -PipelineClientId $app -GitHubToken $gh -GrantAccess
 ```
 
 Example, for the deployment `contoso`, the organization `contoso` and the GitHub owner `contoso`:
 
 ```powershell
-./scripts/optional/Initialize-AzureDevOps.ps1 -Config contoso -OrganizationUrl https://dev.azure.com/contoso -GitHubRepository contoso/azure-ai-landing-zone -PipelineClientId $app -GitHubToken $gh
+./scripts/optional/Initialize-AzureDevOps.ps1 -Config contoso -OrganizationUrl https://dev.azure.com/contoso -GitHubRepository contoso/azure-ai-landing-zone -PipelineClientId $app -GitHubToken $gh -GrantAccess
 ```
 
-![Running the setup script](media/pipeline-07-setup.svg)
+![Running the setup script](media/pipeline-09-setup.svg)
 
 Expected output (IDs shortened):
 
@@ -259,7 +417,8 @@ Expected output (IDs shortened):
 ==> Service connection sc-ailz (workload identity federation, no secret)
     OK  Federated credential on the pipeline's app (subject sc://contoso/ai-landing-zone/sc-ailz)
 ==> The pipeline's access to the subscriptions
-    OK  00000000-... : Owner
+    OK  00000000-...-000000000001 : Owner (granted now)
+    OK  00000000-...-000000000002 : Owner (granted now)
 ==> Environments and approvals
     OK  ailz-shared (approval by you@contoso.com)
     OK  dev (no approval)
@@ -277,19 +436,17 @@ Expected output (IDs shortened):
 Azure DevOps is ready: https://dev.azure.com/contoso/ai-landing-zone
 ```
 
-**Must end with** `Azure DevOps is ready`. If a line says the pipeline can't deploy to a subscription, do Step 5 for
-it and run the setup again (it's safe to run any number of times).
+**Must end with** `Azure DevOps is ready`. It's safe to run again: run it again after any error, and whenever you
+change the deployment's `landing-zone.env` (it updates the variable group).
 
 | Option | Use |
 |---|---|
+| `-GrantAccess` | Give the pipeline Owner where it lacks access (you must be Owner there). Without it, the setup only reports what's missing |
 | `-Approver <user@domain>` | Who approves (default: you) |
 | `-NoApproval dev, test` | Environments that deploy without approval (default: `dev`) |
 | `-PoolSubnetId <subnet ID>` | Run the jobs on a Managed DevOps Pool in your own network instead of Microsoft-hosted agents (the subnet must be delegated to `Microsoft.DevOpsInfrastructure/pools`); then set **Agent pool** to `mdp-ailz` in the run form |
 
-Run the setup again whenever you change the deployment's `landing-zone.env` (it updates the variable group) or add a
-deployment folder (it adds that deployment's variable group and environments).
-
-### Step 8. Check what the setup created
+### Step 10. Check what the setup created
 
 **Where:** your browser, `https://dev.azure.com/<organization>/ai-landing-zone`.
 
@@ -299,15 +456,16 @@ deployment folder (it adds that deployment's variable group and environments).
 | **Pipelines** › **Environments** | `ailz-shared`, one per environment (`dev`, `prod`), `ailz-teardown` |
 | **Pipelines** › **Library** | The variable group `ailz-<name>` |
 
-![The pipelines, environments and variable group in Azure DevOps](media/pipeline-08-check.svg)
+![The pipelines, environments and variable group in Azure DevOps](media/pipeline-10-check.svg)
 
-## Part 2. Put your landing zone file in the repository
+## Part 3. Put your landing zone file in the repository
 
-### Step 9. Commit the landing-zone.yaml
+### Step 11. Commit the landing-zone.yaml
 
-**Where:** PowerShell, in `ailz-pipeline`. The pipeline reads the file from GitHub, so it must be committed there.
-The `deployments` folder is ignored by Git on purpose (so that a `git pull` never changes your files): add the file
-explicitly with `-f`. **Never** add the `landing-zone.env`: its values are in the variable group.
+**Where:** PowerShell 7, in `C:\work\azure-ai-landing-zone`. The pipeline reads the file from GitHub, so it must be
+committed there. The `deployments` folder is ignored by Git on purpose (so that a `git pull` never changes your
+files): add the file explicitly with `-f`. **Never** add the `landing-zone.env`: its values are in the variable
+group.
 
 **Command** (`<name>` is your deployment's name):
 
@@ -321,7 +479,8 @@ Example, for the deployment `contoso`:
 git add -f deployments/contoso/landing-zone.yaml
 ```
 
-Commit it:
+Commit it. The first time, Git asks who you are: run the two `git config` commands it shows, with your name and
+email, then commit again.
 
 **Command** (`<name>` is your deployment's name):
 
@@ -329,26 +488,26 @@ Commit it:
 git commit -m "Landing zone <name>"
 ```
 
-Example:
+Example, for the deployment `contoso`:
 
 ```powershell
 git commit -m "Landing zone contoso"
 ```
 
-Push it to GitHub:
+Send it to GitHub:
 
 ```powershell
 git push
 ```
 
-![Committing the landing zone file and finding it on GitHub](media/pipeline-09-commit.svg)
+![Committing the landing zone file and finding it on GitHub](media/pipeline-11-commit.svg)
 
 **You should have:** on GitHub, `deployments/<name>/landing-zone.yaml`, and no `landing-zone.env`. The repository's
 history is now also the backup of the file you need to update or delete this landing zone later.
 
-## Part 3. Run the pipeline
+## Part 4. Run the pipeline
 
-### Step 10. First run: preview only
+### Step 12. First run: preview only
 
 **Where:** your browser, Azure DevOps › **Pipelines** › **ailz-deploy** › **Run pipeline** (top right). A form
 opens:
@@ -369,12 +528,12 @@ Click **Run**. The run's page shows one box per stage; they turn green one after
 its log. When **Preview** is green, open the **Extensions** tab: the what-if lists what the deploy would create or
 change. On a first deployment it stops after the first layer, because the later layers need it to exist.
 
-![First run with Stop after the preview ticked](media/pipeline-10-preview.svg)
+![First run with Stop after the preview ticked](media/pipeline-12-preview.svg)
 
 **You should have:** Validate, Prerequisites, Pre-check and Preview green. If one is red, see
 [When a stage fails](#when-a-stage-fails).
 
-### Step 11. Deploy and approve
+### Step 13. Deploy and approve
 
 **Where:** your browser. **Run pipeline** again with the same values, but **untick Stop after the preview**.
 
@@ -385,11 +544,11 @@ change. On a first deployment it stops after the first layer, because the later 
 
 A first deployment takes a few hours in total; you can close the browser, the run continues.
 
-![Deploying: approving the shared layers, then prod](media/pipeline-11-deploy.svg)
+![Deploying: approving the shared layers, then prod](media/pipeline-13-deploy.svg)
 
 **You should have:** every stage green.
 
-### Step 12. Find the reports
+### Step 14. Find the reports
 
 **Where:** the run's page.
 
@@ -408,7 +567,7 @@ A first deployment takes a few hours in total; you can close the browser, the ru
 
 The number at the end is the attempt: a rerun of a job keeps its own copy.
 
-![The artifacts and the test results of a run](media/pipeline-12-results.svg)
+![The artifacts and the test results of a run](media/pipeline-14-results.svg)
 
 ## What each stage runs
 
@@ -461,7 +620,7 @@ what would change on Azure, run `ailz-deploy` on that branch with **Stop after t
 The **Check** stage shows what would be deleted (nothing is deleted there); the **Delete** stage waits for approval
 (`ailz-teardown`), then runs `Remove-LandingZone.ps1`. It deletes only what the file created ([Delete](08-delete.md)).
 
-![Deleting with the ailz-teardown pipeline](media/pipeline-13-delete.svg)
+![Deleting with the ailz-teardown pipeline](media/pipeline-15-delete.svg)
 
 ## Limits
 

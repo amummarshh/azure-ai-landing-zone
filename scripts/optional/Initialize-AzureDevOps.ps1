@@ -6,7 +6,8 @@ once, then again for each new deployment folder (it adds that deployment's varia
   1. Project (created if missing)
   2. Azure service connection sc-ailz with workload identity federation (no secret), and the matching federated
      credential on the pipeline's app registration
-  3. Checks that the pipeline's identity can deploy and assign roles in every subscription the configuration uses
+  3. Checks that the pipeline's identity can deploy and assign roles in every subscription the configuration uses;
+     with -GrantAccess, gives it Owner where it can't (you must be Owner there)
   4. Environments with approvals: ailz-shared (before the first deployment), one per landing zone environment (all
      but dev need approval) and ailz-teardown (before any deletion)
   5. Variable group ailz-<deployment> with the values of deployments/<deployment>/landing-zone.env (the jumpbox
@@ -17,8 +18,9 @@ once, then again for each new deployment folder (it adds that deployment's varia
 
 Requirements: you are an administrator of the Azure DevOps organization, the organization is connected to your
 Microsoft Entra tenant, and you are signed in with az login to that tenant. Create the pipeline's app registration
-first (az ad app create --display-name ailz-pipeline; az ad sp create --id <appId>) and give its service principal
-Owner, or Contributor plus Role Based Access Control Administrator, on every subscription of the landing zone.
+first (az ad app create --display-name ailz-pipeline; az ad sp create --id <appId>). Its service principal needs Owner,
+or Contributor plus Role Based Access Control Administrator, on every subscription of the landing zone: -GrantAccess
+gives it Owner for you.
 
 .EXAMPLE
 ./scripts/optional/Initialize-AzureDevOps.ps1 -Config contoso -OrganizationUrl https://dev.azure.com/contoso `
@@ -43,6 +45,8 @@ param(
     # Resource ID of a subnet delegated to Microsoft.DevOpsInfrastructure/pools: creates a Managed DevOps Pool there.
     [string]$PoolSubnetId,
     [string]$PoolName = 'mdp-ailz',
+    # Give the pipeline's identity Owner on every subscription of the configuration where it lacks access.
+    [switch]$GrantAccess,
     [securestring]$JumpboxAdminPassword,
     # A GitHub personal access token (repo, admin:repo_hook) to create the GitHub connection and the pipelines.
     [securestring]$GitHubToken
@@ -131,9 +135,14 @@ foreach ($s in $subs) {
     $canDeploy = $roles -contains 'Owner' -or $roles -contains 'Contributor'
     $canAssign = $roles -contains 'Owner' -or $roles -contains 'Role Based Access Control Administrator' -or $roles -contains 'User Access Administrator'
     if ($canDeploy -and $canAssign) { Write-Ok "$s : $($roles -join ', ')" }
+    elseif ($GrantAccess) {
+        # By object ID and principal type: a service principal created a minute ago may not be visible to Graph lookups yet.
+        Invoke-AzCli role assignment create --assignee-object-id $spId --assignee-principal-type ServicePrincipal --role Owner --scope "/subscriptions/$s" | Out-Null
+        Write-Ok "$s : Owner (granted now)"
+    }
     else {
         $accessProblems++
-        Write-Warn "$s : the pipeline can't $(if (-not $canDeploy) { 'deploy' } else { 'assign roles' }) here ($(if ($roles) { $roles -join ', ' } else { 'no roles' })). Ask an Owner to run:"
+        Write-Warn "$s : the pipeline can't $(if (-not $canDeploy) { 'deploy' } else { 'assign roles' }) here ($(if ($roles) { $roles -join ', ' } else { 'no roles' })). Run this script again with -GrantAccess (you must be Owner there), or ask an Owner to run:"
         Write-Host "      az role assignment create --assignee-object-id $spId --assignee-principal-type ServicePrincipal --role Owner --scope /subscriptions/$s"
     }
 }
@@ -183,7 +192,9 @@ $password = $null
 if ($JumpboxAdminPassword) { $password = [System.Net.NetworkCredential]::new('', $JumpboxAdminPassword).Password }
 elseif ($values.ContainsKey('AILZ_JUMPBOX_PASSWORD')) { $password = $values['AILZ_JUMPBOX_PASSWORD'] }
 elseif ($needsJumpbox) { $password = [System.Net.NetworkCredential]::new('', (Read-Host -AsSecureString 'Jumpbox administrator password (12+ chars, upper, lower, digit, symbol)')).Password }
-$variables = @{}
+# AILZ_DEPLOYMENT keeps the group from being empty when the configuration has no env file (the wizard writes the IDs
+# into landing-zone.yaml).
+$variables = @{ AILZ_DEPLOYMENT = @{ value = $deployment } }
 foreach ($k in $values.Keys) { if ($k -ne 'AILZ_JUMPBOX_PASSWORD') { $variables[$k] = @{ value = $values[$k] } } }
 if ($password) { $variables['AILZ_JUMPBOX_PASSWORD'] = @{ value = $password; isSecret = $true } }
 $vgBody = @{
