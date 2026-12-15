@@ -172,7 +172,13 @@ if ($WhatIfPreference) { $PSCmdlet.ShouldProcess("$($groups.Count) resource grou
 if (-not $Force) {
     # Typed confirmation: the workload name of this deployment, not a y/n.
     Write-Host ''
-    $answer = Read-Host "    To delete these from deployment $label, type its workload name ($($plan.workload))"
+    # Keys pressed while the list was being built (it takes a minute) would answer the question at once: drop them.
+    try { if (-not [Console]::IsInputRedirected) { while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) } } } catch { }
+    # An empty answer asks again; any other answer that isn't the workload name deletes nothing.
+    $answer = ''
+    for ($try = 0; $try -lt 3 -and -not "$answer".Trim(); $try++) {
+        $answer = Read-Host "    To delete these from deployment $label, type its workload name ($($plan.workload))"
+    }
     if ("$answer".Trim() -cne $plan.workload) { Write-Host '    Nothing was deleted.' -ForegroundColor Yellow; return }
 }
 
