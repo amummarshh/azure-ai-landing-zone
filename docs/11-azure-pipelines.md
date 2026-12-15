@@ -389,7 +389,7 @@ least one, free or paid:
 | | Free | Paid |
 |---|---|---|
 | Longest one job (the work inside a stage) can run | **60 minutes**, then it's stopped | **6 hours** |
-| Good for | The preview (Step 12) | The real deployment (Step 13): the firewall, the AI Gateway and the environment can take longer than 60 minutes |
+| Good for | The preview (Step 12), and usually a landing zone with one environment | Any deployment, with no risk of being stopped |
 | Cost | Nothing | A monthly charge, shown on the Billing page |
 | When it's ready | Some organizations have it at once; otherwise a few business days after you ask | At once |
 
@@ -398,7 +398,7 @@ least one, free or paid:
 
 | It shows | Do this |
 |---|---|
-| Free: 1 | Go on to Step 7. Buy a paid one before Step 13 |
+| Free: 1 | Go on to Step 7. Decide in Step 13 if you want a paid one |
 | Paid: 1 or more | Go on to Step 7: nothing else to do |
 | 0 and 0 | Ask for the free one or buy a paid one (below). Without any, a run waits forever with *No hosted parallelism has been purchased or granted* |
 
@@ -628,9 +628,10 @@ layer): that's normal, because the later layers need it to exist before they can
 
 ### Step 13. Deploy and approve
 
-**Before you deploy**, buy one paid parallel job ([Step 6](#step-6-make-sure-the-organization-has-a-machine-to-run-the-pipeline)):
-the free one stops a job after 60 minutes, and this deployment can take longer. If you stay on the free one and a job is
-stopped, nothing is lost: what was created stays, and **Rerun failed jobs** on the run's page continues from there.
+**Free or paid parallel job?** ([Step 6](#step-6-make-sure-the-organization-has-a-machine-to-run-the-pipeline) explains
+them.) The free one stops a job after 60 minutes. In our test with one environment no job reached 60 minutes (times
+below), so the free one can be enough. Azure can be slower on another day, so buy a paid one if you want no risk. If
+a free job is stopped, nothing is lost: what was created stays, and **Rerun failed jobs** on the run's page continues from there.
 
 The deployment creates resources that cost money while they exist, mainly the firewall, Bastion, AI Search and the
 jumpbox. [Delete](#delete) removes them when you no longer need them.
@@ -642,7 +643,19 @@ jumpbox. [Delete](#delete) removes them when you no longer need them.
 2. Shared layers (monitoring, hub, AI Gateway), then **dev**: deploy, smoke tests and the agents you ticked.
 3. Before **prod** it stops again for approval: check that dev is green, then **Review** › **Approve**.
 
-A first deployment takes a few hours in total; you can close the browser, the run continues.
+How long it takes. Times from one real test: one environment (prod) in East US 2, new hub, without the time spent
+waiting for approval. Yours can differ.
+
+| Stage | First deployment | Run again on the same landing zone |
+|---|---|---|
+| Validate, Prerequisites, Pre-check, Preview | 14 minutes | 13 minutes |
+| Shared layers | 20 minutes | 10 minutes |
+| prod, deploy | 47 minutes | 5 minutes |
+| prod, smoke tests | 3 minutes | 3 minutes |
+| prod, hosted agent (optional) | | 23 minutes |
+| prod, Container App agent (optional) | | 9 minutes |
+
+Each extra environment adds its own deploy and tests. You can close the browser: the run continues.
 
 ![Deploying: approving the shared layers, then prod](media/pipeline-13-deploy.svg)
 

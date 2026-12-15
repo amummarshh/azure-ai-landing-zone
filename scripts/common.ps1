@@ -104,7 +104,11 @@ function Invoke-HeadlessPrint {
     $tmp = Join-Path ([IO.Path]::GetTempPath()) "ailz-print-$([guid]::NewGuid().ToString('N')).pdf"
     # Start-Process joins the arguments with spaces, so quote the ones that can contain spaces.
     $arguments = @('--headless=new', '--disable-gpu', '--no-pdf-header-footer') + $ExtraArguments + @("""--print-to-pdf=$tmp""", """$Url""")
-    $process = Start-Process -FilePath $Browser -ArgumentList ($arguments -join ' ') -PassThru
+    $start = @{ FilePath = $Browser; ArgumentList = ($arguments -join ' '); PassThru = $true }
+    # On Linux a headless browser fills the log with errors that don't matter: keep them out of it.
+    $errorLog = $null
+    if (-not $IsWindows) { $errorLog = "$tmp.log"; $start.RedirectStandardError = $errorLog }
+    $process = Start-Process @start
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     $lastSize = -1
     while (-not $process.HasExited -and (Get-Date) -lt $deadline) {
@@ -116,6 +120,7 @@ function Invoke-HeadlessPrint {
         }
     }
     if (-not $process.HasExited) { try { $process.Kill($true) } catch { } }
+    if ($errorLog) { Remove-Item $errorLog -ErrorAction SilentlyContinue }
     if (-not (Test-Path $tmp) -or (Get-Item $tmp).Length -eq 0) { Remove-Item $tmp -ErrorAction SilentlyContinue; return $false }
     Move-Item -Path $tmp -Destination $Pdf -Force
     return $true

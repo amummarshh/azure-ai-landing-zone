@@ -152,24 +152,29 @@ $html = $html -replace '<strong>PASS</strong>', '<strong style="color:#1f7a4d">P
               -replace '<strong>SKIP</strong>', '<strong style="color:#6b7785">SKIP</strong>'
 Set-Content -Path "$base.html" -Value $html -Encoding utf8
 
-# PDF through a headless browser, when one is installed.
-$browsers = @(
-    "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe",
-    "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
-    "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
-    '/usr/bin/microsoft-edge', '/usr/bin/google-chrome', '/usr/bin/chromium'
-) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
-$pdf = $null
-if ($browsers) {
-    # With file:// in front: on Linux (pipeline agents), [uri] doesn't read a plain /path as a file address.
-    # The PDF is a convenience: without it the Markdown and HTML reports are complete, so never fail the tests for it.
-    try {
-        $fileUri = [uri]::new('file:///' + (Resolve-Path "$base.html").Path.Replace('\', '/').TrimStart('/')).AbsoluteUri
-        if (Invoke-HeadlessPrint -Browser $browsers -Url $fileUri -Pdf "$base.pdf") { $pdf = "$base.pdf" }
-        else { Write-Warn 'The browser did not write the PDF.' }
-    }
-    catch { Write-Warn "No PDF: $($_.Exception.Message)" }
+# PDF through a headless browser, when one is installed. Each browser is tried in turn.
+$browsers = @(@(
+        "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe",
+        "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
+        "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
+        '/usr/bin/google-chrome', '/usr/bin/microsoft-edge', '/usr/bin/chromium'
+    ) | Where-Object { $_ -and (Test-Path $_) })
+$attempts = @($browsers | ForEach-Object { @{ Browser = $_; Arguments = @() } })
+# Azure Pipelines' Linux agents can have a browser whose sandbox isn't set up, and it then refuses to start. Only there
+# (the machine is thrown away after the job) and only as a last resort, print our own report without the sandbox.
+if ($env:TF_BUILD -and -not $IsWindows) {
+    $attempts += @($browsers | ForEach-Object { @{ Browser = $_; Arguments = @('--no-sandbox') } })
 }
+$pdf = $null
+# The PDF is a convenience: without it the Markdown and HTML reports are complete, so never fail the tests for it.
+try {
+    # With file:// in front: on Linux, [uri] doesn't read a plain /path as a file address.
+    $fileUri = [uri]::new('file:///' + (Resolve-Path "$base.html").Path.Replace('\', '/').TrimStart('/')).AbsoluteUri
+    foreach ($a in $attempts) {
+        if (Invoke-HeadlessPrint -Browser $a.Browser -Url $fileUri -Pdf "$base.pdf" -ExtraArguments $a.Arguments) { $pdf = "$base.pdf"; break }
+    }
+}
+catch { Write-Warn "No PDF: $($_.Exception.Message)" }
 
 [pscustomobject]@{
     Markdown = "$base.md"
