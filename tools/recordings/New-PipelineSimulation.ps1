@@ -230,16 +230,16 @@ $steps['pipeline-04b-template.svg'] = @('Create the deployment folder from a tem
 
 # 3. Azure DevOps organization
 $steps['pipeline-05-organization.svg'] = @('Create an Azure DevOps organization connected to your Microsoft Entra directory', @(
-    @{ secs = 5; caption = 'Open dev.azure.com and sign in with your work account (the one you use for Azure)'
-        body = (Browser 'dev.azure.com' 'none') + (Txt 550 190 'Azure DevOps' 34 '#0078d4' 600 'middle') + (Txt 550 230 'Plan smarter, collaborate better, and ship faster.' 16 '#323130' 400 'middle') +
+    @{ secs = 5; caption = 'Open aex.dev.azure.com/me and sign in with the account you use for Azure'
+        body = (Browser 'aex.dev.azure.com/me' 'none') + (Txt 550 190 'Azure DevOps' 34 '#0078d4' 600 'middle') + (Txt 550 230 'Plan smarter, collaborate better, and ship faster.' 16 '#323130' 400 'middle') +
             (Btn 470 270 160 'Sign in') + (Hi 470 270 160 32) }
     @{ secs = 6; caption = 'Name the organization, choose where to host it, Continue'
         body = (Browser 'aex.dev.azure.com/me' 'none') + (Txt 300 140 'Get started with Azure DevOps' 24 '#201f1e' 600) +
             (Input 300 190 500 'Name your Azure DevOps organization' 'dev.azure.com/ contoso') + (Input 300 270 500 "We'll host your projects in" 'Central US ▾') +
             (Hi 295 175 510 140) + (Btn 300 350 120 'Continue') }
-    @{ secs = 5; caption = "Don't create a project (the setup does). Open Organization settings, bottom left"
+    @{ secs = 5; caption = "Skip the project, or name it ai-landing-zone. Open Organization settings, bottom left"
         body = (Browser 'dev.azure.com/contoso' 'adoorg' $null 'contoso') + (Txt 60 140 'Create a project to get started' 22 '#201f1e' 600) +
-            (Txt 60 175 'Skip this: the setup script creates the project ai-landing-zone.' 14 '#605e5c') + (Txt 20 ($CapY - 20) '⚙ Organization settings' 14 '#201f1e' 600) + (Hi 14 ($CapY - 40) 200 28) }
+            (Txt 60 175 'Skip this: the setup creates it. If you can''t skip it, name it ai-landing-zone (Private).' 14 '#605e5c') + (Txt 20 ($CapY - 20) '⚙ Organization settings' 14 '#201f1e' 600) + (Hi 14 ($CapY - 40) 200 28) }
     @{ secs = 6; caption = 'Microsoft Entra must show your company directory. If not: Connect directory'
         body = (Browser 'dev.azure.com/contoso/_settings/organizationAad' 'adoorg' 'Microsoft Entra' 'contoso / Settings / Microsoft Entra') + (Txt 260 130 'Microsoft Entra' 22 '#201f1e' 600) +
             (Txt 260 175 'contoso is connected to the Contoso directory (contoso.onmicrosoft.com).' 15) + (Btn 260 200 180 'Disconnect directory' 'secondary') + (Hi 255 155 560 30) }
@@ -288,7 +288,7 @@ $steps['pipeline-08-token.svg'] = @('Create a GitHub token for the setup', @(
 $l7 = @('PS C:\work\azure-ai-landing-zone> ./scripts/optional/Initialize-AzureDevOps.ps1 -Config contoso `',
     '>>   -OrganizationUrl https://dev.azure.com/contoso -GitHubRepository contoso/azure-ai-landing-zone -PipelineClientId $app -GitHubToken $gh -GrantAccess',
     '==> Deployment contoso', '+    OK  Workload ctso; environments: dev, prod', '==> Project ai-landing-zone', '+    OK  Project ID 1b2c3d4e-0000-0000-0000-000000000000',
-    '==> Service connection sc-ailz (workload identity federation, no secret)', "+    OK  Federated credential on the pipeline's app (subject sc://contoso/ai-landing-zone/sc-ailz)",
+    '==> Service connection sc-ailz (workload identity federation, no secret)', "+    OK  Federated credential on the pipeline's app (subject /eid1/c/pub/t/...)",
     "==> The pipeline's access to the subscriptions", '+    OK  00000000-0000-0000-0000-000000000001 : Owner (granted now)', '+    OK  00000000-0000-0000-0000-000000000002 : Owner (granted now)',
     '==> Environments and approvals', '+    OK  ailz-shared (approval by you@contoso.com)', '+    OK  dev (no approval)', '+    OK  prod (approval by you@contoso.com)', '+    OK  ailz-teardown (approval by you@contoso.com)',
     '==> Variable group ailz-contoso', '+    OK  8 values (AILZ_JUMPBOX_PASSWORD is secret)',

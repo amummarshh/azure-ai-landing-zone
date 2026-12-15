@@ -7,6 +7,8 @@ parameters:
     type: string
   - name: serviceConnection
     type: string
+  - name: agentPool
+    type: string
   - name: smokeTests
     type: boolean
   - name: hostedAgent
@@ -17,6 +19,11 @@ parameters:
 stages:
   - stage: Env_${{ replace(parameters.environment, '-', '_') }}
     displayName: ${{ parameters.environment }}
+    pool:
+      ${{ if eq(parameters.agentPool, 'Azure Pipelines') }}:
+        vmImage: ubuntu-latest
+      ${{ else }}:
+        name: ${{ parameters.agentPool }}
     jobs:
       - deployment: deploy
         displayName: Deploy ${{ parameters.environment }}

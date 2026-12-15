@@ -21,11 +21,20 @@ different, but the names of the buttons and fields are the same.
 
 Nothing else: no earlier deployment, no copy of the code, no tools. Every step is below.
 
+**Write these down as you go.** The commands use them between `< >`: replace the whole thing, brackets included.
+
+| In the commands | What it is | Example | You choose it in |
+|---|---|---|---|
+| `<you>` | The GitHub account or organization that owns your private copy | `contoso` | Step 1 |
+| `<repository>` | The name of your private copy | `azure-ai-landing-zone` | Step 1 |
+| `<name>` | Your deployment: one landing zone, one folder in `deployments/` | `contoso` | Step 4 |
+| `<organization>` | Your Azure DevOps organization | `contoso` | Step 5 |
+
 ## Words you'll see
 
 | Word | Meaning |
 |---|---|
-| **Azure DevOps** | Microsoft's website for building and deploying software, at `https://dev.azure.com`. Free for small teams |
+| **Azure DevOps** | Microsoft's website for building and deploying software. Free for small teams |
 | **Organization, project** | Your company's space in Azure DevOps, and a folder in it. The setup creates the project `ai-landing-zone` |
 | **Pipeline** | A list of steps that runs on a machine in the cloud: here, our scripts |
 | **Run** | One execution of a pipeline. You start it with **Run pipeline** and a form |
@@ -89,15 +98,25 @@ flowchart LR
 1. Sign in to `https://github.com`. No account yet: **Sign up** first.
 2. Top right, click **+** › **Import repository**.
 3. **The URL for your source repository**: `https://github.com/amummarshh/azure-ai-landing-zone.git`
-4. **Owner**: your account or your company's GitHub organization. **Repository name**: `azure-ai-landing-zone`.
-5. Choose **Private**, then **Begin import**. After a minute: *Your import is complete.*
+4. If the page also shows boxes for the source's **username** and **access token or password**: leave them **empty**
+   (they are only for a private source). If your browser filled them in, clear them.
+5. **Owner**: your account or your company's GitHub organization. **Repository name**: `azure-ai-landing-zone`, or
+   another name if you already have one called that.
+6. Choose **Private**, then **Begin import**. After a minute: *Your import is complete.*
 
 Why private: the pipeline reads your landing zone file from this repository, and the file describes your network
 and names your subscriptions. (A fork can't be made private, which is why this is an import.)
 
 ![Importing the repository into a private copy on GitHub](media/pipeline-01-repository.svg)
 
-**You should have:** `https://github.com/<you>/azure-ai-landing-zone`, marked **Private**.
+**You should have:** `https://github.com/<you>/<repository>`, marked **Private**, with the code in it.
+
+| If the import fails | Do this |
+|---|---|
+| The source can't be found | Copy the whole URL again: it ends in `zone.git` |
+| It asks for credentials, or says they are wrong | Clear the username and the access token or password |
+| The name is already taken | A failed import can leave an empty repository: delete it, or choose another name |
+| Your company blocks imports | Ask your GitHub administrator, or use another GitHub organization you own |
 
 ### Step 2. Install the tools on your machine
 
@@ -151,10 +170,10 @@ mkdir C:\work; cd C:\work
 
 Clone your private copy. The first time, a window asks you to sign in to GitHub: sign in.
 
-**Command** (`<you>` is the owner you chose in Step 1):
+**Command** (`<you>` and `<repository>` are the owner and the name you chose in Step 1):
 
 ```powershell
-git clone https://github.com/<you>/azure-ai-landing-zone.git
+git clone https://github.com/<you>/<repository>.git
 ```
 
 Example, for the owner `contoso`:
@@ -163,7 +182,16 @@ Example, for the owner `contoso`:
 git clone https://github.com/contoso/azure-ai-landing-zone.git
 ```
 
-Go into it. **Run every later command from this folder.**
+Go into it. **Run every later command from this folder.** (This page calls it `C:\work\azure-ai-landing-zone`; yours
+has your repository's name.)
+
+**Command** (`<repository>` is your repository's name):
+
+```powershell
+cd <repository>
+```
+
+Example, for the repository `azure-ai-landing-zone`:
 
 ```powershell
 cd azure-ai-landing-zone
@@ -320,25 +348,44 @@ already exist; get the identity's ID back first with
 
 **Where:** your browser.
 
-1. Open `https://dev.azure.com` and sign in with your **work account**, the one you use for Azure.
-2. If it asks, create an organization: give it a name (for example your company's name) and a region, then
-   **Continue**. If you already have one, use it.
-3. It offers to create a project: **skip it**. The setup in Step 9 creates the project.
-4. Bottom left, **Organization settings** › **Microsoft Entra**. It must say the organization is connected to your
-   company's directory (the one your Azure subscriptions belong to). If it isn't: **Connect directory** and choose it.
+First, see which account and directory your Azure subscriptions use. In PowerShell 7:
+
+```powershell
+az account show --query "{account:user.name, tenant:tenantId}" -o table
+```
+
+Use **that account** in the browser, and keep the tenant ID for the check at the end.
+
+1. Open `https://aex.dev.azure.com/me` and sign in with that account. (`https://dev.azure.com` alone can send you to
+   the Azure product page or the Azure portal.) If the browser signs you in with another account, use an InPrivate
+   window.
+2. The page lists your organizations. Choose:
+
+   | You see | Do this |
+   |---|---|
+   | No organization | **Create new organization** |
+   | Organizations where you are **Owner** | Use one of them, or create a new one |
+   | Only organizations where you are **Member** | **Create new organization**: the setup needs an administrator. Many organizations you don't recognize usually means you signed in with the wrong account |
+
+3. For a new one: give it a name (for example your company's name) and a region, then **Continue**.
+4. If it asks you to create a project, you can skip it: the setup in Step 9 creates it. If you can't skip it, name it
+   exactly `ai-landing-zone` and choose **Private**; the setup uses it.
+5. Click the **Azure DevOps** logo (top left) to open the organization's page. Bottom left, **Organization settings** › **Microsoft Entra**. It must say the organization is connected to your
+   directory, with the same tenant ID as above. If it isn't: **Connect directory** and choose it.
 
 ![Creating the Azure DevOps organization and checking its Microsoft Entra connection](media/pipeline-05-organization.svg)
 
-**You should have:** `https://dev.azure.com/<organization>`, connected to your directory. Note the organization's
-name: Step 9 needs it.
+**You should have:** `https://dev.azure.com/<organization>`, connected to your directory. This full address
+opens Azure DevOps directly: bookmark it. `<organization>` is the name Step 9 needs.
 
 ### Step 6. Make sure the organization can run pipelines
 
-**Where:** your browser. A new organization usually has **no** Microsoft-hosted agent yet, and a run would wait
+**Where:** your browser. A new organization may have **no** Microsoft-hosted agent yet, and a run would wait
 forever with *No hosted parallelism has been purchased or granted*.
 
 1. **Organization settings** › **Parallel jobs**. Look at **Microsoft-hosted** for private projects.
-2. If it shows 0, choose one:
+2. If it shows 1 or more, you can go on. One **free** job is enough for the preview (Step 12); buy a paid one before
+   you deploy (Step 13). If it shows 0, choose one:
 
 | Option | How | When it's ready |
 |---|---|---|
@@ -393,10 +440,13 @@ everything in Azure DevOps (the project, the sign-in to Azure, the approvals, th
 pipelines) and, with `-GrantAccess`, gives the pipeline's identity **Owner** on every subscription your landing zone
 file names. With Option A (wizard) and a jumpbox, it also asks for a jumpbox password and keeps it as a secret.
 
-**Command** (`<name>` is your deployment's name, `<organization>` your Azure DevOps organization, `<you>` your GitHub owner):
+The jumpbox password needs 12 characters or more, with upper and lower case, a digit and a symbol. Keep it: you sign in
+to the jumpbox with it.
+
+**Command** (`<name>` is your deployment, `<organization>` your Azure DevOps organization, `<you>/<repository>` your private copy on GitHub):
 
 ```powershell
-./scripts/optional/Initialize-AzureDevOps.ps1 -Config <name> -OrganizationUrl https://dev.azure.com/<organization> -GitHubRepository <you>/azure-ai-landing-zone -PipelineClientId $app -GitHubToken $gh -GrantAccess
+./scripts/optional/Initialize-AzureDevOps.ps1 -Config <name> -OrganizationUrl https://dev.azure.com/<organization> -GitHubRepository <you>/<repository> -PipelineClientId $app -GitHubToken $gh -GrantAccess
 ```
 
 Example, for the deployment `contoso`, the organization `contoso` and the GitHub owner `contoso`:
@@ -415,7 +465,7 @@ Expected output (IDs shortened):
 ==> Project ai-landing-zone
     OK  Project ID 1b2c...
 ==> Service connection sc-ailz (workload identity federation, no secret)
-    OK  Federated credential on the pipeline's app (subject sc://contoso/ai-landing-zone/sc-ailz)
+    OK  Federated credential on the pipeline's app (subject /eid1/c/pub/t/...)
 ==> The pipeline's access to the subscriptions
     OK  00000000-...-000000000001 : Owner (granted now)
     OK  00000000-...-000000000002 : Owner (granted now)
@@ -438,6 +488,13 @@ Azure DevOps is ready: https://dev.azure.com/contoso/ai-landing-zone
 
 **Must end with** `Azure DevOps is ready`. It's safe to run again: run it again after any error, and whenever you
 change the deployment's `landing-zone.env` (it updates the variable group).
+
+| If it stops with | Do this |
+|---|---|
+| `Cannot bind argument to parameter 'PipelineClientId'` | `$app` is empty (a new window): `$app = az ad app list --display-name ailz-pipeline --query [0].appId -o tsv` |
+| `didn't accept your Azure sign-in` | `az login` with the account you used in Step 5 |
+| `Azure would refuse this jumpbox password` | Run it again and type a longer password |
+| `'api-version' is not recognized` | Your copy has an older version of the script: [get the updates](#get-updates) |
 
 | Option | Use |
 |---|---|
@@ -479,8 +536,19 @@ Example, for the deployment `contoso`:
 git add -f deployments/contoso/landing-zone.yaml
 ```
 
-Commit it. The first time, Git asks who you are: run the two `git config` commands it shows, with your name and
-email, then commit again.
+A warning that `CRLF will be replaced by LF` is normal.
+
+The first time, tell Git who you are (it writes this on your commits), with your own name and email:
+
+```powershell
+git config --global user.name "Your Name"
+```
+
+```powershell
+git config --global user.email "you@contoso.com"
+```
+
+Commit it.
 
 **Command** (`<name>` is your deployment's name):
 
@@ -516,15 +584,15 @@ opens:
 |---|---|
 | Branch/tag | `main` |
 | Deployment | Your deployment's name, the folder in `deployments/` (example: `contoso`) |
-| Environments to deploy, in order | One per line, each starting with `- `. Only environments your file enables. For a prod-only landing zone: `- prod` |
-| Stop after the preview | **Tick it** for this first run: nothing is deployed |
+| Environments to deploy, in order | One per line, each starting with `- `. Delete the ones your file doesn't enable: for a prod-only landing zone, delete `- dev` and keep `- prod` |
+| Stop after the preview | **Tick it** for this first run: no landing zone resources are created (Prerequisites only registers missing resource providers, which is free) |
 | When a region has no capacity | `Stop and report the alternative` (the other choice saves the region the pre-check found and continues) |
 | Run the smoke tests | Ticked |
 | Deploy and test the Foundry hosted agent | Only if you want it; needs `features.containerRegistry` |
 | Deploy and test the Container App agent | Only if you want it; needs `features.containerRegistry` and `features.containerAppsEnvironment` |
 | Azure service connection, Agent pool | Leave `sc-ailz` and `Azure Pipelines` |
 
-Click **Run**. The run's page shows one box per stage; they turn green one after the other. Click a box to read
+Click **Run**. If the run says it needs permission to use a resource, click **View** › **Permit**. The run's page shows one box per stage; they turn green one after the other. Click a box to read
 its log. When **Preview** is green, open the **Extensions** tab: the what-if lists what the deploy would create or
 change. On a first deployment it stops after the first layer, because the later layers need it to exist.
 
@@ -534,6 +602,8 @@ change. On a first deployment it stops after the first layer, because the later 
 [When a stage fails](#when-a-stage-fails).
 
 ### Step 13. Deploy and approve
+
+**Before you deploy**, have one **paid** Microsoft-hosted job (Step 6): a free job stops after 60 minutes.
 
 **Where:** your browser. **Run pipeline** again with the same values, but **untick Stop after the preview**.
 
@@ -606,6 +676,26 @@ Change the file on a branch and open a pull request: `ailz-pull-request` checks 
 what would change on Azure, run `ailz-deploy` on that branch with **Stop after the preview** ticked. Merge, then run
 `ailz-deploy` on `main`.
 
+## Get updates
+
+Your private copy doesn't follow the original repository: a plain `git pull` only gets what is in **your** copy. To
+bring in fixes and new versions, in PowerShell 7, in your repository's folder:
+
+Get the updates from the original repository. Your files in `deployments/` are kept.
+
+```powershell
+git pull --no-rebase --no-edit https://github.com/amummarshh/azure-ai-landing-zone.git main
+```
+
+Send them to your private copy (the pipeline reads the code from there):
+
+```powershell
+git push
+```
+
+**Must end with** `main -> main`. If `git pull` says your local changes would be overwritten, you changed one of the
+repository's files: undo that change with `git restore <file>`, or commit it, then pull again.
+
 ## Delete
 
 **Where:** your browser, Azure DevOps › **Pipelines** › **ailz-teardown** › **Run pipeline**:
@@ -626,7 +716,7 @@ The **Check** stage shows what would be deleted (nothing is deleted there); the 
 
 | Limit | What to do |
 |---|---|
-| A new Azure DevOps organization has no Microsoft-hosted parallel job: runs wait with *No hosted parallelism has been purchased or granted* | Request the free grant (`https://aka.ms/azpipelines-parallelism-request`, answered in a few business days), buy one parallel job (**Organization settings** › **Parallel jobs**), or use a Managed DevOps Pool |
+| A new Azure DevOps organization may have no Microsoft-hosted parallel job: runs wait with *No hosted parallelism has been purchased or granted* | Request the free grant (`https://aka.ms/azpipelines-parallelism-request`, answered in a few business days), buy one parallel job (**Organization settings** › **Parallel jobs**), or use a Managed DevOps Pool |
 | Microsoft-hosted agents stop a job after 60 minutes on the free tier (6 hours on paid parallel jobs) | A first deploy of an environment can take longer: buy one Microsoft-hosted parallel job, or use a Managed DevOps Pool (`-PoolSubnetId`) |
 | Interactive scripts don't run in a pipeline | The prompt agent lab and the tests from inside the network (jumpbox) stay manual: [Test and report](05-test-and-report.md#tests-from-inside-the-network-jumpbox), [Agents](10-agents.md) |
 | The variable group holds the values of one deployment | One group per deployment (`ailz-<name>`); the setup creates it from that deployment's `landing-zone.env` |

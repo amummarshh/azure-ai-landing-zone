@@ -68,18 +68,31 @@ $variableGroupName = "ailz-$deployment"
 $envNames = @($plan.environments | ForEach-Object { $_.name })
 $adoEnvironments = @('ailz-shared') + $envNames + @('ailz-teardown')
 
+# Invoke-RestMethod, not az rest: on Windows az is a batch file, and cmd.exe cuts an unquoted URL at its first '&'.
+$adoToken = $null
 function Invoke-Ado {
-    param([string]$Method = 'get', [Parameter(Mandatory)][string]$Path, [object]$Body, [string]$ApiVersion = '7.1')
+    param([string]$Method = 'get', [Parameter(Mandatory)][string]$Path, [object]$Body, [string]$ApiVersion = '7.1', [string]$BaseUrl = $OrganizationUrl)
+    if (-not $script:adoToken) { $script:adoToken = Invoke-AzCli account get-access-token --resource $adoResource --query accessToken }
     $sep = if ($Path.Contains('?')) { '&' } else { '?' }
-    $url = "$OrganizationUrl/$Path$($sep)api-version=$ApiVersion"
-    $cmd = @('rest', '--method', $Method, '--url', $url, '--resource', $adoResource)
-    $file = $null
-    if ($null -ne $Body) {
-        $file = New-TemporaryFile
-        $Body | ConvertTo-Json -Depth 20 | Set-Content -Path $file -Encoding utf8
-        $cmd += @('--body', "@$file", '--headers', 'Content-Type=application/json')
+    $request = @{
+        Method  = $Method
+        Uri     = "$BaseUrl/$Path$($sep)api-version=$ApiVersion"
+        Headers = @{ Authorization = "Bearer $script:adoToken"; Accept = 'application/json'; 'X-TFS-FedAuthRedirect' = 'Suppress' }
     }
-    try { return Invoke-AzCli @cmd } finally { if ($file) { Remove-Item $file -ErrorAction SilentlyContinue } }
+    if ($null -ne $Body) {
+        $request.Body = $Body | ConvertTo-Json -Depth 20
+        $request.ContentType = 'application/json; charset=utf-8'
+    }
+    try { $response = Invoke-RestMethod @request }
+    catch {
+        $detail = if ($_.ErrorDetails) { $_.ErrorDetails.Message } else { $_.Exception.Message }
+        throw "Azure DevOps $($Method.ToUpper()) $($request.Uri) failed: $detail"
+    }
+    # A sign-in page instead of JSON: this account can't use the organization.
+    if ($response -is [string] -and $response -match '<html') {
+        throw "$OrganizationUrl didn't accept your Azure sign-in. Run az login with an account that is an administrator of the organization."
+    }
+    return $response
 }
 
 Write-Step "Deployment $deployment"
@@ -150,12 +163,9 @@ foreach ($s in $subs) {
 Write-Step 'Environments and approvals'
 $me = Invoke-AzCli ad signed-in-user show
 $approverUpn = if ($Approver) { $Approver } else { $me.userPrincipalName }
-$identity = (Invoke-Ado -Path "_apis/identities?searchFilter=General&filterValue=$approverUpn").value | Select-Object -First 1
-if (-not $identity) {
-    # Organization identities live on the vssps host.
-    $vsspsUrl = $OrganizationUrl -replace 'https://dev.azure.com/', 'https://vssps.dev.azure.com/'
-    $identity = (Invoke-AzCli rest --method get --resource $adoResource --url "$vsspsUrl/_apis/identities?searchFilter=General&filterValue=$approverUpn&api-version=7.1").value | Select-Object -First 1
-}
+# Organization identities live on the vssps host.
+$vsspsUrl = $OrganizationUrl -replace 'https://dev.azure.com/', 'https://vssps.dev.azure.com/'
+$identity = (Invoke-Ado -BaseUrl $vsspsUrl -Path "_apis/identities?searchFilter=General&filterValue=$([uri]::EscapeDataString($approverUpn))").value | Select-Object -First 1
 if (-not $identity) { throw "$approverUpn isn't a member of $OrganizationUrl. Add them, or pass -Approver." }
 $environmentIds = @{}
 foreach ($envName in $adoEnvironments) {
@@ -192,6 +202,13 @@ $password = $null
 if ($JumpboxAdminPassword) { $password = [System.Net.NetworkCredential]::new('', $JumpboxAdminPassword).Password }
 elseif ($values.ContainsKey('AILZ_JUMPBOX_PASSWORD')) { $password = $values['AILZ_JUMPBOX_PASSWORD'] }
 elseif ($needsJumpbox) { $password = [System.Net.NetworkCredential]::new('', (Read-Host -AsSecureString 'Jumpbox administrator password (12+ chars, upper, lower, digit, symbol)')).Password }
+if ($password) {
+    # Azure's rule for a VM administrator password: 12 to 123 characters, three of the four kinds.
+    $kinds = @('[a-z]', '[A-Z]', '[0-9]', '[^a-zA-Z0-9]' | Where-Object { $password -cmatch $_ }).Count
+    if ($password.Length -lt 12 -or $password.Length -gt 123 -or $kinds -lt 3) {
+        throw 'Azure would refuse this jumpbox password: use 12 to 123 characters with at least three of lower case, upper case, digit, symbol. Run this script again.'
+    }
+}
 # AILZ_DEPLOYMENT keeps the group from being empty when the configuration has no env file (the wizard writes the IDs
 # into landing-zone.yaml).
 $variables = @{ AILZ_DEPLOYMENT = @{ value = $deployment } }

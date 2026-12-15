@@ -44,15 +44,15 @@ variables:
   - name: AZURE_EXTENSION_DYNAMIC_INSTALL_ALLOW_PREVIEW
     value: 'true'
 
-pool:
-  ${{ if eq(parameters.agentPool, 'Azure Pipelines') }}:
-    vmImage: ubuntu-latest
-  ${{ else }}:
-    name: ${{ parameters.agentPool }}
-
+# The agent pool is set on each stage: Azure Pipelines allows no conditions at the top level of this file.
 stages:
   - stage: Check
     displayName: Check what to delete
+    pool:
+      ${{ if eq(parameters.agentPool, 'Azure Pipelines') }}:
+        vmImage: ubuntu-latest
+      ${{ else }}:
+        name: ${{ parameters.agentPool }}
     jobs:
       - job: check
         displayName: Workload name and preview
@@ -77,6 +77,11 @@ stages:
 
   - stage: Remove
     displayName: Delete
+    pool:
+      ${{ if eq(parameters.agentPool, 'Azure Pipelines') }}:
+        vmImage: ubuntu-latest
+      ${{ else }}:
+        name: ${{ parameters.agentPool }}
     jobs:
       - deployment: remove
         displayName: Delete

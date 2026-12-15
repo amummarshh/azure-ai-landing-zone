@@ -1445,13 +1445,13 @@ Only when you deploy with Azure Pipelines. Full guide: [Deploy with Azure Pipeli
 **Command** (`<name>` is your deployment's name):
 
 ```powershell
-./scripts/optional/Initialize-AzureDevOps.ps1 -Config <name> -OrganizationUrl https://dev.azure.com/<organization> -GitHubRepository <owner>/<repository> -PipelineClientId <app ID> -GitHubToken $gh
+./scripts/optional/Initialize-AzureDevOps.ps1 -Config <name> -OrganizationUrl https://dev.azure.com/<organization> -GitHubRepository <owner>/<repository> -PipelineClientId <app ID> -GitHubToken $gh -GrantAccess
 ```
 
 Example, for the deployment `contoso`:
 
 ```powershell
-./scripts/optional/Initialize-AzureDevOps.ps1 -Config contoso -OrganizationUrl https://dev.azure.com/contoso -GitHubRepository contoso/azure-ai-landing-zone -PipelineClientId 00000000-0000-0000-0000-000000000000 -GitHubToken $gh
+./scripts/optional/Initialize-AzureDevOps.ps1 -Config contoso -OrganizationUrl https://dev.azure.com/contoso -GitHubRepository contoso/azure-ai-landing-zone -PipelineClientId 00000000-0000-0000-0000-000000000000 -GitHubToken $gh -GrantAccess
 ```
 
 Expected output (ends with):

@@ -67,15 +67,15 @@ variables:
   - name: AZURE_EXTENSION_DYNAMIC_INSTALL_ALLOW_PREVIEW
     value: 'true'
 
-pool:
-  ${{ if eq(parameters.agentPool, 'Azure Pipelines') }}:
-    vmImage: ubuntu-latest
-  ${{ else }}:
-    name: ${{ parameters.agentPool }}
-
+# The agent pool is set on each stage: Azure Pipelines allows no conditions at the top level of this file.
 stages:
   - stage: Validate
     displayName: Validate
+    pool:
+      ${{ if eq(parameters.agentPool, 'Azure Pipelines') }}:
+        vmImage: ubuntu-latest
+      ${{ else }}:
+        name: ${{ parameters.agentPool }}
     jobs:
       - job: validate
         displayName: Bicep build and quick checks
@@ -97,6 +97,11 @@ stages:
 
   - stage: Prerequisites
     displayName: Prerequisites
+    pool:
+      ${{ if eq(parameters.agentPool, 'Azure Pipelines') }}:
+        vmImage: ubuntu-latest
+      ${{ else }}:
+        name: ${{ parameters.agentPool }}
     jobs:
       - job: prerequisites
         displayName: Resource providers and access
@@ -114,6 +119,11 @@ stages:
 
   - stage: Precheck
     displayName: Pre-check
+    pool:
+      ${{ if eq(parameters.agentPool, 'Azure Pipelines') }}:
+        vmImage: ubuntu-latest
+      ${{ else }}:
+        name: ${{ parameters.agentPool }}
     jobs:
       - job: precheck
         displayName: Regions, quotas, capacity, names, roles
@@ -145,6 +155,11 @@ stages:
 
   - stage: Preview
     displayName: Preview (what-if)
+    pool:
+      ${{ if eq(parameters.agentPool, 'Azure Pipelines') }}:
+        vmImage: ubuntu-latest
+      ${{ else }}:
+        name: ${{ parameters.agentPool }}
     jobs:
       - job: preview
         displayName: What-if
@@ -168,6 +183,11 @@ stages:
   - ${{ if not(parameters.previewOnly) }}:
       - stage: Shared
         displayName: Shared layers
+        pool:
+          ${{ if eq(parameters.agentPool, 'Azure Pipelines') }}:
+            vmImage: ubuntu-latest
+          ${{ else }}:
+            name: ${{ parameters.agentPool }}
         jobs:
           - deployment: shared
             displayName: Monitoring, hub, shared AI Gateway
@@ -195,6 +215,7 @@ stages:
               deployment: ${{ parameters.deployment }}
               environment: ${{ env }}
               serviceConnection: ${{ parameters.serviceConnection }}
+              agentPool: ${{ parameters.agentPool }}
               smokeTests: ${{ parameters.smokeTests }}
               hostedAgent: ${{ parameters.hostedAgent }}
               containerAppAgent: ${{ parameters.containerAppAgent }}
