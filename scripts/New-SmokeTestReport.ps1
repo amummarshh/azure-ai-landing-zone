@@ -161,8 +161,14 @@ $browsers = @(
 ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 $pdf = $null
 if ($browsers) {
-    $fileUri = ([uri](Resolve-Path "$base.html").Path).AbsoluteUri
-    if (Invoke-HeadlessPrint -Browser $browsers -Url $fileUri -Pdf "$base.pdf") { $pdf = "$base.pdf" }
+    # With file:// in front: on Linux (pipeline agents), [uri] doesn't read a plain /path as a file address.
+    # The PDF is a convenience: without it the Markdown and HTML reports are complete, so never fail the tests for it.
+    try {
+        $fileUri = [uri]::new('file:///' + (Resolve-Path "$base.html").Path.Replace('\', '/').TrimStart('/')).AbsoluteUri
+        if (Invoke-HeadlessPrint -Browser $browsers -Url $fileUri -Pdf "$base.pdf") { $pdf = "$base.pdf" }
+        else { Write-Warn 'The browser did not write the PDF.' }
+    }
+    catch { Write-Warn "No PDF: $($_.Exception.Message)" }
 }
 
 [pscustomobject]@{

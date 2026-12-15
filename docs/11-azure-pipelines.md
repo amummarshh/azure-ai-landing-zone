@@ -667,6 +667,9 @@ A first deployment takes a few hours in total; you can close the browser, the ru
 
 The number at the end is the attempt: a rerun of a job keeps its own copy.
 
+In the smoke test results, **Failed must be 0**. A few *skipped* tests are normal: the embeddings test is switched off
+by design, and the two isolation tests need a second environment.
+
 ![The artifacts and the test results of a run](media/pipeline-14-results.svg)
 
 ## What each stage runs
@@ -747,11 +750,35 @@ If you chose **Use the alternative and continue** in the form, the run uses the 
 warning with the change. Make the same change in your file, or the next run looks for an alternative again, and a later
 delete would look in the wrong region.
 
+## The three pipelines
+
+| Pipeline | Starts | Use it to |
+|---|---|---|
+| `ailz-deploy` | You click **Run pipeline** | Preview, deploy and test |
+| `ailz-teardown` | You click **Run pipeline** | [Delete](#delete) |
+| `ailz-pull-request` | By itself, when someone opens a pull request to `main` | Check a change to the code before it reaches `main` |
+
+**What is a pull request?** A GitHub feature. Instead of changing `main` directly, someone makes the change on a
+separate copy (a *branch*) and asks for it to be reviewed and added to `main`. That request is the pull request.
+
+`ailz-pull-request` deploys nothing and doesn't sign in to Azure. It checks two things, and the pull request on GitHub
+shows a green check or a red cross:
+
+| Check | What it catches |
+|---|---|
+| Every Bicep file builds | A mistake in the infrastructure code |
+| Every PowerShell script has valid syntax | A typo that would break a script |
+
+It doesn't check the settings in your `landing-zone.yaml`: the preview does (next section). A red cross doesn't block
+the merge unless you add a GitHub rule on `main` that requires the check. If you work alone, you can ignore this
+pipeline and push to `main` directly.
+
 ## Change a landing zone
 
-Change the file on a branch and open a pull request: `ailz-pull-request` checks that everything still builds. To see
-what would change on Azure, run `ailz-deploy` on that branch with **Stop after the preview** ticked. Merge, then run
-`ailz-deploy` on `main`.
+| You work | Do this |
+|---|---|
+| Alone | Change the file, commit and push it to `main` (Step 11). Run `ailz-deploy` with **Stop after the preview** ticked to see what would change, then again without it |
+| With others | Change the file on a branch, push it and open a pull request. Run `ailz-deploy` with that branch chosen in **Branch/tag** and **Stop after the preview** ticked. Merge, then run `ailz-deploy` on `main` |
 
 ## Get updates
 

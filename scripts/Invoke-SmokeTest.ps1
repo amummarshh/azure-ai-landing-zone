@@ -96,7 +96,7 @@ if (-not $NoReport) {
         -Outputs $normalized -OutputDirectory $ResultsDirectory -DeploymentName $deploymentName -Plan $plan
     Write-Ok "Text (Markdown): $($report.Markdown)"
     Write-Ok "HTML:            $($report.Html)"
-    if ($report.Pdf) { Write-Ok "PDF:             $($report.Pdf)" } else { Write-Warn 'No PDF: Edge or Chrome not found. Open the HTML file and print it to PDF.' }
+    if ($report.Pdf) { Write-Ok "PDF:             $($report.Pdf)" } else { Write-Warn 'No PDF (Edge or Chrome not found, or it could not print). Open the HTML file and print it to PDF.' }
 }
 Remove-Item $env:AILZ_EVIDENCE_FILE -ErrorAction SilentlyContinue
 Remove-Item Env:AILZ_CHAT_ALIAS, Env:AILZ_AUTO_OBJECTIVE -ErrorAction SilentlyContinue
