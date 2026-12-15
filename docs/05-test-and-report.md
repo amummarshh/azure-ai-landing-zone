@@ -126,6 +126,40 @@ they're skipped, and the report says so. Tests 11–14 run only where `features.
 only when several environments share one gateway. A prod-only landing zone with `chat-auto` ends with
 **20 passed, 0 failed, 3 skipped** (embeddings and the two isolation tests).
 
+### The HTTP status codes the tests trigger
+
+Most smoke tests send real calls to the gateway, and several are built to be refused: a call with no token, a
+jailbreak prompt, a call to another environment's alias, a burst on a test alias with a tiny limit. Each refusal
+comes back with a specific HTTP status code. The test passes when it gets the code it expected, because that code
+proves a protection is working. The same codes appear on the dashboard and in the report, and your apps will see
+them in real traffic.
+
+**Success (2xx)**
+
+| Code | Meaning | Triggered by | What it means for you |
+|---|---|---|---|
+| **200** OK | The request worked and the answer came back. | Tests 8, 12–13, 19, 20–23 | Apps and agents reach the models through the gateway with their Entra identity, and failover keeps answering while the primary model throttles. |
+| **202** Accepted | The request was accepted and is still being worked on. | Not a smoke test; agent calls | Usually agent runs: the run starts and finishes in the background, and the client checks back for the result. This is not an error. |
+
+**Client-side errors (4xx): something about the request**
+
+| Code | Meaning | Triggered by | What it means for you |
+|---|---|---|---|
+| **400** Bad Request | The request is wrong or was refused. | Tests 10 and 14 (jailbreak prompt) | The content filter blocks harmful prompts before they reach the model. In real traffic, a 400 can also mean a wrong parameter, a prompt too long for the model or an unsupported option: check the error message the client got. |
+| **401** Unauthorized | No valid sign-in or key. | Test 7 (no token) | Nobody can call the models anonymously. In real traffic: a missing, wrong or expired key or token. Check the Entra ID token the app sends to the gateway. |
+| **403** Forbidden | Signed in, but not allowed. | Test 16 (another environment's alias), test 18 (cost budget) | Each environment can use only its own aliases, and a spending budget stops calls once it's used. In real traffic: the identity has no role on the alias (*AI Gateway Models User*), the budget is spent, or the network blocks the call (private endpoint or firewall). |
+| **429** Too Many Requests | Throttled: the limit was reached. | Test 17 (token limit) | The gateway's limits protect the models and your quota from one noisy caller. In real traffic: the model deployment's tokens-per-minute or requests-per-minute quota, or a gateway limit, was reached. The client should wait for the time in `Retry-After` and try again. If it happens often, raise the capacity or quota, or spread the load across models. |
+
+**Server-side errors (5xx): something along the way**
+
+| Code | Meaning | Triggered by | What it means for you |
+|---|---|---|---|
+| **504** Gateway Timeout | The gateway waited too long for the model's answer and gave up. | Not a smoke test; real traffic | A long generation (large output, a reasoning model, a slow agent run) or a slow or unreachable backend. Retry, lower the output size, or check the network path to the model. The smoke test retries a 5xx answer once, because a gateway path that has just started can answer 503 the first time. |
+
+On the dashboard ([Monitor](06-monitor.md)), **Throttled** counts the 429 responses, **Errors** counts every other
+code from 400 up, and 200 and 202 count as successful requests. After a smoke test run, the dashboard shows a few
+throttled requests and errors: those are the tests above, not a problem.
+
 ## The test report
 
 Every run writes to `test-results/`:
