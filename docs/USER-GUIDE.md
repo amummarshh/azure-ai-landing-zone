@@ -30,9 +30,9 @@ first time; afterwards, use the contents below to jump to the chapter you need.
 | Chapter | What you'll learn | Read it when |
 |---|---|---|
 | [6. The journey at a glance](#c6) | Every stage on one page, with timings | First, to plan your time |
-| [7. Prerequisites](#c7) | Subscriptions, roles, tools, the environment values file | Before anything else |
+| [7. Prerequisites](#c7) | Subscriptions, roles, tools, the code and sign-in | Before anything else |
 | [8. Configure](#c8) | The wizard, question by question, and the configuration file | To write your configuration |
-| [9. Pre-check](#c9) | What's validated before anything is deployed, and capacity alternatives | Before every deployment |
+| [9. Prepare Azure and pre-check](#c9) | Tools and resource providers, then what's validated before anything is deployed, and capacity alternatives | Before every deployment |
 | [10. Deploy](#c10) | The six layers in order, preview, redeploying after a change | To deploy, and after every change |
 
 ### Part 3: Test
@@ -376,7 +376,7 @@ Every stage, in order. Each one has its own chapter.
 flowchart TB
   subgraph SETUP["Set up"]
     direction LR
-    P["7. Prerequisites<br/>~10 min, once"] --> C["8. Configure<br/>deployments/#lt;name#gt;/<br/>~10 min"] --> K["9. Pre-check<br/>3-6 min"] --> D["10. Deploy<br/>60-90 min"] --> B["Back up<br/>deployments/#lt;name#gt;/"]
+    P["7. Prerequisites<br/>~10 min, once"] --> C["8. Configure<br/>deployments/#lt;name#gt;/<br/>~10 min"] --> K["9. Prepare Azure,<br/>pre-check<br/>5-15 min"] --> D["10. Deploy<br/>60-90 min"] --> B["Back up<br/>deployments/#lt;name#gt;/"]
   end
   subgraph USE["Use"]
     direction LR
@@ -425,59 +425,7 @@ git clone https://github.com/amummarshh/azure-ai-landing-zone.git; cd azure-ai-l
 az login --tenant <tenant-id>
 ```
 
-**Step 3.** Your environment values. Each landing zone has its own folder, `deployments/<name>/` (see
-[Configure](#c8)). When you start from a template, its `landing-zone.env` holds the IDs the configuration refers to
-(`${env:NAME}`); the wizard writes them straight into the configuration instead. Create the folder from a template
-and fill in the file:
-
-**Command** (`<name>` is your deployment's name):
-
-```powershell
-./scripts/New-LandingZoneConfig.ps1 -Name <name> -FromTemplate full
-```
-
-Example, for the deployment `contoso`:
-
-```powershell
-./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate full
-```
-
-| Value | What to enter | How to find it |
-|---|---|---|
-| `AILZ_TENANT_ID` | Your Microsoft Entra tenant ID | `az account show --query tenantId -o tsv` |
-| `AILZ_HUB_SUBSCRIPTION_ID` | The connectivity subscription (hub, and the gateway with placement `hub`) | `az account list -o table` |
-| `AILZ_CORP_SUBSCRIPTION_ID` | The subscription for the environments | `az account list -o table` |
-| `AILZ_OPERATOR_OBJECT_ID` | Your own object ID (you get access to the models and projects) | `az ad signed-in-user show --query id -o tsv` |
-| `AILZ_ALERT_EMAIL` | Who receives alerts and budget notifications | — |
-| `AILZ_JUMPBOX_PASSWORD` | Leave empty: the deploy asks for it | — |
-
-**Step 4.** Run the prerequisites script. It checks each item and offers to fix what's missing, one at a time:
-
-**Command** (`<name>` is your deployment's name):
-
-```powershell
-./scripts/Initialize-Prerequisites.ps1 -Config <name>
-```
-
-Example, for the deployment `contoso`:
-
-```powershell
-./scripts/Initialize-Prerequisites.ps1 -Config contoso
-```
-
-| It checks | It offers to fix |
-|---|---|
-| PowerShell 7, Azure CLI 2.75+, Bicep | Installs or upgrades them |
-| The `aigateway` Azure CLI extension (preview) | Microsoft's installer, checked by its SHA-256 |
-| The `powershell-yaml` and `Pester` modules | `Install-Module -Scope CurrentUser` |
-| Your sign-in, the tenant and every subscription | Tells you what to do |
-| 18 resource providers in every subscription | Registers the missing ones (1-5 minutes) |
-| With a new hub: the `Microsoft.Network/AllowBringYourOwnPublicIpAddress` feature in the connectivity subscription (the firewall and Bastion public IPs need it in some subscriptions) | Registers it and waits for `Registered` |
-
-It ends with a report: **Ready**, **Fixed**, **Declined**, **Failed** or **Action needed** per item, then
-`All N prerequisites are met.` Options: `-Yes` fixes everything without asking; `-NonInteractive` only reports.
-
-Full reference: [Prerequisites](01-prerequisites.md), [Prepare Azure](03-precheck.md).
+Full reference: [Prerequisites](01-prerequisites.md).
 
 <a id="c8"></a>
 ### 8. Configure
@@ -520,7 +468,30 @@ Example, for the deployment `contoso`:
    ```
 
 3. Edit your copy, `deployments/contoso/landing-zone.yaml`, and replace the values with yours.
-4. Fill in your IDs and emails in `deployments/contoso/landing-zone.env` ([chapter 7](#c7), step 3).
+4. Fill in your IDs and emails between the quotes in your env file, and save.
+
+   **Command:**
+
+   ```powershell
+   code deployments/<name>/landing-zone.env
+   ```
+
+   Example, for the deployment `contoso`:
+
+   ```powershell
+   code deployments/contoso/landing-zone.env
+   ```
+
+   | Value | What to enter | How to find it |
+   |---|---|---|
+   | `AILZ_TENANT_ID` | Your Microsoft Entra tenant ID | `az account show --query tenantId -o tsv` |
+   | `AILZ_HUB_SUBSCRIPTION_ID` | The connectivity subscription (hub, and the gateway with placement `hub`) | `az account list -o table` |
+   | `AILZ_CORP_SUBSCRIPTION_ID` | The subscription for the environments | `az account list -o table` |
+   | `AILZ_OPERATOR_OBJECT_ID` | Your own object ID (you get access to the models and projects) | `az ad signed-in-user show --query id -o tsv` |
+   | `AILZ_ALERT_EMAIL` | Who receives alerts and budget notifications | — |
+   | `AILZ_JUMPBOX_PASSWORD` | Leave empty: the deploy asks for it | — |
+
+   Only option B needs this file: the wizard writes your answers into `landing-zone.yaml`.
 
 Details: [Configure: Option B](02-configure.md#option-b-start-from-a-template).
 
@@ -608,9 +579,35 @@ environments:
 Full reference: [Configure](02-configure.md), every setting.
 
 <a id="c9"></a>
-### 9. Pre-check
+### 9. Prepare Azure and pre-check
 
-The pre-check validates your configuration **and** your Azure environment before anything is created. It changes
+**Step 1. Prepare Azure.** Run the prerequisites script. It checks each item and offers to fix what's missing, one at a time:
+
+**Command** (`<name>` is your deployment's name):
+
+```powershell
+./scripts/Initialize-Prerequisites.ps1 -Config <name>
+```
+
+Example, for the deployment `contoso`:
+
+```powershell
+./scripts/Initialize-Prerequisites.ps1 -Config contoso
+```
+
+| It checks | It offers to fix |
+|---|---|
+| PowerShell 7, Azure CLI 2.75+, Bicep | Installs or upgrades them |
+| The `aigateway` Azure CLI extension (preview) | Microsoft's installer, checked by its SHA-256 |
+| The `powershell-yaml` and `Pester` modules | `Install-Module -Scope CurrentUser` |
+| Your sign-in, the tenant and every subscription | Tells you what to do |
+| 18 resource providers in every subscription | Registers the missing ones (1-5 minutes) |
+| With a new hub: the `Microsoft.Network/AllowBringYourOwnPublicIpAddress` feature in the connectivity subscription (the firewall and Bastion public IPs need it in some subscriptions) | Registers it and waits for `Registered` |
+
+It ends with a report: **Ready**, **Fixed**, **Declined**, **Failed** or **Action needed** per item, then
+`All N prerequisites are met.` Options: `-Yes` fixes everything without asking; `-NonInteractive` only reports.
+
+**Step 2. Pre-check.** The pre-check validates your configuration **and** your Azure environment before anything is created. It changes
 nothing, with two announced exceptions: a temporary AI Search service to test capacity (deleted right away), and the
 alternatives you accept, which it writes into your file.
 

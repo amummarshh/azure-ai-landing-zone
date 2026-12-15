@@ -26,7 +26,7 @@ and their real output.
    ```
 
    You must be listed in `environments.dev.access.runtimePrincipals` of `deployments/contoso/landing-zone.yaml`.
-   Also check that **`deployments/contoso/landing-zone.env`** is filled in (see [Prerequisites](01-prerequisites.md#step-2-your-environment-values-landing-zoneenv)); the scripts load it automatically.
+   Also check that **`deployments/contoso/landing-zone.env`** is filled in (see [Configure, option B](02-configure.md#option-b-start-from-a-template)); the scripts load it automatically.
 3. **Load the names and endpoints** used by the steps below:
 
    ```powershell

@@ -58,10 +58,6 @@ what must be in place before each step, and an interactive navigator that walks 
 
 [![The deployment decision tree, from design to removal](docs/media/deployment-decision-tree.svg)](docs/deployment-workflow.md)
 
-> **Already deployed with `config/landing-zone.yaml`?** Each landing zone now has its own folder in `deployments/`,
-> which Git never touches. Move your file there **before** you pull this version: see
-> [Move an existing configuration](docs/02-configure.md#move-an-existing-configuration).
-
 The same ten steps as the [runbook](docs/runbook.md#part-2-step-by-step-deployment), in the same order: each one
 links to its detailed version, with the full expected output. Run them in **PowerShell 7**, from the repository
 folder, and don't start a step until the one before **ends as shown**.

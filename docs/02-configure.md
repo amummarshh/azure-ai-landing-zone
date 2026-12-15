@@ -125,7 +125,11 @@ Example, for the deployment `contoso`:
 code deployments/contoso/landing-zone.yaml
 ```
 
-**Step 4: fill in your IDs and emails**, between the quotes ([the values](01-prerequisites.md#step-2-your-environment-values-landing-zoneenv)).
+**Step 4: fill in your IDs and emails** (`landing-zone.env`). Only for this option: the wizard (option A) writes
+your answers straight into `landing-zone.yaml`, so it needs no env file.
+
+The template reads the subscription IDs, the tenant ID, your object ID and the alert email from **environment
+values**, written as `${env:NAME}`. Their values go in your folder's `landing-zone.env`.
 
 **Command:**
 
@@ -138,6 +142,38 @@ Example, for the deployment `contoso`:
 ```powershell
 code deployments/contoso/landing-zone.env
 ```
+
+Fill in each value between the quotes (`KEY="value"`), and save:
+
+| Value | What to enter | How to find it |
+|---|---|---|
+| `AILZ_TENANT_ID` | Your Microsoft Entra tenant ID | `az account show --query tenantId -o tsv` |
+| `AILZ_HUB_SUBSCRIPTION_ID` | The connectivity subscription for the hub (and the AI Gateway with placement `hub`) | `az account list -o table` |
+| `AILZ_CORP_SUBSCRIPTION_ID` | The landing zone subscription for the environments | `az account list -o table` |
+| `AILZ_OPERATOR_OBJECT_ID` | Your own object ID: you get access to the environments' models and Foundry projects | `az ad signed-in-user show --query id -o tsv` |
+| `AILZ_ALERT_EMAIL` | Who receives alerts and budget notifications. **Budgets are created only when it is set** | — |
+| `AILZ_JUMPBOX_PASSWORD` | Optional. Leave empty to be asked at deployment (recommended) | — |
+| `AILZ_DEV_SUBSCRIPTION_ID`, `AILZ_PROD_SUBSCRIPTION_ID`, `AILZ_AI_PLATFORM_SUBSCRIPTION_ID` | Only if your template uses them (some in `config/examples/` do) | `az account list -o table` |
+
+Example of a filled-in file (fictitious IDs):
+
+```ini
+AILZ_TENANT_ID="5e8a1c2d-3b4f-4a6e-9c0d-1f2e3a4b5c6d"
+AILZ_HUB_SUBSCRIPTION_ID="7f3b2a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b"
+AILZ_CORP_SUBSCRIPTION_ID="4a6c8e00-2b3d-4f5a-9c1e-3d5f7a9b1c3e"
+AILZ_OPERATOR_OBJECT_ID="3c5e7a90-2b4d-4f6a-9e8c-1b3d5f7a9c1e"
+AILZ_ALERT_EMAIL="ai-platform-team@contoso.com"
+AILZ_JUMPBOX_PASSWORD=""
+```
+
+How it works:
+
+- Every script run with `-Config contoso` loads `deployments/contoso/landing-zone.env` automatically: nothing to set in
+  PowerShell.
+- Each landing zone has its own env file, so one landing zone never runs with another's IDs.
+- Git ignores `deployments/`, so your IDs are never committed.
+- Values you set yourself in your PowerShell session win over the file (useful in pipelines).
+- The pre-check names any value that is still empty.
 
 Then continue with [Prepare Azure and pre-check](03-precheck.md).
 
@@ -187,71 +223,6 @@ you. Keep a copy of `deployments/<name>/` somewhere safe:
 If a deployment's folder is lost, don't write a new configuration from memory and delete with it: a different file
 deletes different resources. Recreate the file from your backup, or ask the team that deployed it.
 
-## Move an existing configuration
-
-Before deployment folders, every landing zone used `config/landing-zone.yaml` and `config/landing-zone.env`. The
-scripts still accept that file (`-Config config/landing-zone.yaml`), but a Git update can overwrite it. Move it into
-its own folder:
-
-1. Create the folder and copy both files (use the deployment's name instead of `contoso`):
-
-   **Command** (`<name>` is your deployment's name):
-
-   ```powershell
-   New-Item -ItemType Directory deployments/<name>
-   Copy-Item config/landing-zone.yaml, config/landing-zone.env deployments/<name>/
-   ```
-
-   Example, for the deployment `contoso`:
-
-   ```powershell
-   New-Item -ItemType Directory deployments/contoso
-   Copy-Item config/landing-zone.yaml, config/landing-zone.env deployments/contoso/
-   ```
-
-2. Check it reads the same landing zone (changes nothing):
-
-   **Command** (`<name>` is your deployment's name):
-
-   ```powershell
-   ./scripts/Deploy-LandingZone.ps1 -Config <name> -WhatIf
-   ```
-
-   Example, for the deployment `contoso`:
-
-   ```powershell
-   ./scripts/Deploy-LandingZone.ps1 -Config contoso -WhatIf
-   ```
-
-   Expected: the same resource names as before, and `What-if complete. Nothing was changed.`
-
-3. Remove the old copies, so the pre-check doesn't report two configurations for one landing zone:
-
-   ```powershell
-   Remove-Item config/landing-zone.yaml, config/landing-zone.env
-   ```
-
-If `git pull` stops with `Your local changes to the following files would be overwritten by merge:
-config/landing-zone.yaml`, do steps 1 to 3 first, then pull again.
-
-### Autocomplete and error checking in VS Code
-
-`config/landing-zone.schema.json` describes every setting: its type, its allowed values and what it means. VS Code
-uses it to help you while you type:
-
-1. Install [VS Code](https://code.visualstudio.com/).
-2. Open the **repository folder** (File › Open Folder › `azure-ai-landing-zone`). VS Code proposes the recommended
-   extensions; accept **YAML** (Red Hat). The repository's `.vscode/settings.json` already links the schema to
-   `deployments/*/landing-zone.yaml`, `config/*.yaml` and `config/examples/*.yaml`.
-3. Open `deployments/contoso/landing-zone.yaml` and:
-   - press **Ctrl+Space** for suggestions: under `hub:` you get `mode`, `new`, `existing`; after `mode:` you get only
-     `new`, `existing`, `none`;
-   - **hover** over a setting to read what it means;
-   - look for **red underlines**: a typo such as `mode: exsting`, a number where text is expected, or a missing
-     required setting. Hover to see what's wrong.
-
-The schema catches typing and structure mistakes in the editor. The [pre-check](03-precheck.md) catches problems the
-editor can't know about, such as overlapping address ranges, quota, permissions and VM capacity.
 ## Rules that apply to every value
 
 `<name>` is your deployment's name, for example `contoso`.
@@ -259,7 +230,7 @@ editor can't know about, such as overlapping address ranges, quota, permissions 
 | Rule | Example |
 |---|---|
 | `auto` (or empty) generates a name `<type>-<workload>-<env>-<region>` | `vnetName: auto` → `vnet-ailz-dev-eus2` |
-| `${env:NAME}` reads a value from `deployments/<name>/landing-zone.env`, so IDs stay out of Git ([how to fill it in](01-prerequisites.md#step-2-your-environment-values-landing-zoneenv)) | `subscriptionId: ${env:AILZ_CORP_SUBSCRIPTION_ID}` |
+| `${env:NAME}` reads a value from `deployments/<name>/landing-zone.env`, so IDs stay out of Git ([how to fill it in](#option-b-start-from-a-template), step 4) | `subscriptionId: ${env:AILZ_CORP_SUBSCRIPTION_ID}` |
 | Secrets are never in the file | The jumpbox password is prompted for (or read from `$env:AILZ_JUMPBOX_PASSWORD`) |
 | Globally unique names get a 5-character suffix | `aif-ailz-dev-eus2-models-7kq2d` |
 
