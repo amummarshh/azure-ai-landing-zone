@@ -157,7 +157,7 @@ if ($withChat) {
 Write-UsageBlock "Use the hosted agent $Name" @(
     , $(if ($chatUrl) { @('Web chat', "$chatUrl  (talks to $Name)") } else { @('Web chat', 'not deployed (-NoChat, or no Container Apps environment)') })
     , @('Open it', "on the jumpbox (the address is private): $(Get-JumpboxHint $ctx). The first answer can take a minute (Foundry starts a session)")
-    , @('Test it', "in about 5 minutes (role assignments): ./scripts/agents/Test-HostedAgent.ps1 -Config <file> -Environment $($ctx.Environment)")
+    , @('Test it', "in about 5 minutes (role assignments): ./scripts/agents/Test-HostedAgent.ps1 -Config $(Get-DeploymentLabel $Config) -Environment $($ctx.Environment)")
     , @('Foundry portal', "on the jumpbox: https://ai.azure.com > project $($project.Split('/')[-1]) > Agents > $Name")
-    , @('Remove it', "./scripts/agents/Remove-HostedAgent.ps1 -Config <file> -Environment $($ctx.Environment)  (the agent and its web chat)")
+    , @('Remove it', "./scripts/agents/Remove-HostedAgent.ps1 -Config $(Get-DeploymentLabel $Config) -Environment $($ctx.Environment)  (the agent and its web chat)")
 )

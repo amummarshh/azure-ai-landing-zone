@@ -201,7 +201,7 @@ function Get-FailureHint($Failure) {
     # (When its resource group is gone, Azure can't return the inner operation, so recognise the module.)
     $isSearch = $t -like 'Microsoft.Search/*' -or ($t -eq 'Microsoft.Resources/deployments' -and "$($Failure.name)" -like 'agent-data-*')
     if ($c -eq 'InsufficientResourcesAvailable' -and $isSearch) {
-        return @{ permanent = $true; hint = 'AI Search has no capacity in that region right now. Run the pre-check: it tests AI Search capacity in nearby regions and, when you confirm one, sets environments.<env>.data.searchLocation. Then deploy again. The private endpoint stays in the spoke.' } }
+        return @{ permanent = $true; clearSearchCapacity = $true; hint = 'AI Search has no capacity in that region right now. Run the pre-check: it tests AI Search capacity again (the remembered results were cleared), then nearby regions, and when you confirm one sets environments.<env>.data.searchLocation. Then deploy again. The private endpoint stays in the spoke.' } }
     if ($t -like 'Microsoft.DocumentDB/*' -and ($c -eq 'ServiceUnavailable' -or $m -match 'high demand')) {
         return @{ permanent = $true; hint = 'Cosmos DB has no capacity for new accounts in that region right now. Run the pre-check: it offers regions where your subscription may create Cosmos DB and, when you confirm one, sets environments.<env>.data.cosmosLocation. Then deploy again.' } }
     if ($c -in 'InsufficientResourcesAvailable', 'ZonalAllocationFailed', 'AllocationFailed', 'OverconstrainedAllocationRequest') {
@@ -240,6 +240,13 @@ function Show-DeploymentFailures([string]$Deployment, [string]$SubscriptionId) {
         Write-Host "    XX  Failed: $($f.type) $($f.name)" -ForegroundColor Red
         Write-Host "        $($f.code): $msg" -ForegroundColor Red
         if ($h.hint) { Write-Host "        Fix: $($h.hint)" -ForegroundColor Yellow }
+        # The pre-check remembers a passed AI Search capacity test for 12 hours (.generated/capacity-tests.json). The
+        # capacity is gone now, so forget those results: otherwise the next pre-check would pass from memory without
+        # testing, and the deploy would fail the same way again.
+        if ($h.ContainsKey('clearSearchCapacity') -and $h.clearSearchCapacity) {
+            $probeCache = Join-Path $PSScriptRoot '../../.generated/capacity-tests.json'
+            if (Test-Path $probeCache) { Remove-Item $probeCache -Force -ErrorAction SilentlyContinue; Write-Host '        The remembered AI Search capacity results were cleared: the next pre-check tests again.' -ForegroundColor Yellow }
+        }
     }
     return $failures
 }

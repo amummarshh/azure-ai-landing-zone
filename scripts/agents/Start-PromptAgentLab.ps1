@@ -167,7 +167,7 @@ try {
     }
     if ($KeepAgent) {
         Write-Ok "Agent $agentName kept (-KeepAgent): Foundry portal on the jumpbox > project $($project.Split('/')[-1]) > Agents > $agentName"
-        Write-Host "    Delete it later: ./scripts/agents/Start-PromptAgentLab.ps1 -Config <file> -Environment $($ctx.Environment) -RemoveAgent $agentName"
+        Write-Host "    Delete it later: ./scripts/agents/Start-PromptAgentLab.ps1 -Config $(Get-DeploymentLabel $Config) -Environment $($ctx.Environment) -RemoveAgent $agentName"
     }
     else {
         $null = Invoke-ProjectRequests $ctx $access @(@{ method = 'DELETE'; url = "$project/agents/$($agentName)?api-version=$AgentApiVersion" })

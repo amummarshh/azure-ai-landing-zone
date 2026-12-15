@@ -121,7 +121,7 @@ and tests East US, and saves both after a `y`; and a rerun that passes.
     OK  dev: OpenAI.GlobalStandard.gpt-5-mini needs 100 (all environments in this subscription and region), 1949 free
     OK  dev: jumpbox size Standard_D2as_v6 is available
 
-Pre-check PASSED. Next: ./scripts/Deploy-LandingZone.ps1 -Config <file> -WhatIf
+Pre-check PASSED. Next: ./scripts/Deploy-LandingZone.ps1 -Config contoso -WhatIf
 ```
 
 Errors are marked `XX` and stop the deployment; warnings (`!!`) are things to review.

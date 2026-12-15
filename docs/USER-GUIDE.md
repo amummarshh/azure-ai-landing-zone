@@ -1314,7 +1314,7 @@ Every script with its expected output: [Runbook](runbook.md).
 | Symptom | Cause | Fix |
 |---|---|---|
 | `SkuNotAvailable` for the jumpbox | No capacity for that VM size in the region | Run the pre-check: it offers another size |
-| `InsufficientResourcesAvailable` on `srch-*` | No AI Search capacity in the region | Run the pre-check: it tests nearby regions and sets `data.searchLocation` |
+| `InsufficientResourcesAvailable` on `srch-*` | No AI Search capacity in the region (even if an earlier pre-check passed) | Run the pre-check again (it tests again), accept a nearby region, then deploy again |
 | `ServiceUnavailable` or "high demand" on `cosmos-*` | Cosmos DB takes no new accounts in the region | Run the pre-check: it sets `data.cosmosLocation` |
 | `InsufficientQuota` on a model deployment | Not enough quota | Lower `capacity` or request quota. Environments in one subscription and region share it |
 | A Key Vault name is already in use | A deleted vault with purge protection holds the name | Use a new workload name; set `keyVaultPurgeProtection: false` |

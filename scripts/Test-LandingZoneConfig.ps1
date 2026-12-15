@@ -559,4 +559,4 @@ foreach ($e in $plan.environments) {
 Write-Host ''
 if ($warnings.Count) { Write-Host "$($warnings.Count) warning(s) to review." -ForegroundColor Yellow }
 if ($errors.Count) { Write-Host "Pre-check FAILED: $($errors.Count) error(s) to fix before deploying." -ForegroundColor Red; exit 1 }
-Write-Host 'Pre-check PASSED. Next: ./scripts/Deploy-LandingZone.ps1 -Config <file> -WhatIf' -ForegroundColor Green
+Write-Host "Pre-check PASSED. Next: ./scripts/Deploy-LandingZone.ps1 -Config $(Get-DeploymentLabel $Config) -WhatIf" -ForegroundColor Green

@@ -283,7 +283,7 @@ Providers in Contoso-Connectivity Fixed registered 2: Microsoft.DevTestLab, Micr
 Providers in Contoso-Corp        Ready  all 18 registered
 Public IP feature in Contoso-Connectivity Ready Microsoft.Network/AllowBringYourOwnPublicIpAddress registered
 
-All 12 prerequisites are met (2 fixed now). Next: ./scripts/Test-LandingZoneConfig.ps1 -Config <file>
+All 12 prerequisites are met (2 fixed now). Next: ./scripts/Test-LandingZoneConfig.ps1 -Config contoso
 ```
 
 Answer `n` and the item shows **Declined** with the command to do it yourself; the script then ends with
@@ -349,7 +349,7 @@ Configuration checks passed (Azure checks skipped).
     OK  Environment prod (Cosmos DB) in eastus2: new Cosmos DB accounts are allowed for this subscription
     OK  Environment prod (AI Search) in eastus: has capacity (tested 12/05/2026 10:14:02; kept for 12 hours)
 
-Pre-check PASSED. Next: ./scripts/Deploy-LandingZone.ps1 -Config <file> -WhatIf
+Pre-check PASSED. Next: ./scripts/Deploy-LandingZone.ps1 -Config contoso -WhatIf
 ```
 
 When AI Search, Cosmos DB, the jumpbox size or model quota has no capacity, the pre-check offers alternatives and asks
@@ -490,14 +490,22 @@ this landing zone later (docs/02-configure.md#back-up-your-deployment-folder).
 Next: ./scripts/Invoke-SmokeTest.ps1 -Config contoso -Environment <env>
 ```
 
+**Must end with** `Deployment complete.` Then **back up `deployments/contoso/`** (a team share, or a private
+repository): you need it to update or delete this landing zone ([how](02-configure.md#back-up-your-deployment-folder)).
+
 If a layer fails, the script shows the resource that really failed, the error, and what to change:
 
 ```text
     !!  DeploymentFailed: At least one resource deployment operation failed. ...
     XX  Failed: Microsoft.Search/searchServices srch-ailz-prod-eus2-ai-7kq2d
         InsufficientResourcesAvailable: The region 'eastus2' is currently out of the resources required to provision new services. ...
-        Fix: AI Search has no capacity in that region right now. Set environments.<env>.data.searchLocation to a nearby region (for example eastus, centralus or westus3) and deploy again. The private endpoint stays in the spoke.
+        Fix: AI Search has no capacity in that region right now. Run the pre-check: it tests AI Search capacity again (the remembered results were cleared), then nearby regions, and when you confirm one sets environments.<env>.data.searchLocation. Then deploy again. The private endpoint stays in the spoke.
+        The remembered AI Search capacity results were cleared: the next pre-check tests again.
 ```
+
+**AI Search out of capacity:** a pre-check that passed can stop being true later, because Azure's capacity changes by
+the hour. Run the pre-check again (step 6): it tests again, offers a nearby region, and saves it when you answer `y`.
+Then run the deploy again (step 8).
 
 Failures a retry can't fix (capacity, quota, SKU, policy, names) stop the run at once. Others (for example a new role
 assignment that hasn't applied yet) are retried once after 2 minutes. Fix the cause, then run the same
@@ -776,8 +784,8 @@ Expected output (end):
     URL        https://ailz-chat-agent.<environment-domain>.eastus2.azurecontainerapps.io
     Talks to   the AI Gateway alias chat-prod, with the Microsoft Learn tool (learn)
     Open it    on the jumpbox (the address is private): Azure portal > VM <jumpbox VM> > Connect > Bastion, then open the URL in Edge
-    Test it    from here: ./scripts/agents/Test-ContainerAppAgent.ps1 -Config <file> -Environment prod
-    Remove it  ./scripts/agents/Remove-ContainerAppAgent.ps1 -Config <file> -Environment prod
+    Test it    from here: ./scripts/agents/Test-ContainerAppAgent.ps1 -Config contoso -Environment prod
+    Remove it  ./scripts/agents/Remove-ContainerAppAgent.ps1 -Config contoso -Environment prod
 ```
 
 **2. Test.** Run the test script from your machine (about 5 minutes through the jumpbox relay), and chat yourself:
@@ -849,9 +857,9 @@ Expected output (end):
 ==> Use the hosted agent ailz-hosted-agent
     Web chat        https://ailz-hosted-agent-chat.<environment-domain>.eastus2.azurecontainerapps.io  (talks to ailz-hosted-agent)
     Open it         on the jumpbox (the address is private): Azure portal > VM <jumpbox VM> > Connect > Bastion, then open the URL in Edge. The first answer can take a minute (Foundry starts a session)
-    Test it         in about 5 minutes (role assignments): ./scripts/agents/Test-HostedAgent.ps1 -Config <file> -Environment prod
+    Test it         in about 5 minutes (role assignments): ./scripts/agents/Test-HostedAgent.ps1 -Config contoso -Environment prod
     Foundry portal  on the jumpbox: https://ai.azure.com > project agent2 > Agents > ailz-hosted-agent
-    Remove it       ./scripts/agents/Remove-HostedAgent.ps1 -Config <file> -Environment prod  (the agent and its web chat)
+    Remove it       ./scripts/agents/Remove-HostedAgent.ps1 -Config contoso -Environment prod  (the agent and its web chat)
 ```
 
 **2. Test.** Wait about 5 minutes after deploying (the new role assignments need time to apply). The first call

@@ -62,19 +62,28 @@ what must be in place before each step, and an interactive navigator that walks 
 > which Git never touches. Move your file there **before** you pull this version: see
 > [Move an existing configuration](docs/02-configure.md#move-an-existing-configuration).
 
-**1. Get the code and sign in:**
+The same ten steps as the [runbook](docs/runbook.md#part-2-step-by-step-deployment), in the same order: each one
+links to its detailed version, with the full expected output. Run them in **PowerShell 7**, from the repository
+folder, and don't start a step until the one before **ends as shown**.
+
+**1. Get the code from GitHub** ([details](docs/runbook.md#step-1-get-the-code-from-github))
 
 ```powershell
 git clone https://github.com/amummarshh/azure-ai-landing-zone.git
 cd azure-ai-landing-zone
+```
+
+**2. Sign in to Azure** ([details](docs/runbook.md#step-2-sign-in-to-azure))
+
+```powershell
 az login --tenant <tenant-id>
 ```
 
-**2. Create your deployment.** Each landing zone you deploy gets its own folder, `deployments/<name>/`, with its
-configuration (`landing-zone.yaml`) and its IDs (`landing-zone.env`). You need that folder to update or delete the
-landing zone later, so it is never overwritten and Git ignores it ([why](docs/02-configure.md#one-folder-per-deployment)).
-Here the deployment is called `contoso`; use your own name. It names the folder only: resource names in Azure come
-from the **workload name** you set in the file, which can be different ([two names](docs/02-configure.md#2-configure)).
+**3. Create your deployment** ([details](docs/runbook.md#step-3-create-your-deployment)). Each landing zone gets its own
+folder, `deployments/<name>/`, which is never overwritten and which Git ignores
+([why](docs/02-configure.md#one-folder-per-deployment)). Here it's called `contoso`: use your own name. It only names
+the folder; Azure resource names come from the **workload name** you set in the file
+([two names](docs/02-configure.md#2-configure)).
 
 With the wizard (it asks the questions and writes your answers, IDs included):
 
@@ -82,18 +91,22 @@ With the wizard (it asks the questions and writes your answers, IDs included):
 ./scripts/New-LandingZoneConfig.ps1 -Name contoso
 ```
 
-Or from the commented template, then fill in both files:
+Or from the commented template (then do step 4):
 
 ```powershell
 ./scripts/New-LandingZoneConfig.ps1 -Name contoso -FromTemplate example
 ```
 
+Ends with `Configuration written to ...` (wizard) or `Created deployments/contoso/ ...` (template).
+
+**4. Fill in your environment values (template only)** ([details](docs/runbook.md#step-4-fill-in-your-environment-values-template-only)).
+Skip this step if you used the wizard.
+
 ```powershell
 code deployments/contoso/landing-zone.env        # or: notepad deployments/contoso/landing-zone.env
 ```
 
-The env file has every key with an empty value. **Enter your values between the quotes and save the file.** The
-scripts stop and name any required value that is still empty:
+Enter your values between the quotes and save. The pre-check (step 6) names any required value that is still empty:
 
 ```ini
 # Required
@@ -110,38 +123,63 @@ AILZ_PROD_SUBSCRIPTION_ID=""
 AILZ_AI_PLATFORM_SUBSCRIPTION_ID=""
 ```
 
-**3. Back up the folder.** `deployments/contoso/` exists only on your machine. Keep a copy on a team share or in a
-private repository ([how](docs/02-configure.md#back-up-your-deployment-folder)); every deploy reminds you.
-
-**4. Prepare Azure** (checks every prerequisite, offers to fix what's missing):
+**5. Prepare Azure** ([details](docs/runbook.md#step-5-prepare-azure)): checks every prerequisite and offers to fix what's
+missing.
 
 ```powershell
 ./scripts/Initialize-Prerequisites.ps1 -Config contoso
 ```
 
-**5. Pre-check:**
+Must end with `All N prerequisites are met.`
+
+**6. Pre-check** ([details](docs/runbook.md#step-6-pre-check)): validates the file and Azure, and tests AI Search capacity.
+Changes nothing, apart from a temporary AI Search test service it deletes again.
 
 ```powershell
 ./scripts/Test-LandingZoneConfig.ps1 -Config contoso
 ```
 
-**6. Preview** (changes nothing):
+Must end with `Pre-check PASSED`. When something has no capacity (for example AI Search in a busy region), it offers
+an alternative and asks `Use it? ... [y] yes / [n] no`: answer `y` to save it in your file. Fix any `XX` line and run
+it again.
+
+**7. Preview (what-if)** ([details](docs/runbook.md#step-7-preview-what-if)): changes nothing.
 
 ```powershell
 ./scripts/Deploy-LandingZone.ps1 -Config contoso -WhatIf
 ```
 
-**7. Deploy:**
+Must end with `What-if complete. Nothing was changed.`
+
+**8. Deploy** ([details](docs/runbook.md#step-8-deploy)): about 1 hour 30 for a hub and two environments. Keep the computer
+awake.
 
 ```powershell
 ./scripts/Deploy-LandingZone.ps1 -Config contoso
 ```
 
-**8. Smoke test and report:**
+Must end with `Deployment complete.` Then **back up `deployments/contoso/`** (a team share, or a private repository):
+you need it to update or delete this landing zone ([how](docs/02-configure.md#back-up-your-deployment-folder)). If a
+layer fails, the script says what to change: fix it, and run steps 6 and 8 again.
+
+**9. Check the deployment** ([details](docs/runbook.md#step-9-check-the-deployment)): every layer `Succeeded`.
+
+```powershell
+az deployment sub list --subscription <landing-zone-subscription-id> --query "[?starts_with(name, 'ailz-')].{name:name, state:properties.provisioningState}" -o table
+```
+
+Replace `ailz-` with your workload name followed by `-`.
+
+**10. Smoke tests and report** ([details](docs/runbook.md#step-10-smoke-tests-and-report)): once per environment.
 
 ```powershell
 ./scripts/Invoke-SmokeTest.ps1 -Config contoso -Environment dev
 ```
+
+Must show `Failed: 0`, and writes the evidence report.
+
+The runbook continues with the tests from the jumpbox, agents, monitoring, day 2 operations and deletion
+([steps 11 to 16](docs/runbook.md#part-2-step-by-step-deployment)).
 
 ## Guides, one per stage
 

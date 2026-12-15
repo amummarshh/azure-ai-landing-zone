@@ -102,9 +102,9 @@ Run it again to deploy a new version (new code, or new settings with `-SkipBuild
 ==> Use the hosted agent ailz-hosted-agent
     Web chat        https://ailz-hosted-agent-chat.<environment-domain>.eastus2.azurecontainerapps.io  (talks to ailz-hosted-agent)
     Open it         on the jumpbox (the address is private): Azure portal > VM <jumpbox> > Connect > Bastion, then open the URL in Edge. The first answer can take a minute (Foundry starts a session)
-    Test it         in about 5 minutes (role assignments): ./scripts/agents/Test-HostedAgent.ps1 -Config <file> -Environment prod
+    Test it         in about 5 minutes (role assignments): ./scripts/agents/Test-HostedAgent.ps1 -Config contoso -Environment prod
     Foundry portal  on the jumpbox: https://ai.azure.com > project agent3 > Agents > ailz-hosted-agent
-    Remove it       ./scripts/agents/Remove-HostedAgent.ps1 -Config <file> -Environment prod  (the agent and its web chat)
+    Remove it       ./scripts/agents/Remove-HostedAgent.ps1 -Config contoso -Environment prod  (the agent and its web chat)
 ```
 </details>
 
@@ -234,8 +234,8 @@ Run it again to deploy new code or settings; the URL stays the same.
     URL        https://ailz-chat-agent.<environment-domain>.eastus2.azurecontainerapps.io
     Talks to   the AI Gateway alias chat-prod, with the Microsoft Learn tool (learn)
     Open it    on the jumpbox (the address is private): Azure portal > VM <jumpbox> > Connect > Bastion, then open the URL in Edge
-    Test it    from here: ./scripts/agents/Test-ContainerAppAgent.ps1 -Config <file> -Environment prod
-    Remove it  ./scripts/agents/Remove-ContainerAppAgent.ps1 -Config <file> -Environment prod
+    Test it    from here: ./scripts/agents/Test-ContainerAppAgent.ps1 -Config contoso -Environment prod
+    Remove it  ./scripts/agents/Remove-ContainerAppAgent.ps1 -Config contoso -Environment prod
 ```
 </details>
 
@@ -402,7 +402,7 @@ A simulation of a lab session: the answers come from real runs; IDs and names ar
 
    ```text
        OK  Agent ailz-prompt-lab-48213 kept (-KeepAgent): Foundry portal on the jumpbox > project agent3 > Agents > ailz-prompt-lab-48213
-       Delete it later: ./scripts/agents/Start-PromptAgentLab.ps1 -Config <file> -Environment prod -RemoveAgent ailz-prompt-lab-48213
+       Delete it later: ./scripts/agents/Start-PromptAgentLab.ps1 -Config contoso -Environment prod -RemoveAgent ailz-prompt-lab-48213
    ```
 
 2. On the jumpbox, open `https://ai.azure.com` › the project › **Agents** › the agent: its instructions, its model (the

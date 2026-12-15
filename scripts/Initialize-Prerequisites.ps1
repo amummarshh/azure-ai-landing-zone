@@ -113,7 +113,7 @@ function Show-Report {
     $fixed = @($script:Report | Where-Object { $_.Status -eq 'Fixed' }).Count
     if (-not $open.Count) {
         $note = ''; if ($fixed) { $note = " ($fixed fixed now)" }
-        Write-Host "All $($script:Report.Count) prerequisites are met$note. Next: ./scripts/Test-LandingZoneConfig.ps1 -Config <file>" -ForegroundColor Green
+        Write-Host "All $($script:Report.Count) prerequisites are met$note. Next: ./scripts/Test-LandingZoneConfig.ps1 -Config $(if ($Config) { Get-DeploymentLabel $Config } else { '<name>' })" -ForegroundColor Green
         exit 0
     }
     Write-Host "$($open.Count) of $($script:Report.Count) prerequisites still need your action:" -ForegroundColor Red

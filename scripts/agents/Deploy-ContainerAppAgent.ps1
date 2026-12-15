@@ -59,6 +59,6 @@ Write-UsageBlock 'Your web chat' @(
     , @('URL', $url)
     , @('Talks to', "the AI Gateway alias $alias$(if ($alias -eq $ctx.AutoAlias) { ' (model router picks the model per message)' })$(if ($learnUrl) { ', with the Microsoft Learn tool (learn)' })")
     , @('Open it', "on the jumpbox (the address is private): $(Get-JumpboxHint $ctx)")
-    , @('Test it', "from here: ./scripts/agents/Test-ContainerAppAgent.ps1 -Config <file> -Environment $($ctx.Environment)")
-    , @('Remove it', "./scripts/agents/Remove-ContainerAppAgent.ps1 -Config <file> -Environment $($ctx.Environment)")
+    , @('Test it', "from here: ./scripts/agents/Test-ContainerAppAgent.ps1 -Config $(Get-DeploymentLabel $Config) -Environment $($ctx.Environment)")
+    , @('Remove it', "./scripts/agents/Remove-ContainerAppAgent.ps1 -Config $(Get-DeploymentLabel $Config) -Environment $($ctx.Environment)")
 )
