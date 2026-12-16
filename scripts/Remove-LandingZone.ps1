@@ -251,12 +251,26 @@ function Remove-Ids([string[]]$Ids) {
 function Remove-HubDnsLinks([string]$LinkName, [string[]]$Zones) {
     if (-not @($Zones | Where-Object { $_ }).Count) { return }
     $dnsSub = $plan.hub.dnsZonesResourceGroupId.Split('/')[2]; $dnsRg = $plan.hub.dnsZonesResourceGroupId.Split('/')[4]
-    $deleted = 0
-    foreach ($z in $Zones) {
+    # Each one takes Azure about half a minute: start them all, then wait for all together.
+    $pending = [System.Collections.Generic.List[string]]::new()
+    foreach ($z in $Zones | Where-Object { $_ }) {
         if (Invoke-Removal '' "Could not delete DNS zone link $LinkName from $z" {
-                az network private-dns link vnet delete --subscription $dnsSub -g $dnsRg -z $z -n $LinkName --yes --only-show-errors }) { $deleted++ }
+                az network private-dns link vnet delete --subscription $dnsSub -g $dnsRg -z $z -n $LinkName --yes --no-wait --only-show-errors }) { $pending.Add($z) }
     }
-    if ($deleted -eq $Zones.Count) { Write-Ok "Deleted DNS zone link $LinkName from $deleted zones" }
+    $started = $pending.Count; $start = Get-Date; $timeout = 15
+    while ($pending.Count) {
+        foreach ($z in @($pending)) {
+            $left = & az network private-dns link vnet list --subscription $dnsSub -g $dnsRg -z $z --query "[?name=='$LinkName'].name" -o tsv --only-show-errors 2>$null
+            if ($LASTEXITCODE -eq 0 -and -not "$left".Trim()) { $pending.Remove($z) | Out-Null }
+        }
+        if (-not $pending.Count) { break }
+        if (((Get-Date) - $start).TotalMinutes -ge $timeout) {
+            foreach ($z in $pending) { Write-Warn "DNS zone link $LinkName is still in $z after $timeout min"; $script:problems.Add("DNS zone link $LinkName was not deleted from $z within $timeout minutes") }
+            return
+        }
+        Start-Sleep -Seconds 10
+    }
+    if ($started -and $started -eq @($Zones | Where-Object { $_ }).Count) { Write-Ok "Deleted DNS zone link $LinkName from $started zones" }
 }
 function Write-SleepNote([datetime]$LastPoll) {
     # The polls are 30 seconds apart. A much longer gap means this computer was asleep or the session paused: say so,

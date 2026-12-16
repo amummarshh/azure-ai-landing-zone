@@ -104,8 +104,10 @@ function Update-SessionPath {
 function Get-PackageManager {
     if (Get-Command winget -ErrorAction SilentlyContinue) { return 'winget' }
     # winget lives in WindowsApps, which some shells leave off the PATH.
-    $apps = Join-Path "$env:LOCALAPPDATA" 'Microsoft\WindowsApps'
-    if ($env:LOCALAPPDATA -and (Test-Path (Join-Path $apps 'winget.exe'))) { $env:Path = "$env:Path;$apps"; return 'winget' }
+    if ($env:LOCALAPPDATA) {
+        $apps = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps'
+        if (Test-Path (Join-Path $apps 'winget.exe')) { $env:Path = "$env:Path;$apps"; return 'winget' }
+    }
     if (Get-Command brew -ErrorAction SilentlyContinue) { return 'brew' }
     return $null
 }
