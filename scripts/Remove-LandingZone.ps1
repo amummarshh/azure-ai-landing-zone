@@ -206,6 +206,43 @@ function Get-DeletedFoundryAccounts([string]$Subscription) {
         return @()
     }
 }
+function Remove-FoundryAccounts([object[]]$Accounts) {
+    # Purges soft-deleted Foundry accounts (each has sub, region, rg, name) and waits until they are gone. Starts every
+    # purge first (az cognitiveservices account purge would wait for each one in silence), then prints the elapsed time
+    # every 2 minutes: Azure can need 20 minutes or more for an agents account, because it removes its Agent Service too.
+    $pending = [System.Collections.Generic.List[object]]::new()
+    foreach ($a in $Accounts) {
+        if ($a.purging) { Write-Ok "$($a.name) is already being purged (started earlier)"; $pending.Add($a); continue }
+        $url = "https://management.azure.com/subscriptions/$($a.sub)/providers/Microsoft.CognitiveServices/locations/$($a.region)/resourceGroups/$($a.rg)/deletedAccounts/$($a.name)?api-version=2024-10-01"
+        if (Invoke-Removal "Purge of $($a.name) started" "Could not purge Foundry account $($a.name)" { az rest --method delete --url $url --only-show-errors }) { $pending.Add($a) }
+    }
+    $start = Get-Date; $lastNote = Get-Date; $lastPoll = Get-Date; $timeout = 90
+    while ($pending.Count) {
+        Start-Sleep -Seconds 30
+        Write-SleepNote $lastPoll; $lastPoll = Get-Date
+        $minutes = [int]((Get-Date) - $start).TotalMinutes
+        foreach ($sub in @($pending | ForEach-Object { $_.sub } | Select-Object -Unique)) {
+            $states = & az cognitiveservices account list-deleted --subscription $sub --query '[].[name, properties.provisioningState]' -o tsv --only-show-errors 2>$null
+            if ($LASTEXITCODE -ne 0) { continue }   # can't tell right now: ask again at the next poll
+            $state = @{}; foreach ($line in @($states) | Where-Object { $_ }) { $n, $v = "$line" -split "`t"; $state[$n] = $v }
+            foreach ($a in @($pending | Where-Object { $_.sub -eq $sub })) {
+                if (-not $state.ContainsKey($a.name)) { Write-Ok "Purged $($a.name) ($minutes min)"; $pending.Remove($a) | Out-Null }
+                elseif ($state[$a.name] -ne 'Deleting' -and $minutes -ge 5) {
+                    Write-Warn "The purge of $($a.name) stopped (state $($state[$a.name]))"
+                    $script:problems.Add("Foundry account $($a.name) was not purged"); $pending.Remove($a) | Out-Null
+                }
+            }
+        }
+        if ($pending.Count -and $minutes -ge $timeout) {
+            foreach ($a in $pending) { Write-Warn "$($a.name) is still being purged after $timeout min"; $script:problems.Add("Foundry account $($a.name) was not purged within $timeout minutes") }
+            return
+        }
+        if ($pending.Count -and ((Get-Date) - $lastNote).TotalMinutes -ge 2) {
+            Write-Host "    ..  $minutes min: Azure is still purging $(@($pending | ForEach-Object { $_.name }) -join ', ') (an agents account can take 20 minutes or more)"
+            $lastNote = Get-Date
+        }
+    }
+}
 function Remove-Ids([string[]]$Ids) {
     foreach ($id in $Ids | Where-Object { $_ }) {
         Invoke-Removal "Deleted $(("$id" -split '/')[-1])" "Could not delete $(("$id" -split '/')[-1])" { az resource delete --ids $id --only-show-errors } | Out-Null
@@ -338,11 +375,9 @@ foreach ($e in $targets) {
     # A purge an earlier run started (for example one interrupted by sleep) shows as 'Deleting': Azure refuses a
     # second purge until it ends (RequestConflict). It releases the subnet on its own; the wait below covers it.
     $purging = @(Invoke-AzCli cognitiveservices account list-deleted --subscription $e.subscriptionId --query "[?properties.provisioningState=='Deleting'].name" -AllowFailure | Where-Object { $_ })
-    foreach ($name in $e.agentsAccount, $e.modelsAccount) {
-        if ($name -notin $deleted) { continue }
-        if ($name -in $purging) { Write-Ok "$name is already being purged (started earlier)"; continue }
-        Invoke-Removal "Purged $name" "Could not purge Foundry account $name" { az cognitiveservices account purge -l $e.region -g $e.aiRg -n $name --subscription $e.subscriptionId --only-show-errors } | Out-Null
-    }
+    Remove-FoundryAccounts @(foreach ($name in $e.agentsAccount, $e.modelsAccount) {
+            if ($name -in $deleted) { @{ name = $name; sub = $e.subscriptionId; region = $e.region; rg = $e.aiRg; purging = ($name -in $purging) } }
+        })
 }
 foreach ($e in $targets) {
     $agentSubnet = if ($e.spokeMode -eq 'new') { "$($e.vnetId)/subnets/snet-agent" } else { Get-Value $e.existingSubnets 'agent.id' "$($e.vnetId)/subnets/snet-agent" }

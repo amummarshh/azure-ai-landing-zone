@@ -10,6 +10,11 @@ parameters:
   - name: condition
     type: string
     default: succeeded()
+  # For scripts that can run longer than an hour: signs in again in the background, so the Azure sign-in doesn't expire
+  # (AADSTS700024). Each new sign-in resets the CLI's default subscription, so only for scripts that always name theirs.
+  - name: keepSignedIn
+    type: boolean
+    default: false
 
 steps:
   - task: AzureCLI@2
@@ -19,6 +24,7 @@ steps:
       azureSubscription: ${{ parameters.serviceConnection }}
       scriptType: pscore
       scriptLocation: inlineScript
+      keepAzSessionActive: ${{ parameters.keepSignedIn }}
       inlineScript: |
         ${{ parameters.command }}
         if (-not $?) { exit 1 }

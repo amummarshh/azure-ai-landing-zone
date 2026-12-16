@@ -340,9 +340,7 @@ Example, for the deployment `contoso`:
 
 ## Part 2. Set up Azure DevOps (once)
 
-For a second landing zone later: Step 4 (its own folder), Step 9 (leave out `-GitHubToken $gh`: the pipelines
-already exist; get the identity's ID back first with
-`$app = az ad app list --display-name ailz-pipeline --query [0].appId -o tsv`), Step 11, then Part 4.
+Already done this once and want another landing zone? See [Add another landing zone](#add-another-landing-zone).
 
 ### Step 5. Create an Azure DevOps organization
 
@@ -793,6 +791,116 @@ pipeline and push to `main` directly.
 | Alone | Change the file, commit and push it to `main` (Step 11). Run `ailz-deploy` with **Stop after the preview** ticked to see what would change, then again without it |
 | With others | Change the file on a branch, push it and open a pull request. Run `ailz-deploy` with that branch chosen in **Branch/tag** and **Stop after the preview** ticked. Merge, then run `ailz-deploy` on `main` |
 
+## Add another landing zone
+
+You reuse the Azure DevOps project, the pipelines and the sign-in to Azure. First decide what you need:
+
+| You want | Do this |
+|---|---|
+| Another environment (for example `test`) with the same hub and AI Gateway | Enable it in the **existing** `landing-zone.yaml`, commit and push it (Step 11). Run the setup of that deployment again (step 4 below): it creates the approval. Then run `ailz-deploy` with that environment listed |
+| A separate landing zone (another business unit, region or customer) | A **new deployment**: the steps below |
+
+**Where:** PowerShell 7, in your repository's folder.
+
+**1. Create its folder.** The wizard asks the questions ([Step 4](#step-4-create-the-deployment-folder) explains them).
+
+**Command** (`<name>` is the new deployment's name):
+
+```powershell
+./scripts/New-LandingZoneConfig.ps1 -Name <name>
+```
+
+Example, for the deployment `fabrikam`:
+
+```powershell
+./scripts/New-LandingZoneConfig.ps1 -Name fabrikam
+```
+
+These answers must differ from your other landing zones:
+
+| Setting | Why |
+|---|---|
+| Workload name | The names of the Azure resources are built from it |
+| Address ranges | They can't overlap if the networks share a hub or are ever connected |
+| Hub | Choose one of the two options below |
+
+| Hub | Good for | Keep in mind |
+|---|---|---|
+| **Share the first hub** (`existing` in the wizard) | Lower cost: one firewall and one Bastion | Its firewall must allow the new network's traffic ([Pre-check](03-precheck.md)). Don't delete the first landing zone while another one uses its hub |
+| **Its own hub** (`new`) | Full separation | A second firewall and Bastion to pay for. In the **same subscription and region** as the first hub, also give it other names (`hub.new.resourceGroup`, `vnetName`, `firewall.name`, `bastion.name`): the default names are already taken, and the pre-check stops the run |
+
+**2. Check the file.**
+
+**Command** (`<name>` is the new deployment's name):
+
+```powershell
+./scripts/Test-LandingZoneConfig.ps1 -Config <name> -SkipAzureChecks
+```
+
+Example, for the deployment `fabrikam`:
+
+```powershell
+./scripts/Test-LandingZoneConfig.ps1 -Config fabrikam -SkipAzureChecks
+```
+
+**3. Get the ID of the pipeline's identity again.**
+
+```powershell
+$app = az ad app list --display-name ailz-pipeline --query [0].appId -o tsv
+```
+
+**4. Run the setup for it.** It adds the variable group `ailz-<name>`, the approvals of new environments and the access
+to new subscriptions. No GitHub token: the pipelines already exist.
+
+**Command** (`<name>` is the new deployment's name, the others are the same as in Step 9):
+
+```powershell
+./scripts/optional/Initialize-AzureDevOps.ps1 -Config <name> -OrganizationUrl https://dev.azure.com/<organization> -GitHubRepository <you>/<repository> -PipelineClientId $app -GrantAccess
+```
+
+Example, for the deployment `fabrikam`:
+
+```powershell
+./scripts/optional/Initialize-AzureDevOps.ps1 -Config fabrikam -OrganizationUrl https://dev.azure.com/contoso -GitHubRepository contoso/azure-ai-landing-zone -PipelineClientId $app -GrantAccess
+```
+
+**5. Add its file to Git.**
+
+**Command** (`<name>` is the new deployment's name):
+
+```powershell
+git add -f deployments/<name>/landing-zone.yaml
+```
+
+Example, for the deployment `fabrikam`:
+
+```powershell
+git add -f deployments/fabrikam/landing-zone.yaml
+```
+
+**6. Commit it.**
+
+**Command** (`<name>` is the new deployment's name):
+
+```powershell
+git commit -m "Landing zone <name>"
+```
+
+Example, for the deployment `fabrikam`:
+
+```powershell
+git commit -m "Landing zone fabrikam"
+```
+
+**7. Send it to GitHub.**
+
+```powershell
+git push
+```
+
+**8. Run `ailz-deploy`** with **Deployment** set to the new name: first the preview (Step 12), then the deployment
+(Step 13).
+
 ## Get updates
 
 Your private copy doesn't follow the original repository: a plain `git pull` only gets what is in **your** copy. To
@@ -815,19 +923,41 @@ repository's files: undo that change with `git restore <file>`, or commit it, th
 
 ## Delete
 
-**Where:** your browser, Azure DevOps › **Pipelines** › **ailz-teardown** › **Run pipeline**:
+**Where:** your browser, Azure DevOps › **Pipelines** › **ailz-teardown** › **Run pipeline**. The form starts empty or
+with its defaults every time: check every field.
 
-| Field | Use |
-|---|---|
-| Deployment | The folder in `deployments/` |
-| What to delete | `one environment`, or `everything (all environments and the shared layers)` |
-| The environment | When deleting one environment |
-| Type the workload name | The `workload` value in its `landing-zone.yaml`, as a confirmation: anything else stops the run, and nothing is deleted |
+| Field | To delete one environment | To delete the whole landing zone |
+|---|---|---|
+| Branch/tag, Commit | `main`, leave Commit empty | `main`, leave Commit empty |
+| Deployment | The folder's name in `deployments/` (example: `contoso`) | The same |
+| **What to delete** | `one environment` | **`everything (all environments and the shared layers)`** |
+| The environment to delete | Its name (example: `dev`) | Leave `none` |
+| Type the workload name | The `workload` value in its `landing-zone.yaml` (example: `ctso`) | The same |
 
-The **Check** stage shows what would be deleted (nothing is deleted there); the **Delete** stage waits for approval
-(`ailz-teardown`), then runs `Remove-LandingZone.ps1`. It deletes only what the file created ([Delete](08-delete.md)).
+**One environment** keeps the hub, the firewall, Bastion, the AI Gateway and monitoring, and they **keep costing
+money**. Choose **everything** when you no longer need the landing zone.
+
+1. The **Check** stage lists what would be deleted. Nothing is deleted there. Read the list: it must match what you
+   want to delete.
+2. The **Delete** stage waits for approval (`ailz-teardown`): **Review** › **Approve**. From here it can't be undone.
+3. It ends with `Removal complete.` It deletes only what the file created ([Delete](08-delete.md)).
 
 ![Deleting with the ailz-teardown pipeline](media/pipeline-15-delete.svg)
+
+**It can take more than an hour.** Deleting the Foundry resource group took 25 minutes in our test, and permanently
+removing (*purging*) the Foundry agents account can take 20 minutes or more after that. The log prints the elapsed time
+every 2 minutes. Let it finish: cancelling leaves a landing zone half deleted. If it's stopped anyway, run it again with
+the same values: it continues with what is left.
+
+| Message | Cause | Do this |
+|---|---|---|
+| `Variable group was not found or is not authorized for use` (it also appears in `ailz-deploy`) | **Deployment** isn't the exact name of the folder: it has the workload name, a typing error or a space at the end. Or the setup was never run for that deployment | Type the folder's name by hand. If it's right, run the setup for it (Step 9) |
+| `The run form says ..., but deployment ... has the workload name ...` | The workload name is wrong | Type the name the message shows |
+| `What to delete is 'one environment', but The environment to delete is ...` | You left **What to delete** on its default, or the environment isn't in the file | Choose **everything**, or type one of the environments the message lists |
+| `AADSTS700024` | The sign-in to Azure expired during a long job | Run it again with the same values |
+
+Not deleted: your GitHub repository, the Azure DevOps organization and its pipelines, the `ailz-pipeline` identity and
+its access to your subscriptions. If you bought a parallel job, set it back to `0` ([Step 6](#step-6-make-sure-the-organization-has-a-machine-to-run-the-pipeline)).
 
 ## Limits
 

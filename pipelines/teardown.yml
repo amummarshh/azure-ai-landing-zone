@@ -8,9 +8,8 @@ pr: none
 
 parameters:
   - name: deployment
-    displayName: Deployment (its folder in deployments/)
+    displayName: Deployment (the name of its folder in deployments/, not the workload name)
     type: string
-    default: contoso
   - name: environments
     displayName: What to delete
     type: string
@@ -19,9 +18,9 @@ parameters:
       - one environment
       - everything (all environments and the shared layers)
   - name: environment
-    displayName: The environment, when deleting one environment
+    displayName: The environment to delete (for example dev), only when deleting one environment
     type: string
-    default: dev
+    default: none
   - name: confirmWorkload
     displayName: Type the workload name of the landing zone to delete (the workload value in its landing-zone.yaml)
     type: string
@@ -64,8 +63,8 @@ stages:
           - template: templates/run.yml
             parameters:
               serviceConnection: ${{ parameters.serviceConnection }}
-              displayName: The typed workload name matches the configuration
-              command: ". ./scripts/common.ps1; . ./scripts/lib/Config.ps1; $plan = Get-LandingZonePlan -Path (Resolve-LandingZoneConfigPath '${{ parameters.deployment }}'); if ('${{ parameters.confirmWorkload }}' -cne $plan.workload) { throw \"The run form says '${{ parameters.confirmWorkload }}', but deployment ${{ parameters.deployment }} has the workload name $($plan.workload). Nothing was deleted. Run again and type $($plan.workload).\" }; Write-Host \"Confirmed: workload $($plan.workload) of deployment ${{ parameters.deployment }}.\""
+              displayName: The run form matches the configuration
+              command: ". ./scripts/common.ps1; . ./scripts/lib/Config.ps1; $plan = Get-LandingZonePlan -Path (Resolve-LandingZoneConfigPath '${{ parameters.deployment }}'); if ('${{ parameters.confirmWorkload }}' -cne $plan.workload) { throw \"The run form says '${{ parameters.confirmWorkload }}', but deployment ${{ parameters.deployment }} has the workload name $($plan.workload). Nothing was deleted. Run again and type $($plan.workload).\" }; $names = @($plan.environments | ForEach-Object { $_.name }); if ('${{ parameters.environments }}' -eq 'one environment' -and '${{ parameters.environment }}' -notin $names) { throw \"What to delete is 'one environment', but The environment to delete is '${{ parameters.environment }}'. Nothing was deleted. Run again: type one of $($names -join ', ') there, or choose 'everything' to delete the whole landing zone.\" }; Write-Host \"Confirmed: workload $($plan.workload) of deployment ${{ parameters.deployment }}.\""
           - template: templates/run.yml
             parameters:
               serviceConnection: ${{ parameters.serviceConnection }}
@@ -99,6 +98,7 @@ stages:
                 - template: templates/run.yml
                   parameters:
                     serviceConnection: ${{ parameters.serviceConnection }}
+                    keepSignedIn: true
                     displayName: Delete
                     ${{ if eq(parameters.environments, 'one environment') }}:
                       command: ./scripts/Remove-LandingZone.ps1 -Config ${{ parameters.deployment }} -Environment ${{ parameters.environment }} -Force

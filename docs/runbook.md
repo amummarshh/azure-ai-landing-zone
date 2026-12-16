@@ -1413,8 +1413,12 @@ line every 2 minutes shows the elapsed time and what is left, so a long wait doe
     OK  rg-ailz-dev-eus2-ai deleted (14 min)
 
 ==> Purge the Foundry accounts (releases the agent subnet)
-    OK  Purged aif-ailz-dev-eus2-ai-agents-7kq2d
-    OK  Purged aif-ailz-dev-eus2-models-7kq2d
+    OK  Purge of aif-ailz-dev-eus2-ai-agents-7kq2d started
+    OK  Purge of aif-ailz-dev-eus2-models-7kq2d started
+    OK  Purged aif-ailz-dev-eus2-models-7kq2d (2 min)
+    ..  4 min: Azure is still purging aif-ailz-dev-eus2-ai-agents-7kq2d (an agents account can take 20 minutes or more)
+    ...
+    OK  Purged aif-ailz-dev-eus2-ai-agents-7kq2d (21 min)
     ..  0 min: the agent subnet of dev still held by legionservicelink (released after the purge; can take up to 90 min)
     ..  2 min: the agent subnet of dev still held by legionservicelink (released after the purge; can take up to 90 min)
     ...

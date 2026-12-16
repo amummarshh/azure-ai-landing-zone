@@ -42,6 +42,7 @@ stages:
                 - template: run.yml
                   parameters:
                     serviceConnection: ${{ parameters.serviceConnection }}
+                    keepSignedIn: true
                     displayName: Deploy environment ${{ parameters.environment }}, dashboard, gateway policies
                     command: ./scripts/Deploy-LandingZone.ps1 -Config ${{ parameters.deployment }} -Environment ${{ parameters.environment }} -Layer environments,insights,postdeploy
 

@@ -395,7 +395,7 @@ $steps['pipeline-15-delete.svg'] = @('Delete with the ailz-teardown pipeline', @
     @{ secs = 7; caption = 'Pipelines › ailz-teardown › Run pipeline. Choose what to delete and type the workload name'
         body = $tdList + (Rect 600 86 500 494 '#ffffff' '#c8c6c4' 0) + (Txt 620 118 'Run pipeline' 20 '#201f1e' 600) +
             (Input 620 160 440 'Deployment (its folder in deployments/)' 'contoso') + (Input 620 235 440 'What to delete' 'one environment ▾') +
-            (Input 620 310 440 'The environment, when deleting one environment' 'dev') + (Input 620 385 440 'Type the workload name of the landing zone to delete' 'ctso') +
+            (Input 620 310 440 'The environment to delete, only when deleting one' 'dev') + (Input 620 385 440 'Type the workload name of the landing zone to delete' 'ctso') +
             (Hi 615 370 450 60) + (Btn 990 530 80 'Run') }
     @{ secs = 6; caption = 'Check lists what would be deleted (nothing is deleted there). Then Review › Approve'
         body = & $tdRun 'ok' 'wait' ((Rect 230 270 840 44 '#fff4ce' '#c19c00' 4) + (Txt 245 297 '1 approval needs your review before this run can continue to Delete' 14) + (Btn 970 276 90 'Review' 'secondary') + (Hi 970 276 90 32)) }

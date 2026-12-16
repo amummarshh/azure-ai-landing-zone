@@ -16,9 +16,8 @@ pr: none
 
 parameters:
   - name: deployment
-    displayName: Deployment (its folder in deployments/)
+    displayName: Deployment (the name of its folder in deployments/)
     type: string
-    default: contoso
   - name: environments
     displayName: Environments to deploy, in order (enabled in the landing-zone.yaml)
     type: object
@@ -206,6 +205,7 @@ stages:
                     - template: templates/run.yml
                       parameters:
                         serviceConnection: ${{ parameters.serviceConnection }}
+                        keepSignedIn: true
                         displayName: Deploy monitoring, connectivity (new hub), platform (shared AI Gateway)
                         command: ./scripts/Deploy-LandingZone.ps1 -Config ${{ parameters.deployment }} -Layer monitoring,connectivity,platform
 
