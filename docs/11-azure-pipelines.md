@@ -65,6 +65,17 @@ until you run a pipeline.
 **`git pull` and a pull request are different things.** `git pull` downloads changes to your machine. A pull request asks
 your team to review a change before it reaches `main` ([The three pipelines](#the-three-pipelines)).
 
+### The exact commands, in order
+
+**The first time** (Steps 1 to 14 below explain each one, and have the commands to copy):
+
+![The first time: the 14 steps from the private copy on GitHub to the deployed landing zone, with the exact command or click of each](media/pipeline-commands-first.svg)
+
+**Later**, each time you change your settings, get updates or delete ([Change a landing zone](#change-a-landing-zone),
+[Get updates](#get-updates), [Delete](#delete)):
+
+![Later: changing your settings, getting updates and deleting, with the exact command or click of each step](media/pipeline-commands-later.svg)
+
 ### How the parts connect
 
 ```mermaid
