@@ -2,7 +2,7 @@
 // Azure, one row per situation. Bottom: what each of the three pipelines does and where it waits for an approval.
 // Run: node tools/diagrams/pipeline-process.js
 const fs = require('fs'), path = require('path');
-const W = 1200, H = 1140;
+const W = 1200, H = 1224;
 const C = { you: '#b5620f', auto: '#2357a8', box: '#46536a', stop: '#a3262a', ok: '#2b7a4b' };
 const out = [];
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -104,13 +104,18 @@ chain(768, [
 text(724, 794, 'one environment:', 'kb'); text(850, 794, 'the hub, AI Gateway and dashboard stay', 'k');
 text(724, 820, 'everything:', 'kb'); text(850, 820, 'all environments and the shared layers', 'k');
 
-lane(872, 124, 'ailz-pull-request', 'checks a change to the code; never signs in to Azure', '#f4f4f6');
-chain(912, [
-  { x: 40, w: 236, t: 'Someone opens a pull request', l: ['to main; starts by itself'] },
-  { x: 300, w: 256, t: 'Checks the files', l: ['Bicep builds, script syntax'] },
-  { x: 580, w: 244, t: 'Result on GitHub', l: ['green check or red cross'] },
+lane(872, 208, 'ailz-pull-request', 'only for teams: checks a change before it goes into main, the version everyone uses', '#f4f4f6');
+text(40, 926, 'A pull request is a question to your team on GitHub: "I changed this file. Can it go into main?"', 'k');
+chain(944, [
+  { x: 40, w: 164, t: 'You change a file', l: ['on a branch (a side copy)'], fill: '#fff8ef', stroke: C.you },
+  { x: 231, w: 164, t: 'You ask', l: ['open a pull request'], fill: '#fff8ef', stroke: C.you },
+  { x: 422, w: 164, t: 'This pipeline checks', l: ['the files, by itself'], fill: '#e8eefb', stroke: C.auto },
+  { x: 613, w: 164, t: 'GitHub shows', l: ['green check or red cross'] },
+  { x: 804, w: 164, t: 'A teammate decides', l: ['reads it, clicks Merge'], fill: '#fff8ef', stroke: C.you },
+  { x: 995, w: 165, t: 'The change is in main', l: ['Azure: not changed yet'] },
 ]);
-text(852, 942, 'Working alone and pushing straight', 'k'); text(852, 962, 'to main? It never starts. That\'s fine.', 'k');
+text(40, 1042, 'To change Azure, someone then runs ailz-deploy.', 'k');
+text(40, 1064, 'Working alone? Push straight to main. You need no pull request, and this pipeline never starts.', 'k');
 out.push('</g>');
 
 // ---- write ------------------------------------------------------------------------------------------------------

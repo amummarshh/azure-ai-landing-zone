@@ -1,11 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1140" width="1200" height="1140" role="img" aria-label="The whole CI/CD process: how a change reaches Azure, and what each pipeline does" font-family="Segoe UI, IBM Plex Sans, system-ui, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1224" width="1200" height="1224" role="img" aria-label="The whole CI/CD process: how a change reaches Azure, and what each pipeline does" font-family="Segoe UI, IBM Plex Sans, system-ui, sans-serif">
 <style>
 .h{font-size:23px;font-weight:600;fill:#1b1f24}.z{font-size:17px;font-weight:600;fill:#1b1f24}.p{font-size:16px;font-weight:700;fill:#1b1f24}
 .t{font-size:14.5px;font-weight:600;fill:#1b1f24}.s{font-size:13px;fill:#3d4653}.k{font-size:14px;fill:#2b3440}.kb{font-size:14px;font-weight:600;fill:#2b3440}
 .cs{font-size:13px;font-weight:600;fill:#0b3d78;font-family:Consolas,Menlo,monospace}.n{font-size:14px;font-weight:700;fill:#ffffff}
 </style>
 <defs><marker id="m-you" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#b5620f"/></marker><marker id="m-auto" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2357a8"/></marker></defs>
-<rect width="1200" height="1140" fill="#ffffff"/>
+<rect width="1200" height="1224" fill="#ffffff"/>
 <text x="30" y="40" text-anchor="start" class="h">The whole process: from a change to Azure</text>
 <text x="30" y="66" text-anchor="start" class="s">Orange: you do it. Blue: happens by itself. Follow one row at a time, from left to right.</text>
 <text x="30" y="106" text-anchor="start" class="z">1. How a change reaches Azure</text>
@@ -165,21 +165,34 @@
 <text x="850" y="794" text-anchor="start" class="k">the hub, AI Gateway and dashboard stay</text>
 <text x="724" y="820" text-anchor="start" class="kb">everything:</text>
 <text x="850" y="820" text-anchor="start" class="k">all environments and the shared layers</text>
-<rect x="20" y="872" width="1160" height="124" rx="14" fill="#f4f4f6" stroke="#c9d1dc" stroke-width="1.2"/>
+<rect x="20" y="872" width="1160" height="208" rx="14" fill="#f4f4f6" stroke="#c9d1dc" stroke-width="1.2"/>
 <text x="40" y="900" text-anchor="start" class="p">ailz-pull-request</text>
-<text x="217.2" y="900" text-anchor="start" class="s">checks a change to the code; never signs in to Azure</text>
-<rect x="40" y="912" width="236" height="70" rx="10" fill="#ffffff" stroke="#46536a" stroke-width="1.6"/>
-<text x="158" y="944" text-anchor="middle" class="t">Someone opens a pull request</text>
-<text x="158" y="964" text-anchor="middle" class="s">to main; starts by itself</text>
-<path d="M276 947 L297 947" fill="none" stroke="#2357a8" stroke-width="2.4" marker-end="url(#m-auto)"/>
-<rect x="300" y="912" width="256" height="70" rx="10" fill="#ffffff" stroke="#46536a" stroke-width="1.6"/>
-<text x="428" y="944" text-anchor="middle" class="t">Checks the files</text>
-<text x="428" y="964" text-anchor="middle" class="s">Bicep builds, script syntax</text>
-<path d="M556 947 L577 947" fill="none" stroke="#2357a8" stroke-width="2.4" marker-end="url(#m-auto)"/>
-<rect x="580" y="912" width="244" height="70" rx="10" fill="#ffffff" stroke="#46536a" stroke-width="1.6"/>
-<text x="702" y="944" text-anchor="middle" class="t">Result on GitHub</text>
-<text x="702" y="964" text-anchor="middle" class="s">green check or red cross</text>
-<text x="852" y="942" text-anchor="start" class="k">Working alone and pushing straight</text>
-<text x="852" y="962" text-anchor="start" class="k">to main? It never starts. That's fine.</text>
+<text x="217.2" y="900" text-anchor="start" class="s">only for teams: checks a change before it goes into main, the version everyone uses</text>
+<text x="40" y="926" text-anchor="start" class="k">A pull request is a question to your team on GitHub: "I changed this file. Can it go into main?"</text>
+<rect x="40" y="944" width="164" height="70" rx="10" fill="#fff8ef" stroke="#b5620f" stroke-width="1.6"/>
+<text x="122" y="976" text-anchor="middle" class="t">You change a file</text>
+<text x="122" y="996" text-anchor="middle" class="s">on a branch (a side copy)</text>
+<path d="M204 979 L228 979" fill="none" stroke="#2357a8" stroke-width="2.4" marker-end="url(#m-auto)"/>
+<rect x="231" y="944" width="164" height="70" rx="10" fill="#fff8ef" stroke="#b5620f" stroke-width="1.6"/>
+<text x="313" y="976" text-anchor="middle" class="t">You ask</text>
+<text x="313" y="996" text-anchor="middle" class="s">open a pull request</text>
+<path d="M395 979 L419 979" fill="none" stroke="#2357a8" stroke-width="2.4" marker-end="url(#m-auto)"/>
+<rect x="422" y="944" width="164" height="70" rx="10" fill="#e8eefb" stroke="#2357a8" stroke-width="1.6"/>
+<text x="504" y="976" text-anchor="middle" class="t">This pipeline checks</text>
+<text x="504" y="996" text-anchor="middle" class="s">the files, by itself</text>
+<path d="M586 979 L610 979" fill="none" stroke="#2357a8" stroke-width="2.4" marker-end="url(#m-auto)"/>
+<rect x="613" y="944" width="164" height="70" rx="10" fill="#ffffff" stroke="#46536a" stroke-width="1.6"/>
+<text x="695" y="976" text-anchor="middle" class="t">GitHub shows</text>
+<text x="695" y="996" text-anchor="middle" class="s">green check or red cross</text>
+<path d="M777 979 L801 979" fill="none" stroke="#2357a8" stroke-width="2.4" marker-end="url(#m-auto)"/>
+<rect x="804" y="944" width="164" height="70" rx="10" fill="#fff8ef" stroke="#b5620f" stroke-width="1.6"/>
+<text x="886" y="976" text-anchor="middle" class="t">A teammate decides</text>
+<text x="886" y="996" text-anchor="middle" class="s">reads it, clicks Merge</text>
+<path d="M968 979 L992 979" fill="none" stroke="#2357a8" stroke-width="2.4" marker-end="url(#m-auto)"/>
+<rect x="995" y="944" width="165" height="70" rx="10" fill="#ffffff" stroke="#46536a" stroke-width="1.6"/>
+<text x="1077.5" y="976" text-anchor="middle" class="t">The change is in main</text>
+<text x="1077.5" y="996" text-anchor="middle" class="s">Azure: not changed yet</text>
+<text x="40" y="1042" text-anchor="start" class="k">To change Azure, someone then runs ailz-deploy.</text>
+<text x="40" y="1064" text-anchor="start" class="k">Working alone? Push straight to main. You need no pull request, and this pipeline never starts.</text>
 </g>
 </svg>

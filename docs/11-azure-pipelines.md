@@ -804,8 +804,22 @@ delete would look in the wrong region.
 | `ailz-teardown` | You click **Run pipeline** | [Delete](#delete) |
 | `ailz-pull-request` | By itself, when someone opens a pull request to `main` | Check a change to the code before it reaches `main` |
 
-**What is a pull request?** A GitHub feature. Instead of changing `main` directly, someone makes the change on a
-separate copy (a *branch*) and asks for it to be reviewed and added to `main`. That request is the pull request.
+**What is a pull request?** A question to your team, asked on GitHub: "I changed this file. Can it go into `main`?" `main`
+is the version everyone uses and the pipelines normally deploy. You need it only when several people change the files.
+
+Example: Sam wants to allow a new website in the firewall.
+
+| # | Who | What happens |
+|---|---|---|
+| 1 | Sam | Changes the file on a *branch*: a side copy, so `main` stays as it is |
+| 2 | Sam | Opens a pull request on GitHub |
+| 3 | `ailz-pull-request` | Starts by itself and checks the files for mistakes |
+| 4 | GitHub | Shows a green check or a red cross on the pull request |
+| 5 | A teammate | Reads the change and clicks **Merge**: it's now in `main` |
+| 6 | Sam or the teammate | Runs `ailz-deploy`: only now Azure changes |
+
+Without pull requests, Sam pushes straight to `main` and nobody checks the change first. That's fine when you work alone.
+The name is confusing: a pull request has nothing to do with the `git pull` command.
 
 `ailz-pull-request` deploys nothing and doesn't sign in to Azure. It checks two things, and the pull request on GitHub
 shows a green check or a red cross:
