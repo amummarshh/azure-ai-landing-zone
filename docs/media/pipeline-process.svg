@@ -1,0 +1,147 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1010" width="1200" height="1010" role="img" aria-label="The whole CI/CD process: how a change reaches Azure, and what each pipeline does" font-family="Segoe UI, IBM Plex Sans, system-ui, sans-serif">
+<style>
+.h{font-size:23px;font-weight:600;fill:#1b1f24}.z{font-size:17px;font-weight:600;fill:#1b1f24}.p{font-size:16px;font-weight:700;fill:#1b1f24}
+.t{font-size:14.5px;font-weight:600;fill:#1b1f24}.s{font-size:13px;fill:#3d4653}.k{font-size:14px;fill:#2b3440}.kb{font-size:14px;font-weight:600;fill:#2b3440}
+.c{font-size:14px;font-weight:600;fill:#1b1f24;font-family:Consolas,Menlo,monospace}.n{font-size:14px;font-weight:700;fill:#ffffff}
+</style>
+<defs><marker id="m-you" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#b5620f"/></marker><marker id="m-auto" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2357a8"/></marker><marker id="m-once" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6b778c"/></marker></defs>
+<rect width="1200" height="1010" fill="#ffffff"/>
+<text x="30" y="40" text-anchor="start" class="h">The whole process: from a change to Azure</text>
+<line x1="30" y1="66" x2="64" y2="66" stroke="#b5620f" stroke-width="2.6"/>
+<text x="72" y="70" text-anchor="start" class="s">You do it</text>
+<line x1="160" y1="66" x2="194" y2="66" stroke="#2357a8" stroke-width="2.6"/>
+<text x="202" y="70" text-anchor="start" class="s">Happens by itself</text>
+<line x1="345" y1="66" x2="379" y2="66" stroke="#6b778c" stroke-width="2.6" stroke-dasharray="7 5"/>
+<text x="387" y="70" text-anchor="start" class="s">Only once, at the start</text>
+<rect x="20" y="92" width="1160" height="372" rx="14" fill="#f7f9fc" stroke="#c9d1dc" stroke-width="1.2"/>
+<text x="40" y="122" text-anchor="start" class="z">1. How a change reaches Azure</text>
+<rect x="40" y="205" width="176" height="112" rx="10" fill="#ffffff" stroke="#46536a" stroke-width="1.6"/>
+<text x="128" y="249" text-anchor="middle" class="t">Original repository</text>
+<text x="128" y="269" text-anchor="middle" class="s">GitHub</text>
+<text x="128" y="287" text-anchor="middle" class="s">fixes and new versions</text>
+<rect x="276" y="205" width="176" height="112" rx="10" fill="#fff8ef" stroke="#b5620f" stroke-width="1.6"/>
+<text x="364" y="249" text-anchor="middle" class="t">Your machine</text>
+<text x="364" y="269" text-anchor="middle" class="s">your copy of the files,</text>
+<text x="364" y="287" text-anchor="middle" class="s">in a folder</text>
+<rect x="512" y="205" width="176" height="112" rx="10" fill="#ffffff" stroke="#46536a" stroke-width="1.6"/>
+<text x="600" y="249" text-anchor="middle" class="t">Your private repository</text>
+<text x="600" y="269" text-anchor="middle" class="s">GitHub: the code and</text>
+<text x="600" y="287" text-anchor="middle" class="s">your landing-zone.yaml</text>
+<rect x="748" y="205" width="176" height="112" rx="10" fill="#ffffff" stroke="#46536a" stroke-width="1.6"/>
+<text x="836" y="258" text-anchor="middle" class="t">Azure DevOps</text>
+<text x="836" y="278" text-anchor="middle" class="s">runs the pipelines</text>
+<rect x="984" y="205" width="176" height="112" rx="10" fill="#eef6f2" stroke="#2b7a4b" stroke-width="1.6"/>
+<text x="1072" y="249" text-anchor="middle" class="t">Your Azure</text>
+<text x="1072" y="269" text-anchor="middle" class="s">hub, AI Gateway,</text>
+<text x="1072" y="287" text-anchor="middle" class="s">environments</text>
+<path d="M216 261 L273 261" fill="none" stroke="#b5620f" stroke-width="2.4" marker-end="url(#m-you)"/>
+<circle cx="246" cy="237" r="13" fill="#b5620f"/>
+<text x="246" y="242" text-anchor="middle" class="n">1</text>
+<path d="M452 247 L509 247" fill="none" stroke="#b5620f" stroke-width="2.4" marker-end="url(#m-you)"/>
+<circle cx="482" cy="223" r="13" fill="#b5620f"/>
+<text x="482" y="228" text-anchor="middle" class="n">2</text>
+<path d="M688 261 L745 261" fill="none" stroke="#2357a8" stroke-width="2.4" marker-end="url(#m-auto)"/>
+<path d="M924 261 L981 261" fill="none" stroke="#2357a8" stroke-width="2.4" marker-end="url(#m-auto)"/>
+<path d="M128 205 L128 168 L600 168 L600 202" fill="none" stroke="#6b778c" stroke-width="2.4" stroke-dasharray="7 5" marker-end="url(#m-once)"/>
+<text x="364" y="160" text-anchor="middle" class="s">import (Step 1 of the guide)</text>
+<path d="M512 287 L455 287" fill="none" stroke="#6b778c" stroke-width="2.4" stroke-dasharray="7 5" marker-end="url(#m-once)"/>
+<text x="482" y="306" text-anchor="middle" class="s">clone</text>
+<circle cx="836" cy="183" r="13" fill="#b5620f"/>
+<text x="836" y="188" text-anchor="middle" class="n">3</text>
+<text x="856" y="188" text-anchor="start" class="s">Run pipeline</text>
+<text x="954" y="251" text-anchor="middle" class="s">after</text>
+<text x="954" y="281" text-anchor="middle" class="s">approval</text>
+<circle cx="56" cy="352" r="13" fill="#b5620f"/>
+<text x="56" y="357" text-anchor="middle" class="n">1</text>
+<text x="80" y="357" text-anchor="start" class="c">git pull &lt;original repository&gt;</text>
+<text x="330" y="357" text-anchor="start" class="k">Brings the original's updates to your machine. Nothing reaches you until you do this.</text>
+<circle cx="56" cy="389" r="13" fill="#b5620f"/>
+<text x="56" y="394" text-anchor="middle" class="n">2</text>
+<text x="80" y="394" text-anchor="start" class="c">git push</text>
+<text x="330" y="394" text-anchor="start" class="k">Sends your machine's version (updates, or your own changes after a commit) to your private repository.</text>
+<circle cx="56" cy="426" r="13" fill="#b5620f"/>
+<text x="56" y="431" text-anchor="middle" class="n">3</text>
+<text x="80" y="431" text-anchor="start" class="c">Run pipeline</text>
+<text x="330" y="431" text-anchor="start" class="k">The pipeline reads your private repository, never your machine. Azure changes only when you run it and approve.</text>
+<text x="30" y="504" text-anchor="start" class="z">2. What each pipeline does</text>
+<rect x="20" y="520" width="1160" height="190" rx="14" fill="#eef2f8" stroke="#c9d1dc" stroke-width="1.2"/>
+<text x="40" y="548" text-anchor="start" class="p">ailz-deploy</text>
+<text x="159.6" y="548" text-anchor="start" class="s">previews, deploys and tests</text>
+<rect x="40" y="562" width="112" height="70" rx="10" fill="#fff8ef" stroke="#b5620f" stroke-width="1.6"/>
+<text x="96" y="594" text-anchor="middle" class="t">You click</text>
+<text x="96" y="614" text-anchor="middle" class="s">Run pipeline</text>
+<path d="M152 597 L173 597" fill="none" stroke="#2357a8" stroke-width="2.4" marker-end="url(#m-auto)"/>
+<rect x="176" y="562" width="100" height="70" rx="10" fill="#ffffff" stroke="#46536a" stroke-width="1.6"/>
+<text x="226" y="594" text-anchor="middle" class="t">Validate</text>
+<text x="226" y="614" text-anchor="middle" class="s">the files</text>
+<path d="M276 597 L297 597" fill="none" stroke="#2357a8" stroke-width="2.4" marker-end="url(#m-auto)"/>
+<rect x="300" y="562" width="116" height="70" rx="10" fill="#ffffff" stroke="#46536a" stroke-width="1.6"/>
+<text x="358" y="594" text-anchor="middle" class="t">Prerequisites</text>
+<text x="358" y="614" text-anchor="middle" class="s">Azure services</text>
+<path d="M416 597 L437 597" fill="none" stroke="#2357a8" stroke-width="2.4" marker-end="url(#m-auto)"/>
+<rect x="440" y="562" width="116" height="70" rx="10" fill="#ffffff" stroke="#46536a" stroke-width="1.6"/>
+<text x="498" y="594" text-anchor="middle" class="t">Pre-check</text>
+<text x="498" y="614" text-anchor="middle" class="s">capacity, roles</text>
+<path d="M556 597 L577 597" fill="none" stroke="#2357a8" stroke-width="2.4" marker-end="url(#m-auto)"/>
+<rect x="580" y="562" width="116" height="70" rx="10" fill="#ffffff" stroke="#46536a" stroke-width="1.6"/>
+<text x="638" y="594" text-anchor="middle" class="t">Preview</text>
+<text x="638" y="614" text-anchor="middle" class="s">changes nothing</text>
+<path d="M696 597 L717 597" fill="none" stroke="#2357a8" stroke-width="2.4" marker-end="url(#m-auto)"/>
+<rect x="720" y="562" width="104" height="70" rx="10" fill="#fdf0e1" stroke="#b5620f" stroke-width="1.6"/>
+<text x="772" y="594" text-anchor="middle" class="t">You approve</text>
+<text x="772" y="614" text-anchor="middle" class="s">shared layers</text>
+<path d="M824 597 L845 597" fill="none" stroke="#2357a8" stroke-width="2.4" marker-end="url(#m-auto)"/>
+<rect x="848" y="562" width="116" height="70" rx="10" fill="#ffffff" stroke="#46536a" stroke-width="1.6"/>
+<text x="906" y="594" text-anchor="middle" class="t">Shared layers</text>
+<text x="906" y="614" text-anchor="middle" class="s">hub, AI Gateway</text>
+<path d="M964 597 L985 597" fill="none" stroke="#2357a8" stroke-width="2.4" marker-end="url(#m-auto)"/>
+<rect x="988" y="562" width="172" height="70" rx="10" fill="#fdf0e1" stroke="#b5620f" stroke-width="1.6"/>
+<text x="1074" y="594" text-anchor="middle" class="t">You approve</text>
+<text x="1074" y="614" text-anchor="middle" class="s">each environment but dev</text>
+<path d="M1074 632 L1074 649" fill="none" stroke="#2357a8" stroke-width="2.4" marker-end="url(#m-auto)"/>
+<rect x="848" y="652" width="312" height="46" rx="10" fill="#eef6f2" stroke="#2b7a4b" stroke-width="1.6"/>
+<text x="1004" y="681" text-anchor="middle" class="t"></text>
+<text x="1004" y="671" text-anchor="middle" class="t">Each environment, one after the other</text>
+<text x="1004" y="689" text-anchor="middle" class="s">deploy, smoke tests, agents if you ticked them</text>
+<path d="M638 632 L638 654" fill="none" stroke="#2357a8" stroke-width="2.4" marker-end="url(#m-auto)"/>
+<text x="638" y="673" text-anchor="middle" class="s">"Stop after the preview" ticked: ends here,</text>
+<text x="638" y="691" text-anchor="middle" class="s">nothing is deployed</text>
+<rect x="20" y="726" width="1160" height="130" rx="14" fill="#fbf0f0" stroke="#c9d1dc" stroke-width="1.2"/>
+<text x="40" y="754" text-anchor="start" class="p">ailz-teardown</text>
+<text x="178.8" y="754" text-anchor="start" class="s">deletes</text>
+<rect x="40" y="768" width="112" height="70" rx="10" fill="#fff8ef" stroke="#b5620f" stroke-width="1.6"/>
+<text x="96" y="800" text-anchor="middle" class="t">You click</text>
+<text x="96" y="820" text-anchor="middle" class="s">Run pipeline</text>
+<path d="M152 803 L173 803" fill="none" stroke="#2357a8" stroke-width="2.4" marker-end="url(#m-auto)"/>
+<rect x="176" y="768" width="240" height="70" rx="10" fill="#ffffff" stroke="#46536a" stroke-width="1.6"/>
+<text x="296" y="800" text-anchor="middle" class="t">Check what to delete</text>
+<text x="296" y="820" text-anchor="middle" class="s">lists it, deletes nothing</text>
+<path d="M416 803 L437 803" fill="none" stroke="#2357a8" stroke-width="2.4" marker-end="url(#m-auto)"/>
+<rect x="440" y="768" width="116" height="70" rx="10" fill="#fdf0e1" stroke="#b5620f" stroke-width="1.6"/>
+<text x="498" y="800" text-anchor="middle" class="t">You approve</text>
+<text x="498" y="820" text-anchor="middle" class="s">read the list</text>
+<path d="M556 803 L577 803" fill="none" stroke="#2357a8" stroke-width="2.4" marker-end="url(#m-auto)"/>
+<rect x="580" y="768" width="116" height="70" rx="10" fill="#ffffff" stroke="#a3262a" stroke-width="1.6"/>
+<text x="638" y="800" text-anchor="middle" class="t">Delete</text>
+<text x="638" y="820" text-anchor="middle" class="s">can't be undone</text>
+<text x="724" y="794" text-anchor="start" class="kb">one environment:</text>
+<text x="850" y="794" text-anchor="start" class="k">the hub, AI Gateway and dashboard stay</text>
+<text x="724" y="820" text-anchor="start" class="kb">everything:</text>
+<text x="850" y="820" text-anchor="start" class="k">all environments and the shared layers</text>
+<rect x="20" y="872" width="1160" height="124" rx="14" fill="#f4f4f6" stroke="#c9d1dc" stroke-width="1.2"/>
+<text x="40" y="900" text-anchor="start" class="p">ailz-pull-request</text>
+<text x="217.2" y="900" text-anchor="start" class="s">checks a change to the code; never signs in to Azure</text>
+<rect x="40" y="912" width="236" height="70" rx="10" fill="#ffffff" stroke="#46536a" stroke-width="1.6"/>
+<text x="158" y="944" text-anchor="middle" class="t">Someone opens a pull request</text>
+<text x="158" y="964" text-anchor="middle" class="s">to main; starts by itself</text>
+<path d="M276 947 L297 947" fill="none" stroke="#2357a8" stroke-width="2.4" marker-end="url(#m-auto)"/>
+<rect x="300" y="912" width="256" height="70" rx="10" fill="#ffffff" stroke="#46536a" stroke-width="1.6"/>
+<text x="428" y="944" text-anchor="middle" class="t">Checks the files</text>
+<text x="428" y="964" text-anchor="middle" class="s">Bicep builds, script syntax</text>
+<path d="M556 947 L577 947" fill="none" stroke="#2357a8" stroke-width="2.4" marker-end="url(#m-auto)"/>
+<rect x="580" y="912" width="244" height="70" rx="10" fill="#ffffff" stroke="#46536a" stroke-width="1.6"/>
+<text x="702" y="944" text-anchor="middle" class="t">Result on GitHub</text>
+<text x="702" y="964" text-anchor="middle" class="s">green check or red cross</text>
+<text x="852" y="942" text-anchor="start" class="k">Working alone and pushing straight</text>
+<text x="852" y="962" text-anchor="start" class="k">to main? It never starts. That's fine.</text>
+</svg>

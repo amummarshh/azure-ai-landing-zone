@@ -45,8 +45,27 @@ Nothing else: no earlier deployment, no copy of the code, no tools. Every step i
 | **Environment, approval** | A named target such as `prod`. A pipeline that deploys to it stops and waits until someone clicks **Approve** |
 | **Artifact** | A file a run keeps, such as the smoke test report |
 
-
 ## How it works
+
+### The whole process
+
+![The whole process: a change goes from the original repository to your machine, your private repository, Azure DevOps and Azure; and what each of the three pipelines does](media/pipeline-process.svg)
+
+**Nothing moves by itself.** An update to the original repository stays there until you pull it, and Azure stays as it is
+until you run a pipeline.
+
+| What happened | What to do |
+|---|---|
+| The original repository has an update | `git pull` from it, then `git push` ([Get updates](#get-updates)) |
+| The update changes only the guide, a script or a pipeline | Usually nothing more: the next run uses it |
+| The update changes the Azure resources (`infra/`) | Also run `ailz-deploy`: first with **Stop after the preview** ticked, then without |
+| You changed your `landing-zone.yaml` | Commit it, `git push`, then run `ailz-deploy` ([Change a landing zone](#change-a-landing-zone)) |
+| You want to remove an environment or the whole landing zone | Run `ailz-teardown` ([Delete](#delete)) |
+
+**`git pull` and a pull request are different things.** `git pull` downloads changes to your machine. A pull request asks
+your team to review a change before it reaches `main` ([The three pipelines](#the-three-pipelines)).
+
+### How the parts connect
 
 ```mermaid
 flowchart LR
