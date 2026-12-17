@@ -921,6 +921,22 @@ git push
 **Must end with** `main -> main`. If `git pull` says your local changes would be overwritten, you changed one of the
 repository's files: undo that change with `git restore <file>`, or commit it, then pull again.
 
+**If it stops with `CONFLICT` and `Automatic merge failed`:** you committed a change to one of the repository's files (for
+example, you copied in a fix by hand), and the original changed the same lines since. Cancel the half-finished update:
+
+```powershell
+git merge --abort
+```
+
+Pull again, keeping the original's version of those lines:
+
+```powershell
+git pull --no-rebase --no-edit -X theirs https://github.com/amummarshh/azure-ai-landing-zone.git main
+```
+
+Your files in `deployments/` are kept. Where both sides changed the same lines of another file, your change is replaced: if
+you need it, make it again afterwards. Then run `git push`, as above.
+
 ## Delete
 
 **Where:** your browser, Azure DevOps › **Pipelines** › **ailz-teardown** › **Run pipeline**. The form starts empty or
