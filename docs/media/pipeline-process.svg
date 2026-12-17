@@ -1,68 +1,105 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1010" width="1200" height="1010" role="img" aria-label="The whole CI/CD process: how a change reaches Azure, and what each pipeline does" font-family="Segoe UI, IBM Plex Sans, system-ui, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1140" width="1200" height="1140" role="img" aria-label="The whole CI/CD process: how a change reaches Azure, and what each pipeline does" font-family="Segoe UI, IBM Plex Sans, system-ui, sans-serif">
 <style>
 .h{font-size:23px;font-weight:600;fill:#1b1f24}.z{font-size:17px;font-weight:600;fill:#1b1f24}.p{font-size:16px;font-weight:700;fill:#1b1f24}
 .t{font-size:14.5px;font-weight:600;fill:#1b1f24}.s{font-size:13px;fill:#3d4653}.k{font-size:14px;fill:#2b3440}.kb{font-size:14px;font-weight:600;fill:#2b3440}
-.c{font-size:14px;font-weight:600;fill:#1b1f24;font-family:Consolas,Menlo,monospace}.n{font-size:14px;font-weight:700;fill:#ffffff}
+.cs{font-size:13px;font-weight:600;fill:#0b3d78;font-family:Consolas,Menlo,monospace}.n{font-size:14px;font-weight:700;fill:#ffffff}
 </style>
-<defs><marker id="m-you" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#b5620f"/></marker><marker id="m-auto" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2357a8"/></marker><marker id="m-once" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6b778c"/></marker></defs>
-<rect width="1200" height="1010" fill="#ffffff"/>
+<defs><marker id="m-you" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#b5620f"/></marker><marker id="m-auto" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2357a8"/></marker></defs>
+<rect width="1200" height="1140" fill="#ffffff"/>
 <text x="30" y="40" text-anchor="start" class="h">The whole process: from a change to Azure</text>
-<line x1="30" y1="66" x2="64" y2="66" stroke="#b5620f" stroke-width="2.6"/>
-<text x="72" y="70" text-anchor="start" class="s">You do it</text>
-<line x1="160" y1="66" x2="194" y2="66" stroke="#2357a8" stroke-width="2.6"/>
-<text x="202" y="70" text-anchor="start" class="s">Happens by itself</text>
-<line x1="345" y1="66" x2="379" y2="66" stroke="#6b778c" stroke-width="2.6" stroke-dasharray="7 5"/>
-<text x="387" y="70" text-anchor="start" class="s">Only once, at the start</text>
-<rect x="20" y="92" width="1160" height="372" rx="14" fill="#f7f9fc" stroke="#c9d1dc" stroke-width="1.2"/>
-<text x="40" y="122" text-anchor="start" class="z">1. How a change reaches Azure</text>
-<rect x="40" y="205" width="176" height="112" rx="10" fill="#ffffff" stroke="#46536a" stroke-width="1.6"/>
-<text x="128" y="249" text-anchor="middle" class="t">Original repository</text>
-<text x="128" y="269" text-anchor="middle" class="s">GitHub</text>
-<text x="128" y="287" text-anchor="middle" class="s">fixes and new versions</text>
-<rect x="276" y="205" width="176" height="112" rx="10" fill="#fff8ef" stroke="#b5620f" stroke-width="1.6"/>
-<text x="364" y="249" text-anchor="middle" class="t">Your machine</text>
-<text x="364" y="269" text-anchor="middle" class="s">your copy of the files,</text>
-<text x="364" y="287" text-anchor="middle" class="s">in a folder</text>
-<rect x="512" y="205" width="176" height="112" rx="10" fill="#ffffff" stroke="#46536a" stroke-width="1.6"/>
-<text x="600" y="249" text-anchor="middle" class="t">Your private repository</text>
-<text x="600" y="269" text-anchor="middle" class="s">GitHub: the code and</text>
-<text x="600" y="287" text-anchor="middle" class="s">your landing-zone.yaml</text>
-<rect x="748" y="205" width="176" height="112" rx="10" fill="#ffffff" stroke="#46536a" stroke-width="1.6"/>
-<text x="836" y="258" text-anchor="middle" class="t">Azure DevOps</text>
-<text x="836" y="278" text-anchor="middle" class="s">runs the pipelines</text>
-<rect x="984" y="205" width="176" height="112" rx="10" fill="#eef6f2" stroke="#2b7a4b" stroke-width="1.6"/>
-<text x="1072" y="249" text-anchor="middle" class="t">Your Azure</text>
-<text x="1072" y="269" text-anchor="middle" class="s">hub, AI Gateway,</text>
-<text x="1072" y="287" text-anchor="middle" class="s">environments</text>
-<path d="M216 261 L273 261" fill="none" stroke="#b5620f" stroke-width="2.4" marker-end="url(#m-you)"/>
-<circle cx="246" cy="237" r="13" fill="#b5620f"/>
-<text x="246" y="242" text-anchor="middle" class="n">1</text>
-<path d="M452 247 L509 247" fill="none" stroke="#b5620f" stroke-width="2.4" marker-end="url(#m-you)"/>
-<circle cx="482" cy="223" r="13" fill="#b5620f"/>
-<text x="482" y="228" text-anchor="middle" class="n">2</text>
-<path d="M688 261 L745 261" fill="none" stroke="#2357a8" stroke-width="2.4" marker-end="url(#m-auto)"/>
-<path d="M924 261 L981 261" fill="none" stroke="#2357a8" stroke-width="2.4" marker-end="url(#m-auto)"/>
-<path d="M128 205 L128 168 L600 168 L600 202" fill="none" stroke="#6b778c" stroke-width="2.4" stroke-dasharray="7 5" marker-end="url(#m-once)"/>
-<text x="364" y="160" text-anchor="middle" class="s">import (Step 1 of the guide)</text>
-<path d="M512 287 L455 287" fill="none" stroke="#6b778c" stroke-width="2.4" stroke-dasharray="7 5" marker-end="url(#m-once)"/>
-<text x="482" y="306" text-anchor="middle" class="s">clone</text>
-<circle cx="836" cy="183" r="13" fill="#b5620f"/>
-<text x="836" y="188" text-anchor="middle" class="n">3</text>
-<text x="856" y="188" text-anchor="start" class="s">Run pipeline</text>
-<text x="954" y="251" text-anchor="middle" class="s">after</text>
-<text x="954" y="281" text-anchor="middle" class="s">approval</text>
-<circle cx="56" cy="352" r="13" fill="#b5620f"/>
-<text x="56" y="357" text-anchor="middle" class="n">1</text>
-<text x="80" y="357" text-anchor="start" class="c">git pull &lt;original repository&gt;</text>
-<text x="330" y="357" text-anchor="start" class="k">Brings the original's updates to your machine. Nothing reaches you until you do this.</text>
-<circle cx="56" cy="389" r="13" fill="#b5620f"/>
-<text x="56" y="394" text-anchor="middle" class="n">2</text>
-<text x="80" y="394" text-anchor="start" class="c">git push</text>
-<text x="330" y="394" text-anchor="start" class="k">Sends your machine's version (updates, or your own changes after a commit) to your private repository.</text>
-<circle cx="56" cy="426" r="13" fill="#b5620f"/>
-<text x="56" y="431" text-anchor="middle" class="n">3</text>
-<text x="80" y="431" text-anchor="start" class="c">Run pipeline</text>
-<text x="330" y="431" text-anchor="start" class="k">The pipeline reads your private repository, never your machine. Azure changes only when you run it and approve.</text>
+<text x="30" y="66" text-anchor="start" class="s">Orange: you do it. Blue: happens by itself. Follow one row at a time, from left to right.</text>
+<text x="30" y="106" text-anchor="start" class="z">1. How a change reaches Azure</text>
+<rect x="20" y="120" width="1160" height="150" rx="14" fill="#f7f9fc" stroke="#c9d1dc" stroke-width="1.2"/>
+<text x="40" y="148" text-anchor="start" class="p">The first time</text>
+<text x="178.39999999999998" y="148" text-anchor="start" class="k">you clone once, to create the folder on your machine. No pull.</text>
+<rect x="40" y="174" width="150" height="74" rx="10" fill="#ffffff" stroke="#46536a" stroke-width="1.6"/>
+<text x="115" y="208" text-anchor="middle" class="t">Original repository</text>
+<text x="115" y="228" text-anchor="middle" class="s">on GitHub</text>
+<rect x="282.5" y="174" width="150" height="74" rx="10" fill="#ffffff" stroke="#46536a" stroke-width="1.6"/>
+<text x="357.5" y="208" text-anchor="middle" class="t">Private repository</text>
+<text x="357.5" y="228" text-anchor="middle" class="s">yours, on GitHub</text>
+<rect x="525" y="174" width="150" height="74" rx="10" fill="#fff8ef" stroke="#b5620f" stroke-width="1.6"/>
+<text x="600" y="208" text-anchor="middle" class="t">Your machine</text>
+<text x="600" y="228" text-anchor="middle" class="s">a folder</text>
+<rect x="767.5" y="174" width="150" height="74" rx="10" fill="#ffffff" stroke="#46536a" stroke-width="1.6"/>
+<text x="842.5" y="208" text-anchor="middle" class="t">Private repository</text>
+<text x="842.5" y="228" text-anchor="middle" class="s">yours, on GitHub</text>
+<rect x="1010" y="174" width="150" height="74" rx="10" fill="#eef6f2" stroke="#2b7a4b" stroke-width="1.6"/>
+<text x="1085" y="208" text-anchor="middle" class="t">Your Azure</text>
+<text x="1085" y="228" text-anchor="middle" class="s">after you approve</text>
+<path d="M190 211 L279.5 211" fill="none" stroke="#b5620f" stroke-width="2.4" marker-end="url(#m-you)"/>
+<circle cx="236.25" cy="189" r="13" fill="#b5620f"/>
+<text x="236.25" y="194" text-anchor="middle" class="n">1</text>
+<text x="236.25" y="230" text-anchor="middle" class="s">import</text>
+<path d="M432.5 211 L522 211" fill="none" stroke="#b5620f" stroke-width="2.4" marker-end="url(#m-you)"/>
+<circle cx="478.75" cy="189" r="13" fill="#b5620f"/>
+<text x="478.75" y="194" text-anchor="middle" class="n">2</text>
+<text x="478.75" y="230" text-anchor="middle" class="cs">git clone</text>
+<path d="M675 211 L764.5 211" fill="none" stroke="#b5620f" stroke-width="2.4" marker-end="url(#m-you)"/>
+<circle cx="721.25" cy="189" r="13" fill="#b5620f"/>
+<text x="721.25" y="194" text-anchor="middle" class="n">3</text>
+<text x="721.25" y="230" text-anchor="middle" class="cs">git push</text>
+<text x="721.25" y="246" text-anchor="middle" class="s">(your settings)</text>
+<path d="M917.5 211 L1007 211" fill="none" stroke="#b5620f" stroke-width="2.4" marker-end="url(#m-you)"/>
+<circle cx="963.75" cy="189" r="13" fill="#b5620f"/>
+<text x="963.75" y="194" text-anchor="middle" class="n">4</text>
+<text x="963.75" y="230" text-anchor="middle" class="s">Run pipeline</text>
+<rect x="20" y="284" width="1160" height="150" rx="14" fill="#f7f9fc" stroke="#c9d1dc" stroke-width="1.2"/>
+<text x="40" y="312" text-anchor="start" class="p">Later: the original has an update</text>
+<text x="341.8" y="312" text-anchor="start" class="k">you pull it into the folder you already have. No clone.</text>
+<rect x="282.5" y="338" width="150" height="74" rx="10" fill="#ffffff" stroke="#46536a" stroke-width="1.6"/>
+<text x="357.5" y="372" text-anchor="middle" class="t">Original repository</text>
+<text x="357.5" y="392" text-anchor="middle" class="s">on GitHub</text>
+<rect x="525" y="338" width="150" height="74" rx="10" fill="#fff8ef" stroke="#b5620f" stroke-width="1.6"/>
+<text x="600" y="372" text-anchor="middle" class="t">Your machine</text>
+<text x="600" y="392" text-anchor="middle" class="s">a folder</text>
+<rect x="767.5" y="338" width="150" height="74" rx="10" fill="#ffffff" stroke="#46536a" stroke-width="1.6"/>
+<text x="842.5" y="372" text-anchor="middle" class="t">Private repository</text>
+<text x="842.5" y="392" text-anchor="middle" class="s">yours, on GitHub</text>
+<rect x="1010" y="338" width="150" height="74" rx="10" fill="#eef6f2" stroke="#2b7a4b" stroke-width="1.6"/>
+<text x="1085" y="372" text-anchor="middle" class="t">Your Azure</text>
+<text x="1085" y="392" text-anchor="middle" class="s">after you approve</text>
+<path d="M432.5 375 L522 375" fill="none" stroke="#b5620f" stroke-width="2.4" marker-end="url(#m-you)"/>
+<circle cx="478.75" cy="353" r="13" fill="#b5620f"/>
+<text x="478.75" y="358" text-anchor="middle" class="n">1</text>
+<text x="478.75" y="394" text-anchor="middle" class="cs">git pull</text>
+<path d="M675 375 L764.5 375" fill="none" stroke="#b5620f" stroke-width="2.4" marker-end="url(#m-you)"/>
+<circle cx="721.25" cy="353" r="13" fill="#b5620f"/>
+<text x="721.25" y="358" text-anchor="middle" class="n">2</text>
+<text x="721.25" y="394" text-anchor="middle" class="cs">git push</text>
+<path d="M917.5 375 L1007 375" fill="none" stroke="#b5620f" stroke-width="2.4" marker-end="url(#m-you)"/>
+<circle cx="963.75" cy="353" r="13" fill="#b5620f"/>
+<text x="963.75" y="358" text-anchor="middle" class="n">3</text>
+<text x="963.75" y="394" text-anchor="middle" class="s">Run pipeline</text>
+<text x="963.75" y="410" text-anchor="middle" class="s">(if needed)</text>
+<text x="40" y="370" text-anchor="start" class="k">Your private repository</text>
+<text x="40" y="390" text-anchor="start" class="k">doesn't get updates</text>
+<text x="40" y="410" text-anchor="start" class="k">by itself.</text>
+<rect x="20" y="448" width="1160" height="150" rx="14" fill="#f7f9fc" stroke="#c9d1dc" stroke-width="1.2"/>
+<text x="40" y="476" text-anchor="start" class="p">Later: you change your own settings</text>
+<text x="359" y="476" text-anchor="start" class="k">no clone, no pull.</text>
+<rect x="525" y="502" width="150" height="74" rx="10" fill="#fff8ef" stroke="#b5620f" stroke-width="1.6"/>
+<text x="600" y="536" text-anchor="middle" class="t">Your machine</text>
+<text x="600" y="556" text-anchor="middle" class="s">a folder</text>
+<rect x="767.5" y="502" width="150" height="74" rx="10" fill="#ffffff" stroke="#46536a" stroke-width="1.6"/>
+<text x="842.5" y="536" text-anchor="middle" class="t">Private repository</text>
+<text x="842.5" y="556" text-anchor="middle" class="s">yours, on GitHub</text>
+<rect x="1010" y="502" width="150" height="74" rx="10" fill="#eef6f2" stroke="#2b7a4b" stroke-width="1.6"/>
+<text x="1085" y="536" text-anchor="middle" class="t">Your Azure</text>
+<text x="1085" y="556" text-anchor="middle" class="s">after you approve</text>
+<path d="M675 539 L764.5 539" fill="none" stroke="#b5620f" stroke-width="2.4" marker-end="url(#m-you)"/>
+<circle cx="721.25" cy="517" r="13" fill="#b5620f"/>
+<text x="721.25" y="522" text-anchor="middle" class="n">1</text>
+<text x="721.25" y="558" text-anchor="middle" class="cs">git commit</text>
+<text x="721.25" y="574" text-anchor="middle" class="cs">git push</text>
+<path d="M917.5 539 L1007 539" fill="none" stroke="#b5620f" stroke-width="2.4" marker-end="url(#m-you)"/>
+<circle cx="963.75" cy="517" r="13" fill="#b5620f"/>
+<text x="963.75" y="522" text-anchor="middle" class="n">2</text>
+<text x="963.75" y="558" text-anchor="middle" class="s">Run pipeline</text>
+<text x="40" y="534" text-anchor="start" class="k">Edit landing-zone.yaml in the folder first.</text>
+<text x="40" y="554" text-anchor="start" class="k">The pipeline reads your private repository,</text>
+<text x="40" y="574" text-anchor="start" class="k">never your machine.</text>
+<g transform="translate(0 130)">
 <text x="30" y="504" text-anchor="start" class="z">2. What each pipeline does</text>
 <rect x="20" y="520" width="1160" height="190" rx="14" fill="#eef2f8" stroke="#c9d1dc" stroke-width="1.2"/>
 <text x="40" y="548" text-anchor="start" class="p">ailz-deploy</text>
@@ -144,4 +181,5 @@
 <text x="702" y="964" text-anchor="middle" class="s">green check or red cross</text>
 <text x="852" y="942" text-anchor="start" class="k">Working alone and pushing straight</text>
 <text x="852" y="962" text-anchor="start" class="k">to main? It never starts. That's fine.</text>
+</g>
 </svg>

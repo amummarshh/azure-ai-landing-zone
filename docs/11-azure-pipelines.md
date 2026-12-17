@@ -49,7 +49,7 @@ Nothing else: no earlier deployment, no copy of the code, no tools. Every step i
 
 ### The whole process
 
-![The whole process: a change goes from the original repository to your machine, your private repository, Azure DevOps and Azure; and what each of the three pipelines does](media/pipeline-process.svg)
+![The whole process: the first time, an update of the original repository and a change of your settings, each from left to right to Azure; and what each of the three pipelines does](media/pipeline-process.svg)
 
 **Nothing moves by itself.** An update to the original repository stays there until you pull it, and Azure stays as it is
 until you run a pipeline.
@@ -62,8 +62,13 @@ until you run a pipeline.
 | You changed your `landing-zone.yaml` | Commit it, `git push`, then run `ailz-deploy` ([Change a landing zone](#change-a-landing-zone)) |
 | You want to remove an environment or the whole landing zone | Run `ailz-teardown` ([Delete](#delete)) |
 
-**`git pull` and a pull request are different things.** `git pull` downloads changes to your machine. A pull request asks
-your team to review a change before it reaches `main` ([The three pipelines](#the-three-pipelines)).
+**Clone, pull and pull request are three different things:**
+
+| | When | What it does |
+|---|---|---|
+| `git clone` | Once, the first time (Step 3) | Creates the folder on your machine, from **your private repository** |
+| `git pull <original repository>` | Later, when the original has an update you want | Adds the update to the folder you already have, from **the original repository** |
+| Pull request | When you work with others | Asks your team to review a change before it reaches `main` ([The three pipelines](#the-three-pipelines)) |
 
 ### The exact commands, in order
 
